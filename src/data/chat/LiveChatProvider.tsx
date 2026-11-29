@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native';
 import { addProblem as galleryAddProblem, GALLERY_FOLDER } from '../../domain/gallery';
 import { chatTitle, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
+import { cleanAnswers, endPollProblem, startPollProblem, voteProblem } from '../../domain/chatPolls';
 import { NotAllowedError, useClub } from '../clubContext';
 import { friendlyError, supabase } from '../supabase';
 import {
@@ -45,6 +46,10 @@ import { clearChatNotifications } from '../clearChatNotifications';
 const PAGE = 40;
 const BUCKET = 'chat-media';
 const MESSAGE_FIELDS = '*, message_media(*), message_reactions(*)';
+// From the chat polls paste on, each message also brings its poll (one to one).
+const POLL_FIELDS = `${MESSAGE_FIELDS}, message_polls(message_id, question, multi, closed_at, closed_by, message_poll_options(id, position, label), message_poll_votes(option_id, member_id))`;
+// Before the polls paste there's no poll table, and the app says so instead of trying.
+const POLLS_OFF = 'Polls aren’t switched on yet. Try again later.';
 // A signed address keeps working until it runs out, even after the photo is removed, so they're
 // short: five minutes, used for four. Removing a message also throws away its addresses here.
 const URL_LIFE_S = 300;
@@ -64,6 +69,18 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await db().rpc(fn, args);
   if (error) throw friendlyError(error);
   return data as T;
+}
+
+/** The database has no poll tables yet (before the polls paste), rather than any other failure. */
+const noPolls = (error: { code?: string; message?: string }) =>
+  error.code === 'PGRST200' || /message_polls|relationship/i.test(error.message ?? '');
+
+/** A poll action, saying so plainly when the club's database doesn't have polls yet. */
+async function pollRpc(fn: string, args: Record<string, unknown>): Promise<void> {
+  const { error } = await db().rpc(fn, args);
+  if (!error) return;
+  if (/could not find the function|schema cache|does not exist/i.test(error.message ?? '')) throw new Error(POLLS_OFF);
+  throw friendlyError(error);
 }
 
 /** Storage says "too large" or "quota" in its own words; members get ours. */
@@ -115,12 +132,22 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     setBlocks((data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id })));
   }, []);
 
+  // Whether the club's database has polls yet: unknown until a page has asked.
+  const pollsLive = useRef<boolean | null>(null);
   const loadPage = useCallback(async (chatId: string, before?: string) => {
-    let query = db().from('messages').select(MESSAGE_FIELDS).eq('conversation_id', chatId);
-    if (before) query = query.lt('created_at', before);
-    const { data, error } = await query.order('created_at', { ascending: false }).limit(PAGE);
+    const ask = (fields: string) => {
+      let query = db().from('messages').select(fields).eq('conversation_id', chatId);
+      if (before) query = query.lt('created_at', before);
+      return query.order('created_at', { ascending: false }).limit(PAGE);
+    };
+    let { data, error } = await ask(pollsLive.current === false ? MESSAGE_FIELDS : POLL_FIELDS);
+    if (error && pollsLive.current !== false && noPolls(error)) {
+      // Before the polls paste the embed is refused: ask again without it.
+      ({ data, error } = await ask(MESSAGE_FIELDS));
+      if (!error) pollsLive.current = false;
+    } else if (!error && pollsLive.current === null) pollsLive.current = true;
     if (error) throw friendlyError(error);
-    const incoming = ((data ?? []) as MessageRow[]).map(toMessage);
+    const incoming = ((data ?? []) as unknown as MessageRow[]).map(toMessage);
     setPages((p) => {
       for (const path of goneMedia(p[chatId] ?? [], incoming)) urls.current.delete(path);
       return { ...p, [chatId]: mergeMessages(p[chatId] ?? [], incoming) };
@@ -129,6 +156,14 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     setOlder((o) => (before || o[chatId] === undefined ? { ...o, [chatId]: incoming.length === PAGE } : o));
     if (!before) setFresh((f) => (f[chatId] ? f : { ...f, [chatId]: true }));
   }, []);
+
+  // One message afresh (a poll after a vote), wherever it is in the chat: the newest page may not reach it.
+  const loadOne = useCallback(async (chatId: string, messageId: string) => {
+    const { data, error } = await db().from('messages').select(POLL_FIELDS).eq('id', messageId).maybeSingle();
+    if (error || !data) return loadPage(chatId);
+    const fresh = toMessage(data as unknown as MessageRow);
+    setPages((p) => ({ ...p, [chatId]: mergeMessages(p[chatId] ?? [], [fresh]) }));
+  }, [loadPage]);
 
   const loadConversation = useCallback(async (chatId: string) => {
     let { data, error } = await db().from('conversations').select(TOPIC_FIELDS).eq('id', chatId).maybeSingle();
@@ -203,7 +238,10 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
         if (status === 'SUBSCRIBED') catchUp();
       });
     const awake = AppState.addEventListener('change', (state) => {
-      if (state === 'active') catchUp();
+      if (state !== 'active') return;
+      // The polls paste may have gone in while the app was away.
+      if (pollsLive.current === false) pollsLive.current = null;
+      catchUp();
     });
     const seenTimer = setInterval(() => {
       if (AppState.currentState !== 'active') return;
@@ -355,6 +393,30 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       await rpc('toggle_reaction', { p_message: messageId, p_emoji: emoji });
       const chatId = chatOf(messageId);
       if (chatId) await loadPage(chatId);
+    },
+    startPoll: async (chatId, question, answers, multi) => {
+      const cleaned = cleanAnswers(answers);
+      const cant = startPollProblem(me, conversation(chatId), question, cleaned, club, blocks);
+      if (cant) throw new NotAllowedError(cant);
+      await pollRpc('start_poll', { p_chat: chatId, p_question: question, p_options: cleaned, p_multi: multi });
+      pollsLive.current = true;
+      await after(chatId);
+    },
+    votePoll: async (messageId, optionIds) => {
+      const chatId = chatOf(messageId);
+      const message = chatId ? pages[chatId]?.find((m) => m.id === messageId) : undefined;
+      const cant = voteProblem(me, chatId ? conversation(chatId) : undefined, message, optionIds, club);
+      if (cant) throw new NotAllowedError(cant);
+      await pollRpc('vote_poll', { p_message: messageId, p_options: optionIds });
+      if (chatId) await loadOne(chatId, messageId);
+    },
+    endPoll: async (messageId) => {
+      const chatId = chatOf(messageId);
+      const message = chatId ? pages[chatId]?.find((m) => m.id === messageId) : undefined;
+      const cant = endPollProblem(me, chatId ? conversation(chatId) : undefined, message, club);
+      if (cant) throw new NotAllowedError(cant);
+      await pollRpc('end_poll', { p_message: messageId });
+      if (chatId) await loadOne(chatId, messageId);
     },
     pin: async (chatId, messageId) => {
       await rpc('pin_message', { p_chat: chatId, p_message: messageId });

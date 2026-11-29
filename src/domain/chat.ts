@@ -10,6 +10,7 @@ import { postingRulesProblem } from './postingRules';
 import { displayName } from './profile';
 import { lastDay, melbourneDate } from './rides';
 import type { ClubData, Member, Ride, RsvpAnswer } from './types';
+import type { Poll } from './chatPolls';
 
 /** 'family' is the one chat members share with Family accounts (2026-11-03-family-chat-design.md).
  *  'boards' is All boards, every chapter's board and the NEC; 'group' is a named group the boards set
@@ -72,6 +73,8 @@ export interface Message {
   replyToId: string | null;
   media: MessageMedia[];
   reactions: Reaction[];
+  /** A poll (src/domain/chatPolls.ts): its question and locked answers, and the votes. */
+  poll?: Poll | null;
 }
 
 /** A photo or video picked on the phone, before it's uploaded. */
