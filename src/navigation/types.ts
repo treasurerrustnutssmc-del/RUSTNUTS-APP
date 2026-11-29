@@ -119,6 +119,7 @@ export type RootParams = {
   TopicInfo: { chatId: string };
   /** Who has seen a message (anyone's) and who hasn't yet. */
   SeenBy: { chatId: string; messageId: string };
+  ChatPeople: { chatId: string };
   ChatReports: undefined;
   /** added: how many just went into the gallery (Add to the gallery comes back here). */
   /** `at` tells two adds of the same count apart, so the list reloads each time. */

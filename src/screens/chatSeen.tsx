@@ -1,5 +1,6 @@
 // Seen by: who has seen a message (anyone's) and who hasn't yet (src/domain/chatSeen.ts). Opened from
 // the line under my newest message, the Seen tags under any message, or Seen by in a message's actions.
+// People in this chat: everyone who reads a chat, from its header's People button.
 
 import React, { useEffect, useMemo } from 'react';
 import { AppState, Text } from 'react-native';
@@ -7,7 +8,7 @@ import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
 import { isFamily } from '../domain/access';
 import { mediaSummary } from '../domain/chat';
-import { seenBy, seenWhen, withOwnPosts } from '../domain/chatSeen';
+import { chatPeople, chatPeopleTitle, seenBy, seenWhen, withOwnPosts } from '../domain/chatSeen';
 import { displayName } from '../domain/profile';
 import type { Member } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
@@ -92,6 +93,59 @@ export function SeenByScreen({ route, navigation }: RootScreen<'SeenBy'>) {
         <Small>Everyone in this chat has seen it.</Small>
       )}
       <Small>Seen means they’ve opened this chat since it was sent. It doesn’t mean they read every word.</Small>
+    </Screen>
+  );
+}
+
+/** Everyone in a chat (Jeff, 30 Nov 2026): the same who-reads-it list Seen by uses, plus me. */
+export function ChatPeopleScreen({ route, navigation }: RootScreen<'ChatPeople'>) {
+  const { chatId } = route.params;
+  const { me, data } = useClub();
+  const chat = useChat();
+  const reads = chat.seenReads(chatId);
+  const people = useMemo(() => [...data.members, ...(data.chatPeople ?? [])], [data.members, data.chatPeople]);
+  const family = isFamily(me);
+  const title = chat.list.find((c) => c.conversation.id === chatId)?.title;
+
+  useEffect(() => {
+    void chat.loadSeen(chatId);
+  }, [chatId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!me) return <Screen><Notice tone="warn" title="Not signed in">Sign in to see who is in this chat.</Notice></Screen>;
+  if (!reads) {
+    return (
+      <Screen>
+        <Notice title="Loading">Getting the list of who is in this chat. If it doesn’t show, check your signal and come back.</Notice>
+      </Screen>
+    );
+  }
+  const nameOf = (id: string) => {
+    const p = people.find((m) => m.id === id);
+    return p ? displayName(p) : 'Member';
+  };
+  const ids = chatPeople(reads, me.id, nameOf);
+  return (
+    <Screen>
+      {title ? <Small>Everyone who can see {title}.</Small> : null}
+      <SectionTitle title={chatPeopleTitle(ids.length)} />
+      <Card style={{ padding: 0 }}>
+        {ids.map((id, i) => {
+          const p = people.find((m) => m.id === id);
+          const last = i === ids.length - 1;
+          if (!p) return <ListRow key={id} last={last} left={<Avatar text="?" />} title="Member" />;
+          return (
+            <MemberRow
+              key={id}
+              member={p as Member}
+              data={data}
+              last={last}
+              onPress={family || id === me.id ? undefined : () => navigation.navigate('MemberDetail', { memberId: id })}
+              extra={id === me.id ? <Small>You</Small> : undefined}
+            />
+          );
+        })}
+      </Card>
+      <Small>This list follows the club’s roles, so it changes as people join, move chapter or change seat. Anyone you’ve blocked, or who has blocked you, isn’t shown.</Small>
     </Screen>
   );
 }

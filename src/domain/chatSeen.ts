@@ -119,3 +119,16 @@ export function readTags<M extends MessageLike>(messages: M[], reads: SeenRead[]
   for (const p of placed) tags.set(p.messageId, [...(tags.get(p.messageId) ?? []), p.memberId]);
   return tags;
 }
+
+/**
+ * Who is in a chat (Jeff, 30 Nov 2026: "make it visible who is in the chat"): everyone who reads it,
+ * from the same list Seen by uses (so blocks either way are left out), plus me, once each, by name.
+ */
+export function chatPeople(reads: SeenRead[], meId: string, nameOf: (id: string) => string): string[] {
+  const ids = [...new Set([meId, ...reads.map((r) => r.memberId)])];
+  return ids.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+}
+
+export function chatPeopleTitle(n: number): string {
+  return n === 1 ? '1 person' : `${n} people`;
+}

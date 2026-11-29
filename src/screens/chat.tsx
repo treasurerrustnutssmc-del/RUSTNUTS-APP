@@ -335,23 +335,24 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   // name, who started it, and closing it.
   const isGroup = conv?.kind === 'group';
   const isTopic = conv?.kind === 'topic';
+  // Who is in it (Jeff, 30 Nov 2026), on every chat bigger than two. A group's page lists its people.
+  const hasPeople = !!conv && conv.kind !== 'direct';
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: isGroup
+      headerRight: hasPeople
         ? () => (
-            <View style={{ marginRight: space.sm }}>
-              <IconButton icon="people-outline" label="Group info" onPress={() => navigation.navigate('GroupInfo', { chatId })} />
+            <View style={{ marginRight: space.sm, flexDirection: 'row', gap: space.xs }}>
+              {isTopic ? <IconButton icon="information-circle-outline" label="Topic info" caption="Topic" onPress={() => navigation.navigate('TopicInfo', { chatId })} /> : null}
+              {isGroup ? (
+                <IconButton icon="people-outline" label="People in this group" caption="People" onPress={() => navigation.navigate('GroupInfo', { chatId })} />
+              ) : (
+                <IconButton icon="people-outline" label="People in this chat" caption="People" onPress={() => navigation.navigate('ChatPeople', { chatId })} />
+              )}
             </View>
           )
-        : isTopic
-          ? () => (
-              <View style={{ marginRight: space.sm }}>
-                <IconButton icon="information-circle-outline" label="Topic info" onPress={() => navigation.navigate('TopicInfo', { chatId })} />
-              </View>
-            )
-          : undefined,
+        : undefined,
     });
-  }, [navigation, isGroup, isTopic, chatId]);
+  }, [navigation, hasPeople, isGroup, isTopic, chatId]);
   // A board, committee or group chat's topics, for the bar at the top.
   const topics = useMemo(() => (conv && hasTopics(conv) ? topicsOf(chat.list, chatId) : []), [conv, chat.list, chatId]);
   const openTopics = topics.filter((t) => !t.conversation.closedAt).length;
