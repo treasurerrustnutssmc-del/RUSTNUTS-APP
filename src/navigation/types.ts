@@ -121,6 +121,7 @@ export type RootParams = {
   SeenBy: { chatId: string; messageId: string };
   NewPoll: { chatId: string };
   PollVotes: { chatId: string; messageId: string };
+  ChatPeople: { chatId: string };
   ChatReports: undefined;
   /** added: how many just went into the gallery (Add to the gallery comes back here). */
   /** `at` tells two adds of the same count apart, so the list reloads each time. */
