@@ -48,6 +48,7 @@ import { LocalAlertSync } from '../data/localAlerts'; // Ride planning extras
 import { IncomingShare } from '../data/shareIn';
 import { NotificationTaps } from '../data/notificationTaps';
 import { IncomingBanner } from '../ui/IncomingBanner'; // notifications that arrive while the app is open
+import { VoteNeededPopup } from '../ui/VoteNeededPopup'; // a patch vote waiting on this member
 import { AppLinks } from '../data/appLinks'; // website links that open the app
 import { ShareInScreen } from '../screens/shareIn';
 import {
@@ -620,6 +621,8 @@ export function RootNavigator() {
       </Stack.Navigator>
       {/* Ride comms bubbles: over every screen while a ride's comms are on */}
       <CommsBubbles navigation={navigationRef} />
+      {/* Over every screen while a patch vote waits on this member */}
+      <VoteNeededPopup navigation={navigationRef} />
       {/* Over every screen: a notification that arrives while the app is open */}
       <IncomingBanner navigation={navigationRef} />
     </NavigationContainer>

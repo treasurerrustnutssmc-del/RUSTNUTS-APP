@@ -790,4 +790,13 @@ done
 "${PSQL[@]}" -d rustnuts_calendar_feed -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_calendar_feed -f "$ROOT/supabase/tests/calendar_feed_test.sql"
 
+# Patch vote alerts, on a fresh copy of the schema.
+"${PSQL[@]}" -c "create database rustnuts_patch_alerts" >/dev/null
+"${PSQL[@]}" -d rustnuts_patch_alerts -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_patch_alerts -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_patch_alerts -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_patch_alerts -f "$ROOT/supabase/tests/patch_vote_alerts_test.sql"
+
 echo 'ALL DATABASE CHECKS PASSED'
