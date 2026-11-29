@@ -83,7 +83,7 @@ end $$;
 
 create function pg_temp.check(ok boolean, what text) returns void language plpgsql as $$
 begin
-  if not ok then raise exception 'FAILED: %', what; end if;
+  if ok is not true then raise exception 'FAILED: %', what; end if;
 end $$;
 
 -- The catalogue, set up by the President; Chris named as a shop runner.
@@ -143,6 +143,16 @@ select pg_temp.json_as(:'nell', format(
     jsonb_build_object('garment_id', (select id from ids where name = 'tee'), 'size', 'M', 'colour', 'Black', 'qty', 1)))) as o;
 select pg_temp.check((select o->>'status' from placed) = 'held', 'a new order is held until Make takes it');
 select pg_temp.check((select (o->>'created')::boolean from placed), 'and says it was just created');
+-- The shop runner hears about it straight away (Make only emails the buyer), and the board seats who
+-- can also run the shop don't: they'd get every order. Tapping it opens the order.
+select pg_temp.check((select array_agg(member_id) from private.push_outbox where dedupe_key = 'shop-order:' || (select o->>'id' from placed))
+  = array[:'chris'::uuid], 'only the named shop runner hears about a new order');
+select pg_temp.check((select title from private.push_outbox where member_id = :'chris'::uuid and dedupe_key = 'shop-order:' || (select o->>'id' from placed))
+  = 'New shop order', 'titled New shop order');
+select pg_temp.check((select body from private.push_outbox where member_id = :'chris'::uuid and dedupe_key = 'shop-order:' || (select o->>'id' from placed))
+  = 'Nelly ordered $222 of gear, to be posted. Not paid yet.', 'says who, how much with postage, and how it goes');
+select pg_temp.check((select data from private.push_outbox where member_id = :'chris'::uuid and dedupe_key = 'shop-order:' || (select o->>'id' from placed))
+  = jsonb_build_object('kind', 'shop-order', 'orderId', (select o->>'id' from placed)), 'and opens the order');
 select pg_temp.check(pg_temp.try_as(:'nell', format($$select public.place_shop_order(%L, %L::jsonb, '', '', 'collect', '', '', '', '', null, false)$$,
   gen_random_uuid(), jsonb_build_array(jsonb_build_object('garment_id', (select id from ids where name = 'tee'), 'size', 'M', 'colour', 'Black', 'qty', 'two'))))
   = 'Order 1 to 10 of each.', 'a quantity that is not a number');
@@ -222,6 +232,9 @@ select pg_temp.check(pg_temp.try_as(:'finn', format($$select public.place_shop_o
   (select id from ids where name = 'ref2'),
   jsonb_build_array(jsonb_build_object('garment_id', (select id from ids where name = 'ruok'), 'size', null, 'colour', null, 'qty', 1)))) is null,
   'an FNG orders R U OK to collect');
+select pg_temp.check((select body from private.push_outbox where member_id = :'chris'::uuid
+  and dedupe_key = 'shop-order:' || (select id from shop_orders where member_id = :'finn'::uuid)) ~ '^Finn ordered \$[0-9]+(\.[0-9]{2})? of gear, to collect at a club meeting\. Not paid yet\.$',
+  'a collect order says so');
 select pg_temp.check((select shipping_cents from shop_orders where member_id = :'finn'::uuid) = 0 and (select street from shop_orders where member_id = :'finn'::uuid) is null,
   'collect: no shipping, no address');
 select pg_temp.check(pg_temp.try_as(:'finn', format($$select public.cancel_shop_order(%L)$$, (select id from shop_orders where member_id = :'finn'::uuid))) is null,

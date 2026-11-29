@@ -78,7 +78,8 @@ export type NotificationTarget =
   | { screen: 'Feedback'; params: undefined }
   | { screen: 'WebsitePhotos'; params: undefined }
   | { screen: 'WebsiteApp'; params: undefined }
-  | { screen: 'Vote'; params: { voteId: string } };
+  | { screen: 'Vote'; params: { voteId: string } }
+  | { screen: 'ShopOrder'; params: { orderId: string } };
 
 export function notificationTarget(data: Record<string, unknown> | null | undefined): NotificationTarget | null {
   const id = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
@@ -86,6 +87,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
   const rideId = id(data?.rideId);
   const sessionId = id(data?.sessionId);
   const voteId = id(data?.voteId);
+  const orderId = id(data?.orderId);
   switch (data?.kind) {
     case 'chat':
     case 'tag':
@@ -110,6 +112,9 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'vote':
       // "Your vote is needed" on a patch vote, and its reminders: the vote, to cast it.
       return voteId ? { screen: 'Vote', params: { voteId } } : null;
+    case 'shop-order':
+      // "New shop order", for the shop runner: the order, to see what to get and send.
+      return orderId ? { screen: 'ShopOrder', params: { orderId } } : null;
     default:
       return null;
   }
