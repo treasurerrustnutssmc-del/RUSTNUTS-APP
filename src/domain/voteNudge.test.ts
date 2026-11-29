@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_DATA } from '../data/demoStory.testkit';
-import { patchVotesWaiting, popupShows } from './voteNudge';
+import { cameBack, isPatchVote, patchVotesWaiting, popupShows } from './voteNudge';
 import { notificationTarget } from './notifications';
 
 const d = DEMO_DATA;
@@ -29,6 +29,22 @@ test('the pop-up shows until put away, and not over the vote itself', () => {
   assert.equal(popupShows({ waiting: 1, dismissed: true, screen: 'Home' }), false);
   assert.equal(popupShows({ waiting: 0, dismissed: false, screen: 'Home' }), false);
   assert.equal(popupShows({ waiting: 1, dismissed: false, screen: 'Vote' }), false);
+  for (const screen of ['LiveRide', 'RunCheckin', 'MediaViewer']) {
+    assert.equal(popupShows({ waiting: 1, dismissed: false, screen }), false, `not over ${screen}`);
+  }
+});
+
+test('a vote to remove a board member is not a patch vote', () => {
+  const patch = d.votes!.find((v) => v.id === 'v-1')!;
+  assert.equal(isPatchVote(patch), true);
+  assert.equal(isPatchVote({ ...patch, subjectRole: 'treasurer', threshold: 'two_thirds' }), false);
+  assert.equal(isPatchVote({ ...patch, threshold: 'two_thirds' }), false);
+});
+
+test('it asks again only when the app comes back from the background', () => {
+  assert.equal(cameBack('background', 'active'), true);
+  assert.equal(cameBack('inactive', 'active'), false, 'Control Centre or Face ID');
+  assert.equal(cameBack('active', 'active'), false);
 });
 
 test('a vote push opens the vote', () => {

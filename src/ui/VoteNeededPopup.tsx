@@ -6,13 +6,16 @@
 
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
-import { patchVotesWaiting, popupShows } from '../domain/voteNudge';
+import { cameBack, patchVotesWaiting, popupShows } from '../domain/voteNudge';
 import type { RootParams } from '../navigation/types';
 import { colors, fonts, radius, space, type } from '../theme';
 import { Button, IconBadge } from './primitives';
+
+/** How often coming back to the app reads the club again, so a vote opened meanwhile pops up. */
+const REFRESH_EVERY_MS = 5 * 60_000;
 
 /** The screen that's open, kept current as the member moves around. */
 function useScreenName(navigation: NavigationContainerRefWithCurrent<RootParams>) {
@@ -30,7 +33,7 @@ function useScreenName(navigation: NavigationContainerRefWithCurrent<RootParams>
 }
 
 export function VoteNeededPopup({ navigation }: { navigation: NavigationContainerRefWithCurrent<RootParams> }) {
-  const { me, data, level } = useClub();
+  const { me, data, level, refresh } = useClub();
   const insets = useSafeAreaInsets();
   const screen = useScreenName(navigation);
   // Put away for this opening of the app, by whoever put it away.
@@ -38,17 +41,24 @@ export function VoteNeededPopup({ navigation }: { navigation: NavigationContaine
   const [now, setNow] = useState(() => new Date().toISOString());
 
   useEffect(() => {
-    let last = AppState.currentState;
+    let last: string = AppState.currentState ?? 'active';
+    let fetched = Date.now();
     const sub = AppState.addEventListener('change', (next) => {
-      // Back from the background: it's a new opening, so it asks again.
-      if (next === 'active' && last !== 'active') {
+      // Back from the background: it's a new opening, so it asks again. Not after Control Centre or
+      // Face ID, which only pass through inactive. A vote opened (or cast on another phone) while the
+      // app sat in the background shows up once the club is read again, at most every few minutes.
+      if (cameBack(last, next)) {
         setDismissedBy(null);
         setNow(new Date().toISOString());
+        if (Date.now() - fetched > REFRESH_EVERY_MS) {
+          fetched = Date.now();
+          refresh().catch(() => undefined);
+        }
       }
       last = next;
     });
     return () => sub.remove();
-  }, []);
+  }, [refresh]);
   // A vote can close while the app sits open: look again each minute.
   useEffect(() => {
     const t = setInterval(() => setNow(new Date().toISOString()), 60_000);
@@ -64,6 +74,16 @@ export function VoteNeededPopup({ navigation }: { navigation: NavigationContaine
   useEffect(() => {
     if (shows) AccessibilityInfo.announceForAccessibility(`${heading}. A patch vote can’t go forward until every Full Member has voted.`);
   }, [shows, heading]);
+
+  // Android's back button means Later while it's up.
+  useEffect(() => {
+    if (!shows || !me) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setDismissedBy(me.id);
+      return true;
+    });
+    return () => sub.remove();
+  }, [shows, me]);
 
   if (!shows || !me) return null;
   const later = () => setDismissedBy(me.id);

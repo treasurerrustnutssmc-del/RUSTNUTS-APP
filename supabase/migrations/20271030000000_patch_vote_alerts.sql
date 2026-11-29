@@ -4,11 +4,12 @@
 -- The pushes go on the Club news channel like any other club push, so send-push needs no change. They
 -- never say who has or hasn't voted, or how.
 
--- A patch vote: the chapter's Full Members voting on one of its FNGs (open_vote allows no other
--- chapter_patched vote about a member).
+-- A patch vote: the chapter's Full Members voting, unanimously, on one of its FNGs. A vote to remove a
+-- board member (9.3) is also the chapter's Full Members voting about someone, but it names the seat.
 create or replace function private.is_patch_vote(v public.votes)
 returns boolean language sql immutable set search_path = '' as $$
-  select v.electorate = 'chapter_patched' and v.subject_member_id is not null;
+  select v.electorate = 'chapter_patched' and v.subject_member_id is not null and v.subject_role is null
+    and v.threshold = 'unanimous';
 $$;
 
 -- "Sun 06/12/2026 8:00 pm", Melbourne time.
@@ -18,7 +19,7 @@ returns text language sql immutable set search_path = '' as $$
 $$;
 
 -- The vote opens: each elector's ballot row is written, and each hears about it, except whoever
--- opened it, who is looking at it.
+-- opened it, who is looking at it (their reminders still come from the next evening).
 create or replace function private.push_patch_vote_opened()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -46,7 +47,7 @@ create trigger vote_electors_push_patch after insert on public.vote_electors
   for each row execute function private.push_patch_vote_opened();
 
 -- Each evening: every elector still to vote on an open patch vote, from the day after it opened, while
--- they're still an approved member. One a day (the Melbourne date is in the key); within 24 hours of
+-- they're still an approved member and the FNG is still an FNG. One a day (the Melbourne date is in the key); within 24 hours of
 -- closing it's the last day.
 create or replace function private.patch_vote_reminders()
 returns void language plpgsql security definer set search_path = '' as $$
@@ -64,7 +65,7 @@ begin
   join public.members s on s.id = v.subject_member_id
   where private.is_patch_vote(v) and v.closed_at is null and v.closes_at > now()
     and (v.opened_at at time zone 'Australia/Melbourne')::date < today
-    and e.voted_at is null and m.approval = 'approved'
+    and e.voted_at is null and m.approval = 'approved' and s.status = 'fng'
   on conflict (member_id, dedupe_key) do nothing;
 end;
 $$;

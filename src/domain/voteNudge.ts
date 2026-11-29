@@ -20,9 +20,10 @@ export interface WaitingPatchVote {
   closes: string;
 }
 
-/** The chapter's Full Members voting on one of its FNGs (the only chapter_patched vote about a member). */
-export const isPatchVote = (v: Pick<Vote, 'electorate' | 'subjectMemberId'>): boolean =>
-  v.electorate === 'chapter_patched' && v.subjectMemberId !== null;
+/** The chapter's Full Members voting, unanimously, on one of its FNGs. A vote to remove a board member
+ *  (9.3) is also theirs and about someone, but names the seat. Mirrors private.is_patch_vote. */
+export const isPatchVote = (v: Pick<Vote, 'electorate' | 'subjectMemberId' | 'subjectRole' | 'threshold'>): boolean =>
+  v.electorate === 'chapter_patched' && v.subjectMemberId !== null && v.subjectRole === null && v.threshold === 'unanimous';
 
 function closesLine(iso: string): string {
   const date = melbourneDate(iso);
@@ -40,8 +41,15 @@ export function patchVotesWaiting(me: Member | null, data: ClubData, now: string
     });
 }
 
+/** Screens it never covers: the vote itself, and the ones a rider uses on the road (the live ride,
+ *  check-in) or that fill the screen (the photo viewer). It waits until they've moved on. */
+export const POPUP_NEVER_OVER = ['Vote', 'LiveRide', 'RunCheckin', 'MediaViewer'];
+
 /** Whether the pop-up is up: a vote waits, it hasn't been put away since the app was opened, and the
- *  vote itself isn't the screen that's open. */
+ *  open screen isn't one it never covers. */
 export function popupShows(s: { waiting: number; dismissed: boolean; screen: string | null }): boolean {
-  return s.waiting > 0 && !s.dismissed && s.screen !== 'Vote';
+  return s.waiting > 0 && !s.dismissed && !POPUP_NEVER_OVER.includes(s.screen ?? '');
 }
+
+/** The app came back from the background (a new opening), not from a pull-down or a Face ID sheet. */
+export const cameBack = (last: string, next: string): boolean => last === 'background' && next === 'active';

@@ -75,6 +75,19 @@ begin
     pg_temp.west()))::uuid;
   assert not exists (select 1 from private.push_outbox where dedupe_key like '%' || board || '%'), 'a board vote sends no patch alert';
 
+  -- Nor does a vote to remove a board member, though it's the chapter's Full Members voting about someone (9.3).
+  begin
+    insert into votes (chapter_id, subject_member_id, subject_role, question, electorate, threshold, secret, quorum, closes_at, created_by)
+    values (pg_temp.west(), pg_temp.rc(), 'road_captain', 'Remove?', 'chapter_patched', 'two_thirds', true, 3, now() + interval '7 days', pg_temp.u(1))
+    returning id into board;
+    insert into vote_electors (vote_id, member_id) values (board, pg_temp.u(3));
+    update votes set opened_at = now() - interval '2 days' where id = board;
+    perform private.patch_vote_reminders();
+    assert not exists (select 1 from private.push_outbox where dedupe_key like '%' || board || '%'), 'a removal vote sends no patch alert';
+    raise exception 'undo';
+  exception when raise_exception then null;
+  end;
+
   -- The day it opened, no reminder yet.
   perform private.patch_vote_reminders();
   assert not exists (select 1 from private.push_outbox where dedupe_key like 'patch-vote-reminder:%'), 'no reminder on the day it opens';
@@ -102,6 +115,16 @@ begin
   perform private.patch_vote_reminders();
   select * into r from private.push_outbox where dedupe_key like 'patch-vote-reminder:' || v || ':%' and member_id = pg_temp.u(1);
   assert r.title = 'Last day to vote', 'last-day title: ' || r.title;
+
+  -- An FNG who is no longer one (resigned, say): no more reminders.
+  delete from private.push_outbox where dedupe_key like 'patch-vote-reminder:%';
+  begin
+    update members set status = 'supporter' where id = pg_temp.u(4);
+    perform private.patch_vote_reminders();
+    assert not exists (select 1 from private.push_outbox where dedupe_key like 'patch-vote-reminder:%'), 'not once the FNG has gone';
+    raise exception 'undo';
+  exception when raise_exception then null;
+  end;
 
   -- A member who has left the club, a closed vote or one past its time gets nothing.
   delete from private.push_outbox where dedupe_key like 'patch-vote-reminder:%';

@@ -50,13 +50,14 @@ who open the app and look. Jeff picked "Phone alert and in-app pop-up" on 29 Nov
 ## Design
 
 Database (`supabase/migrations/20271030000000_patch_vote_alerts.sql`):
-- `private.is_patch_vote(votes)`: electorate `chapter_patched`, a subject member, open.
+- `private.is_patch_vote(votes)`: electorate `chapter_patched`, unanimous, a subject member and no
+  subject role (a 9.3 board-seat removal vote is also `chapter_patched` about someone, but names the seat).
 - Trigger `vote_electors_push_patch` after insert: push to the elector (not the person who opened it,
-  who is on the screen), title "Your vote is needed", body "<FNG>'s patch vote is open. Every Full
+  who is on the screen; their reminders still come from the next evening), title "Your vote is needed", body "<FNG>'s patch vote is open. Every Full
   Member has to vote. Closes <Dy DD/MM/YYYY h:mm am>.", data `{kind: 'vote', voteId}`, dedupe
   `patch-vote:<vote>`.
 - `private.patch_vote_reminders()`: for open patch votes opened before today (Melbourne) and not yet
-  past `closes_at`, each elector with no `voted_at` who is still an approved member gets "Still waiting
+  past `closes_at`, each elector with no `voted_at` who is still an approved member, while the FNG is still an FNG, gets "Still waiting
   on your vote" (or "Last day to vote" within 24 hours of closing), dedupe
   `patch-vote-reminder:<vote>:<Melbourne date>`. Scheduled daily at `0 8 * * *` where pg_cron exists.
 
@@ -67,8 +68,15 @@ App (OTA):
 - `src/ui/VoteNeededPopup.tsx`, mounted next to `IncomingBanner`: a dimmed full-screen overlay with
   one card, stencil heading YOUR VOTE IS NEEDED, a line per waiting vote, "Vote now" and "Later".
   Shown when the list is non-empty, the member is signed in past the waiting screen, and the open
-  screen isn't Vote. "Later" hides it until the app next comes back to the foreground (AppState).
+  screen isn't Vote, Live ride, Check-in or the photo viewer (it waits until a rider is off those).
+  "Later" (or Android's back button) hides it until the app next comes back from the background
+  (AppState background to active only, so Control Centre or Face ID don't bring it back). Coming back
+  also reads the club again, at most every 5 minutes, so a vote opened meanwhile pops up.
   Screen reader: announced, `accessibilityViewIsModal`.
+
+Independent review (29 Nov) found: removal votes caught as patch votes (fixed), stale data on return
+(fixed by the refresh), iOS inactive bringing it back (fixed), covering the live ride (fixed),
+reminders after an FNG leaves (fixed), Android back (fixed).
 
 ## Left to the builder
 
