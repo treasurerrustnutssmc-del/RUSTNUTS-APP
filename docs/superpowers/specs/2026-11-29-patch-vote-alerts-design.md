@@ -1,0 +1,75 @@
+# Patch vote alerts: tell every Full Member their vote is needed
+
+Bounded work. Design approved by Claude (Jeff's 24 Oct rule), shown to Jeff, who can veto.
+
+## Why
+
+Jeff, 29 Nov 2026: "we need a pop up alert when members are required to vote for fng ... all members
+votes are required for membership to be forwarded to patched". A patch vote is unanimous over every
+Home Chapter Full Member (constitution 4.9), so one member who never opens the app holds an FNG up.
+Today the only nudge is the "vote waiting for you" row on Home's Needs you card, seen only by members
+who open the app and look. Jeff picked "Phone alert and in-app pop-up" on 29 Nov (7:37pm Sydney).
+
+## Goals
+
+1. When a patch vote opens, each elector's phone gets a push: "Your vote is needed".
+2. Each evening while the vote is open, electors who haven't voted get a reminder push. The last one
+   (vote closes within 24 hours) says it's the last day.
+3. While a member has a patch vote waiting, a pop-up covers the app each time they open it (and each
+   time it comes back from the background), until they vote. "Vote now" opens the vote; "Later" puts
+   it away until the app is next opened.
+4. Tapping either push opens that vote.
+
+## Non-goals
+
+- Other votes (board, NEC, removal). Only patch votes, which need every member. The same pieces could
+  carry other votes later.
+- No new phone build: the pushes use the existing Club news channel and sound, and the pop-up is
+  JavaScript, so it ships by over-the-air update.
+- No setting to turn it off: a patch vote can't pass without every vote, so it isn't optional.
+
+## Anti-goals
+
+- Never show how anyone voted, or who has and hasn't voted, to anyone (4.9 confidential).
+- Never a phone `Alert` dialog (AGENTS.md); the pop-up is the app's own overlay.
+- Never nag someone who has voted, isn't on the vote, or whose vote has closed.
+
+## Approaches
+
+1. **Database trigger + nightly job + app overlay (chosen).** A trigger on `vote_electors` (the rows
+   written when a vote opens) queues one push per elector in `private.push_outbox`; a pg_cron job at
+   08:00 UTC (7pm Melbourne in summer, 6pm in winter) queues reminders for electors with no
+   `voted_at`, one per vote per Melbourne day. The send-push function already sends any queued row on
+   the Club channel, so it needs no change. The app shows the overlay from data it already has
+   (`businessFor(...).needsMe`).
+2. Pushes sent from the app when the President opens the vote: misses reminders and relies on one
+   phone staying online. Dropped.
+3. Phone-scheduled local reminders: only works for members who already opened the app since the vote
+   opened, which is exactly who doesn't need it. Dropped.
+
+## Design
+
+Database (`supabase/migrations/20271030000000_patch_vote_alerts.sql`):
+- `private.is_patch_vote(votes)`: electorate `chapter_patched`, a subject member, open.
+- Trigger `vote_electors_push_patch` after insert: push to the elector (not the person who opened it,
+  who is on the screen), title "Your vote is needed", body "<FNG>'s patch vote is open. Every Full
+  Member has to vote. Closes <Dy DD/MM/YYYY h:mm am>.", data `{kind: 'vote', voteId}`, dedupe
+  `patch-vote:<vote>`.
+- `private.patch_vote_reminders()`: for open patch votes opened before today (Melbourne) and not yet
+  past `closes_at`, each elector with no `voted_at` who is still an approved member gets "Still waiting
+  on your vote" (or "Last day to vote" within 24 hours of closing), dedupe
+  `patch-vote-reminder:<vote>:<Melbourne date>`. Scheduled daily at `0 8 * * *` where pg_cron exists.
+
+App (OTA):
+- `notificationTarget`: kind `vote` opens `Vote` with that `voteId`.
+- `src/domain/voteNudge.ts`: `patchVotesWaiting(me, data, now)` from `businessFor().needsMe`, keeping
+  patch votes, with the FNG's name and close time, soonest closing first.
+- `src/ui/VoteNeededPopup.tsx`, mounted next to `IncomingBanner`: a dimmed full-screen overlay with
+  one card, stencil heading YOUR VOTE IS NEEDED, a line per waiting vote, "Vote now" and "Later".
+  Shown when the list is non-empty, the member is signed in past the waiting screen, and the open
+  screen isn't Vote. "Later" hides it until the app next comes back to the foreground (AppState).
+  Screen reader: announced, `accessibilityViewIsModal`.
+
+## Left to the builder
+
+Exact wording polish, card styling within DESIGN.md.

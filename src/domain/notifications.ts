@@ -72,13 +72,15 @@ export type NotificationTarget =
   | { screen: 'RunCheckin'; params: { sessionId: string } }
   | { screen: 'Feedback'; params: undefined }
   | { screen: 'WebsitePhotos'; params: undefined }
-  | { screen: 'WebsiteApp'; params: undefined };
+  | { screen: 'WebsiteApp'; params: undefined }
+  | { screen: 'Vote'; params: { voteId: string } };
 
 export function notificationTarget(data: Record<string, unknown> | null | undefined): NotificationTarget | null {
   const id = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
   const chatId = id(data?.chatId);
   const rideId = id(data?.rideId);
   const sessionId = id(data?.sessionId);
+  const voteId = id(data?.voteId);
   switch (data?.kind) {
     case 'chat':
       return chatId ? { screen: 'Chat', params: { chatId } } : null;
@@ -99,6 +101,9 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'feedback-sent':
       // A new report, for the keepers: App feedback, on the Website and app page (off the Board since 21 Nov 2026).
       return { screen: 'WebsiteApp', params: undefined };
+    case 'vote':
+      // "Your vote is needed" on a patch vote, and its reminders: the vote, to cast it.
+      return voteId ? { screen: 'Vote', params: { voteId } } : null;
     default:
       return null;
   }
