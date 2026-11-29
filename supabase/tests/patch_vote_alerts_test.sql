@@ -64,7 +64,7 @@ begin
     = array[pg_temp.u(1), pg_temp.u(3), pg_temp.rc()], 'the electors hear the patch vote opened';
   select * into r from private.push_outbox where dedupe_key = 'patch-vote:' || v and member_id = pg_temp.u(3);
   assert r.title = 'Your vote is needed', 'title: ' || r.title;
-  assert r.body like 'A patch vote is open. Every Full Member has to vote before an FNG can be patched. Closes %', 'body: ' || r.body;
+  assert r.body like 'Sparky’s patch vote is open. Every Full Member has to vote before Sparky can be patched. Closes %', 'body: ' || r.body;
   assert r.data = jsonb_build_object('kind', 'vote', 'voteId', v), 'it opens the vote';
   assert not exists (select 1 from private.push_outbox where member_id in (pg_temp.u(4), pg_temp.u(5), pg_temp.u(6))),
     'not the FNG, the Legacy member, or another chapter';
@@ -102,12 +102,17 @@ begin
     = array[pg_temp.u(1), pg_temp.u(2), pg_temp.rc()], 'a reminder for each elector who hasn''t voted';
   select * into r from private.push_outbox where dedupe_key like 'patch-vote-reminder:' || v || ':%' and member_id = pg_temp.u(1);
   assert r.title = 'Still waiting on your vote', 'reminder title: ' || r.title;
-  assert r.body like 'A patch vote can’t go forward without your vote. Closes %', 'reminder body: ' || r.body;
+  assert r.body like 'Sparky’s patch vote can’t go forward without your vote. Closes %', 'reminder body: ' || r.body;
   assert r.data = jsonb_build_object('kind', 'vote', 'voteId', v), 'the reminder opens the vote';
 
-  -- The FNG isn't named on a lock screen: no push says who the vote is about.
-  assert not exists (select 1 from private.push_outbox where dedupe_key like 'patch-vote%'
-    and (title || body) ~* '(sparky|fran|newbie)'), 'no push names the FNG';
+  -- The FNG never learns their vote is on: no push, and the club's business shows them no vote about them.
+  assert not exists (select 1 from private.push_outbox where member_id = pg_temp.u(4)), 'the FNG is sent nothing';
+  assert not exists (
+    select 1 from jsonb_array_elements(pg_temp.value_as(pg_temp.u(4), 'public.club_business()')::jsonb -> 'votes') x
+    where x ->> 'subject_member_id' = pg_temp.u(4)::text), 'the FNG can''t see their own patch vote';
+  assert exists (
+    select 1 from jsonb_array_elements(pg_temp.value_as(pg_temp.u(3), 'public.club_business()')::jsonb -> 'votes') x
+    where x ->> 'id' = v::text), 'an elector can';
 
   -- Run again the same day: nothing new.
   perform private.patch_vote_reminders();

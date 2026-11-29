@@ -89,3 +89,13 @@ screen, so the opening alert and the reminders no longer name the FNG ("A patch 
 Full Member has to vote before an FNG can be patched."). The vote screen and the in-app pop-up still
 name them. The FNG never gets any of it: they aren't on their own vote, and the reminders also skip
 the subject outright. Migration `20271030000100_patch_vote_alerts_no_name.sql`.
+
+## Change, 29 Nov 2026 (later): the name stays; the FNG never sees it
+
+Jeff clarified: "It only needs to be hidden from the person the vote is about .. eg diesel is up for
+patch and he shouldn't see the vote is happening". So the alerts name the FNG again for the voters
+(`20271030000200_patch_vote_alerts_named.sql`), and the FNG never learns their vote is on: they aren't
+an elector (only the chapter's Full Members are), both the opening alert and the reminders skip the
+subject outright, and votes reach a member only as an elector or board member (`club_business`,
+`canSeeVote`), so no Home row, Business list, vote screen or pop-up shows it to them. Tested in
+`patch_vote_alerts_test.sql` and `voteNudge.test.ts`.
