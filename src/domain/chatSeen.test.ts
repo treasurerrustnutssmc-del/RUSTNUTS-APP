@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastOwnMessage, readTags, seenBy, seenLine, seenWhen, withOwnPosts, type SeenRead } from './chatSeen';
+import { chatPeople, chatPeopleNote, chatPeopleTitle, lastOwnMessage, readTags, seenBy, seenLine, seenWhen, withOwnPosts, type SeenRead } from './chatSeen';
 
 const msg = { id: 'x', authorId: 'me', createdAt: '2026-11-26T03:00:00.000Z', removedAt: null };
 const names: Record<string, string> = { a: 'Cobra', b: 'Spanner', c: 'Wes', d: 'Nora', e: 'Len' };
@@ -116,4 +116,29 @@ test('tags: a look at exactly a message\'s time counts, and every tag is kept fo
   const messages = [{ id: '1', authorId: 'me', createdAt: t, removedAt: null }];
   const reads = Array.from({ length: 9 }, (_, i) => ({ memberId: `m${i}`, seenAt: t }));
   assert.equal(readTags(messages, reads).get('1')?.length, 9);
+});
+
+test('chatPeople is everyone who reads the chat, me included, once each, by name', () => {
+  const reads: SeenRead[] = [
+    { memberId: 'b', seenAt: null },
+    { memberId: 'a', seenAt: '2026-11-26T03:05:00.000Z' },
+    { memberId: 'b', seenAt: '2026-11-26T03:06:00.000Z' },
+  ];
+  const n = (id: string) => (id === 'me' ? 'Jeff' : nameOf(id));
+  assert.deepEqual(chatPeople(reads, 'me', n), ['a', 'me', 'b']);
+  assert.deepEqual(chatPeople([], 'me', n), ['me'], 'a chat nobody else reads still has me in it');
+});
+
+test('chatPeopleTitle counts the people', () => {
+  assert.equal(chatPeopleTitle(1), '1 person');
+  assert.equal(chatPeopleTitle(37), '37 people');
+});
+
+test('chatPeopleNote says why these people are in it, by the chat (or a topic’s parent) kind', () => {
+  assert.match(chatPeopleNote('club'), /whole club/);
+  assert.match(chatPeopleNote('ride'), /whole club/);
+  assert.match(chatPeopleNote('topic', 'group'), /added to the group/);
+  assert.match(chatPeopleNote('topic', 'board'), /seat/);
+  assert.match(chatPeopleNote('chapter'), /seat/);
+  assert.match(chatPeopleNote('family'), /family/i);
 });
