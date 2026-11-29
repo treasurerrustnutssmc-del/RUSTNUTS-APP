@@ -435,7 +435,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   const nameOf = (id: string) => (id === me?.id ? 'You' : displayName(people.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' }));
 
   // Chat tags (Jeff, 28 Nov 2026): @name or @everyone rings that person's phone. Anyone who reads this
-  // chat can be tagged; the database tells them (20271020000000_chat_tags.sql).
+  // chat can be tagged; the database tells them (20271020000100_chat_tags.sql).
   const readers = useMemo(
     () => (conv ? people.filter((p) => readProblem(p, conv, data) === null) : []),
     [people, conv, data],

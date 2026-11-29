@@ -4,7 +4,7 @@
 // A tag is @ (at the start, or after anything but a letter, digit or _) then a member's name as the app
 // shows it, any case, not run into another letter, digit or _. @everyone tags everyone in the chat.
 // The database tells the people tagged by the same rule (private.tags_name in
-// supabase/migrations/20271020000000_chat_tags.sql); the app only helps type them and shows them.
+// supabase/migrations/20271020000100_chat_tags.sql); the app only helps type them and shows them.
 
 export const EVERYONE = 'everyone';
 

@@ -49,7 +49,7 @@ export interface ExpoTicket {
 const REV_SOUND = 'v_twin_rev_2.wav';
 function soundFor(kind: unknown, rev: boolean): { channelId: string; sound: string } {
   if (kind === 'live-alert') return { channelId: 'ride-alerts', sound: 'default' };
-  // A chat tag rings on its own loud channel with the phone's own sound (20271020000000_chat_tags.sql).
+  // A chat tag rings on its own loud channel with the phone's own sound (20271020000100_chat_tags.sql).
   if (kind === 'tag') return { channelId: 'tags', sound: 'default' };
   // Chat has its own channels, so members can quiet chat on the phone and keep ride news.
   const base = kind === 'chat' ? 'chat' : 'club';

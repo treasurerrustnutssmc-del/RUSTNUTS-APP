@@ -31,7 +31,7 @@ Bounded work. Claude approved this design (standing rule since 24 Oct); Jeff can
 - No limit on @everyone (Jeff: any member). If it gets overused, a per-sender cool-down is the fix.
 
 ## Shipping
-- SQL `supabase/migrations/20271020000000_chat_tags.sql` (column, 7-setting save, push_chat_message).
+- SQL `supabase/migrations/20271020000100_chat_tags.sql` (column, 7-setting save, push_chat_message).
 - send-push redeploy (Tags channel, time-sensitive, not stacked). Without it a tag still arrives,
   on the club channel.
 - OTA for the app (pick list, highlight, Tags channel set up in JS, switch). No native build.
