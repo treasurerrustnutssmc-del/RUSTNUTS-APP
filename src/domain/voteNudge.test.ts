@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DEMO_DATA } from '../data/demoStory.testkit';
 import { cameBack, isPatchVote, patchVotesWaiting, popupShows } from './voteNudge';
 import { notificationTarget } from './notifications';
+import { canSeeVote } from './votes';
 
 const d = DEMO_DATA;
 const me = (id: string) => d.members.find((m) => m.id === id)!;
@@ -50,4 +51,12 @@ test('it asks again only when the app comes back from the background', () => {
 test('a vote push opens the vote', () => {
   assert.deepEqual(notificationTarget({ kind: 'vote', voteId: 'v-1' }), { screen: 'Vote', params: { voteId: 'v-1' } });
   assert.equal(notificationTarget({ kind: 'vote' }), null);
+});
+
+test('the FNG the vote is about never sees it, so gets no pop-up', () => {
+  const throttle = me('m-throttle');
+  const v1 = d.votes!.find((v) => v.id === 'v-1')!;
+  assert.equal(throttle.status, 'fng');
+  assert.equal(canSeeVote(throttle, v1, d.positions), false);
+  assert.deepEqual(patchVotesWaiting(throttle, d, NOW), []);
 });
