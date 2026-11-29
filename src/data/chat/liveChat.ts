@@ -2,6 +2,7 @@
 // merges pages of messages as they arrive. Pure, so it's tested without a database.
 
 import type { GalleryItem } from '../../domain/gallery';
+import type { Poll } from '../../domain/chatPolls';
 import type { SeenRead } from '../../domain/chatSeen';
 import type { ChatCommittee, ChatKind, Conversation, MediaKind, Message, MessageMedia } from '../../domain/chat';
 import type { Ride, RideCategory } from '../../domain/types';
@@ -32,6 +33,32 @@ export interface MessageRow {
   removed_at: string | null;
   message_media: MediaRow[];
   message_reactions: { message_id: string; member_id: string; emoji: string }[];
+  /** From the chat polls paste on (one to one, so an object; an array is taken too). */
+  message_polls?: PollRow | PollRow[] | null;
+}
+
+export interface PollRow {
+  message_id: string;
+  question: string;
+  multi: boolean;
+  closed_at: string | null;
+  closed_by: string | null;
+  message_poll_options: { id: string; position: number; label: string }[];
+  message_poll_votes: { option_id: string; member_id: string }[];
+}
+
+export function toPoll(r: PollRow | PollRow[] | null | undefined): Poll | null {
+  const row = Array.isArray(r) ? r[0] : r;
+  if (!row) return null;
+  return {
+    messageId: row.message_id,
+    question: row.question,
+    multi: row.multi,
+    closedAt: row.closed_at ? instant(row.closed_at) : null,
+    closedBy: row.closed_by,
+    options: [...(row.message_poll_options ?? [])].sort((a, b) => a.position - b.position).map((o) => ({ id: o.id, position: o.position, label: o.label })),
+    votes: (row.message_poll_votes ?? []).map((v) => ({ optionId: v.option_id, memberId: v.member_id })),
+  };
 }
 
 export interface RideJson {
@@ -116,6 +143,7 @@ export function toMessage(r: MessageRow): Message {
     replyToId: r.reply_to_id,
     media: removed ? [] : [...r.message_media].sort((a, b) => a.position - b.position).map(toMedia),
     reactions: removed ? [] : r.message_reactions.map((x) => ({ messageId: x.message_id, memberId: x.member_id, emoji: x.emoji })),
+    poll: removed ? null : toPoll(r.message_polls),
   };
 }
 

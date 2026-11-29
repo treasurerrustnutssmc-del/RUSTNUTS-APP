@@ -45,7 +45,11 @@ export function demoChatData(now: Date, rides: Ride[]): ChatData {
     authorId: string,
     minutesAgo: number,
     body: string | null,
-    extra: { photos?: [string, number, number][]; voice?: [string, number]; reactions?: [string, string][]; replyTo?: string } = {},
+    extra: {
+      photos?: [string, number, number][]; voice?: [string, number]; reactions?: [string, string][]; replyTo?: string;
+      /** A poll (2026-11-29-chat-polls-design.md): its answers, each with who picked it. */
+      poll?: { question: string; multi?: boolean; answers: [string, string[]][] };
+    } = {},
   ) => {
     const id = `dm-${++n}`;
     const media: MessageMedia[] = extra.voice
@@ -56,6 +60,13 @@ export function demoChatData(now: Date, rides: Ride[]): ChatData {
     messages.push({
       id, conversationId: chat, authorId, body, createdAt: ago(minutesAgo), removedAt: null, replyToId: extra.replyTo ?? null,
       media, reactions: (extra.reactions ?? []).map(([memberId, emoji]) => ({ messageId: id, memberId, emoji })),
+      poll: extra.poll
+        ? {
+            messageId: id, question: extra.poll.question, multi: extra.poll.multi ?? false, closedAt: null, closedBy: null,
+            options: extra.poll.answers.map(([label], position) => ({ id: `${id}-a${position}`, position, label })),
+            votes: extra.poll.answers.flatMap(([, who], position) => who.map((memberId) => ({ optionId: `${id}-a${position}`, memberId }))),
+          }
+        : null,
     });
     return id;
   };
@@ -97,6 +108,11 @@ export function demoChatData(now: Date, rides: Ride[]): ChatData {
   say('chapter:ch-west', 'm-gravel', 2 * 60, breakfastDay
     ? `Breakfast run on the ${dayOrdinal(breakfastDay)}, KSU 8:30. Tail gunner in hi-vis.`
     : 'Breakfast run is on, KSU 8:30. Tail gunner in hi-vis.');
+  say('chapter:ch-west', 'm-gravel', 100, '📊 Brekkie stop on the breakfast run?', {
+    poll: { question: 'Brekkie stop on the breakfast run?', answers: [
+      ['Kilmore Bakery', ['m-spanner', 'm-chook', 'm-sparks']], ['Servo pies at Wallan', ['m-torque']], ['Skip it, ride on', []],
+    ] },
+  });
 
   say('chapter:ch-north', 'm-jet', 30 * 60, 'Coffee run is on, Kilmore Bakery, 9 sharp.');
   say('chapter:ch-north', 'm-ace', 28 * 60, 'Back way through Pyalong was mint.', { photos: [['demo/twisties.jpg', 900, 1200]] });

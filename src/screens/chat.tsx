@@ -53,6 +53,8 @@ import { formatAuDate } from '../domain/dates';
 import { authorPageLabel, authorSpoken } from '../domain/home';
 import { displayName, FORMER_MEMBER, initials } from '../domain/profile';
 import { insertTag, tagQuery, tagSuggestions } from '../domain/chatTags';
+import { canEndPoll } from '../domain/chatPolls';
+import { PollCard } from './chatPolls';
 import { melbourneDate, melbourneTime } from '../domain/rides';
 import type { Member } from '../domain/types';
 import type { RootScreen, TabScreen } from '../navigation/types';
@@ -432,6 +434,11 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
 
   const pinned = conv?.pinnedMessageId ? messages.find((m) => m.id === conv.pinnedMessageId) : undefined;
   const moderator = !!conv && canModerate(me, conv, data);
+  // Polls: people blocked either way still count, but aren't named.
+  const blockedEitherWay = useMemo(
+    () => chat.blocks.flatMap((b) => (b.blockerId === me?.id ? [b.blockedId] : b.blockedId === me?.id ? [b.blockerId] : [])),
+    [chat.blocks, me?.id],
+  );
   const nameOf = (id: string) => (id === me?.id ? 'You' : displayName(people.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' }));
 
   // Chat tags (Jeff, 28 Nov 2026): @name or @everyone rings that person's phone. Anyone who reads this
@@ -631,8 +638,18 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                   }}
                 />
               ) : null}
-              {m.body ? <MessageText body={m.body} spokenByMessage={ios} tagNames={tagNames} myName={mine ? undefined : myName} /> : null}
-              {firstLink ? <LinkCard url={firstLink} /> : null}
+              {m.poll ? (
+                <PollCard
+                  poll={m.poll}
+                  meId={me.id}
+                  hidden={blockedEitherWay}
+                  mine={mine}
+                  hideFromReader={ios}
+                  onVote={(optionIds) => chat.votePoll(m.id, optionIds)}
+                  onWhoVoted={() => navigation.navigate('PollVotes', { chatId, messageId: m.id })}
+                />
+              ) : m.body ? <MessageText body={m.body} spokenByMessage={ios} tagNames={tagNames} myName={mine ? undefined : myName} /> : null}
+              {firstLink && !m.poll ? <LinkCard url={firstLink} /> : null}
               {last || isSelected ? <Text accessibilityElementsHidden={ios} style={[styles.time, mine && { textAlign: 'right', color: MINE_META_COLOR }]}>{melbourneTime(m.createdAt)}</Text> : null}
             </Pressable>
           </View>
@@ -667,6 +684,17 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
               ) : null}
               {!mine ? <ActionChip label="Report" icon="flag-outline" onPress={() => { setReporting(m.id); setReason(''); }} /> : null}
             </View>
+            {m.poll && canEndPoll(me, conv, m, data) ? (
+              <ConfirmButton
+                label="End poll"
+                confirmLabel="Yes, end it"
+                kind="secondary"
+                size="small"
+                icon="stop-circle-outline"
+                confirmNote="Nobody can vote after this. The results stay, and it can’t be reopened."
+                onConfirm={() => run(async () => { await chat.endPoll(m.id); setSelected(null); })}
+              />
+            ) : null}
             {/* Member content rules: block from the message itself, not only from their page */}
             {!mine && author && !chat.blocks.some((b) => b.blockedId === author.id) ? (
               <ConfirmButton
@@ -913,6 +941,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
               {Platform.OS !== 'web' ? (
                 <IconButton icon="camera-outline" label="Take a photo or video" onPress={() => pick('camera')} disabled={attachments.length >= MAX_MEDIA} />
               ) : null}
+              <IconButton icon="stats-chart-outline" label="Start a poll" onPress={() => { setGifs(false); navigation.navigate('NewPoll', { chatId }); }} />
               <Pressable
                 onPress={() => { setGifs((g) => !g); Keyboard.dismiss(); }}
                 accessibilityRole="button"

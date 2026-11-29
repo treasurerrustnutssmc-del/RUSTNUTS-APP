@@ -781,6 +781,8 @@ const call = (c: ParityCase & Record<string, any>): string => {
       return `public.set_block(${id('m', c.member)}, ${c.blocked})`;
     case 'chatStartTopic':
       return `public.start_topic(${caseChat}, ${text(c.topic, c.repeat)})`;
+    case 'chatStartPoll':
+      return `public.start_poll(${caseChat}, ${text(c.question, c.repeat)}, array[${(c.answers as string[]).map(q).join(', ')}]::text[], ${c.multi ? 'true' : 'false'})`;
     case 'chatSeen':
       return `(select count(*) from public.chat_seen(${caseChat}))`;
     // Member content rules (App Store Guideline 1.2)

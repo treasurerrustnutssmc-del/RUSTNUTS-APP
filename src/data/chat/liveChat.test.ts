@@ -32,6 +32,28 @@ test('a removed message keeps no words or photos, whatever comes back', () => {
   assert.equal(m.removedAt, '2026-10-24T02:00:00.000Z');
 });
 
+test('a poll comes with its message: answers in order, votes, and nothing once the message is removed', () => {
+  const row = {
+    id: 'm1', conversation_id: 'c1', author_id: 'a1', body: '📊 Brekkie where?', reply_to_id: null,
+    created_at: '2026-11-29T01:00:00Z', removed_at: null, message_media: [], message_reactions: [],
+    message_polls: {
+      message_id: 'm1', question: 'Brekkie where?', multi: true, closed_at: '2026-11-29T02:00:00+00:00', closed_by: 'a2',
+      message_poll_options: [{ id: 'o1', position: 1, label: 'Bakery' }, { id: 'o0', position: 0, label: 'Maccas' }],
+      message_poll_votes: [{ option_id: 'o1', member_id: 'a2' }],
+    },
+  };
+  const m = toMessage(row);
+  assert.deepEqual(m.poll, {
+    messageId: 'm1', question: 'Brekkie where?', multi: true, closedAt: '2026-11-29T02:00:00.000Z', closedBy: 'a2',
+    options: [{ id: 'o0', position: 0, label: 'Maccas' }, { id: 'o1', position: 1, label: 'Bakery' }],
+    votes: [{ optionId: 'o1', memberId: 'a2' }],
+  });
+  assert.equal(toMessage({ ...row, message_polls: [row.message_polls] }).poll?.question, 'Brekkie where?', 'as a list too');
+  assert.equal(toMessage({ ...row, message_polls: null }).poll, null, 'an ordinary message');
+  assert.equal(toMessage({ ...row, message_polls: undefined }).poll, null, 'before the polls paste');
+  assert.equal(toMessage({ ...row, removed_at: '2026-11-29T03:00:00Z' }).poll, null);
+});
+
 test('a chat-list entry gives its chat, ride, last message and unread count', () => {
   const parts = toSummaryParts({
     id: 'c1', kind: 'ride', chapter_id: null, ride_id: 'r1', committee: null, pinned_message_id: null, member_ids: [],

@@ -2924,6 +2924,135 @@
       "allowed": false
     },
     {
+      "name": "A member starts a poll in the whole-club chat",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Brekkie where?",
+      "answers": ["Maccas", "Bakery"],
+      "allowed": true
+    },
+    {
+      "name": "A pick-any poll in a chapter chat",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "chapter:west",
+      "question": "Bringing what?",
+      "answers": ["Snags", "Bread", "Sauce"],
+      "multi": true,
+      "allowed": true
+    },
+    {
+      "name": "Someone who might join starts a poll in the whole-club chat",
+      "as": "nick",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Brekkie where?",
+      "answers": ["Maccas", "Bakery"],
+      "allowed": true
+    },
+    {
+      "name": "No poll in another chapter’s chat",
+      "as": "crank",
+      "action": "chatStartPoll",
+      "chat": "chapter:west",
+      "question": "Brekkie where?",
+      "answers": ["Maccas", "Bakery"],
+      "allowed": false
+    },
+    {
+      "name": "No poll from an applicant",
+      "as": "dylan",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Brekkie where?",
+      "answers": ["Maccas", "Bakery"],
+      "allowed": false
+    },
+    {
+      "name": "A poll in a private chat",
+      "as": "rusty",
+      "action": "chatStartPoll",
+      "chat": "direct:rusty:torque",
+      "question": "Ride Sunday?",
+      "answers": ["Yes", "No"],
+      "allowed": true
+    },
+    {
+      "name": "A poll needs a question",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "   ",
+      "answers": ["Maccas", "Bakery"],
+      "allowed": false
+    },
+    {
+      "name": "A poll’s question is up to 200 characters",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "q",
+      "repeat": 201,
+      "answers": ["Maccas", "Bakery"],
+      "allowed": false
+    },
+    {
+      "name": "A poll’s question can be 200 characters",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "q",
+      "repeat": 200,
+      "answers": ["Maccas", "Bakery"],
+      "allowed": true
+    },
+    {
+      "name": "A poll needs two answers",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Q",
+      "answers": ["Only"],
+      "allowed": false
+    },
+    {
+      "name": "A poll takes up to 10 answers",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Q",
+      "answers": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
+      "allowed": false
+    },
+    {
+      "name": "A poll’s answers can’t be blank",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Q",
+      "answers": ["A", "  "],
+      "allowed": false
+    },
+    {
+      "name": "A poll’s answers are up to 80 characters",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Q",
+      "answers": ["A", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+      "allowed": false
+    },
+    {
+      "name": "A poll’s answers are all different",
+      "as": "spanner",
+      "action": "chatStartPoll",
+      "chat": "club",
+      "question": "Q",
+      "answers": ["Yes", " yes "],
+      "allowed": false
+    },
+    {
       "name": "A member sees who has seen messages in the whole-club chat",
       "as": "spanner",
       "action": "chatSeen",
