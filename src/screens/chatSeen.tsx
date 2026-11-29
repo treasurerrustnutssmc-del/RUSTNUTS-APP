@@ -2,13 +2,13 @@
 // the line under my newest message, the Seen tags under any message, or Seen by in a message's actions.
 // People in this chat: everyone who reads a chat, from its header's People button.
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AppState, Text } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
 import { isFamily } from '../domain/access';
 import { mediaSummary } from '../domain/chat';
-import { chatPeople, chatPeopleTitle, seenBy, seenWhen, withOwnPosts } from '../domain/chatSeen';
+import { chatPeople, chatPeopleNote, chatPeopleTitle, seenBy, seenWhen, withOwnPosts } from '../domain/chatSeen';
 import { displayName } from '../domain/profile';
 import type { Member } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
@@ -105,17 +105,30 @@ export function ChatPeopleScreen({ route, navigation }: RootScreen<'ChatPeople'>
   const reads = chat.seenReads(chatId);
   const people = useMemo(() => [...data.members, ...(data.chatPeople ?? [])], [data.members, data.chatPeople]);
   const family = isFamily(me);
-  const title = chat.list.find((c) => c.conversation.id === chatId)?.title;
-
+  const summary = chat.list.find((c) => c.conversation.id === chatId);
+  const title = summary?.title;
+  const conv = summary?.conversation;
+  const parentKind = conv?.parentId ? chat.list.find((c) => c.conversation.id === conv.parentId)?.conversation.kind : null;
+  // Asked once it opens and again every 30 seconds while it's still missing, so a dropped signal recovers.
+  const [tried, setTried] = useState(false);
   useEffect(() => {
-    void chat.loadSeen(chatId);
+    const load = () => chat.loadSeen(chatId).finally(() => setTried(true));
+    void load();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && !chat.seenReads(chatId)) void load();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
   }, [chatId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!me) return <Screen><Notice tone="warn" title="Not signed in">Sign in to see who is in this chat.</Notice></Screen>;
   if (!reads) {
     return (
       <Screen>
-        <Notice title="Loading">Getting the list of who is in this chat. If it doesn’t show, check your signal and come back.</Notice>
+        {tried ? (
+          <Notice tone="warn" title="Couldn’t get the list">Check your signal. It tries again every 30 seconds while this page is open.</Notice>
+        ) : (
+          <Notice title="Loading">Getting the list of who is in this chat.</Notice>
+        )}
       </Screen>
     );
   }
@@ -145,7 +158,8 @@ export function ChatPeopleScreen({ route, navigation }: RootScreen<'ChatPeople'>
           );
         })}
       </Card>
-      <Small>This list follows the club’s roles, so it changes as people join, move chapter or change seat. Anyone you’ve blocked, or who has blocked you, isn’t shown.</Small>
+      {conv ? <Small>{chatPeopleNote(conv.kind, parentKind)}</Small> : null}
+      <Small>Anyone you’ve blocked, or who has blocked you, isn’t shown or counted.</Small>
     </Screen>
   );
 }

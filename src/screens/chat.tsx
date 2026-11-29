@@ -335,7 +335,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   // name, who started it, and closing it.
   const isGroup = conv?.kind === 'group';
   const isTopic = conv?.kind === 'topic';
-  // Who is in it (Jeff, 30 Nov 2026), on every chat bigger than two. A group's page lists its people.
+  // Who is in it (Jeff, 30 Nov 2026), on every chat but a private one. A group's page lists its people.
   const hasPeople = !!conv && conv.kind !== 'direct';
   useLayoutEffect(() => {
     navigation.setOptions({

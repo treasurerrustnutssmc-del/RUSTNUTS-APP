@@ -132,3 +132,12 @@ export function chatPeople(reads: SeenRead[], meId: string, nameOf: (id: string)
 export function chatPeopleTitle(n: number): string {
   return n === 1 ? '1 person' : `${n} people`;
 }
+
+/** Why these people are in the chat, by its kind (a topic goes by its parent chat). */
+export function chatPeopleNote(kind: ChatKind, parentKind?: ChatKind | null): string {
+  const k = kind === 'topic' && parentKind ? parentKind : kind;
+  if (k === 'club' || k === 'ride') return 'Every member can open this chat, so this is the whole club.';
+  if (k === 'group') return 'Only the people added to the group see it and its topics.';
+  if (k === 'family') return 'Members and their family who’ve joined the app see the Family chat.';
+  return 'This follows the club’s roles, so it changes as people join, move chapter or change seat.';
+}

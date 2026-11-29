@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatPeople, chatPeopleTitle, lastOwnMessage, readTags, seenBy, seenLine, seenWhen, withOwnPosts, type SeenRead } from './chatSeen';
+import { chatPeople, chatPeopleNote, chatPeopleTitle, lastOwnMessage, readTags, seenBy, seenLine, seenWhen, withOwnPosts, type SeenRead } from './chatSeen';
 
 const msg = { id: 'x', authorId: 'me', createdAt: '2026-11-26T03:00:00.000Z', removedAt: null };
 const names: Record<string, string> = { a: 'Cobra', b: 'Spanner', c: 'Wes', d: 'Nora', e: 'Len' };
@@ -132,4 +132,13 @@ test('chatPeople is everyone who reads the chat, me included, once each, by name
 test('chatPeopleTitle counts the people', () => {
   assert.equal(chatPeopleTitle(1), '1 person');
   assert.equal(chatPeopleTitle(37), '37 people');
+});
+
+test('chatPeopleNote says why these people are in it, by the chat (or a topic’s parent) kind', () => {
+  assert.match(chatPeopleNote('club'), /whole club/);
+  assert.match(chatPeopleNote('ride'), /whole club/);
+  assert.match(chatPeopleNote('topic', 'group'), /added to the group/);
+  assert.match(chatPeopleNote('topic', 'board'), /seat/);
+  assert.match(chatPeopleNote('chapter'), /seat/);
+  assert.match(chatPeopleNote('family'), /family/i);
 });
