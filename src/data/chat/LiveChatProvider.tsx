@@ -71,6 +71,10 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
+/** The database has no poll tables yet (before the polls paste), rather than any other failure. */
+const noPolls = (error: { code?: string; message?: string }) =>
+  error.code === 'PGRST200' || /message_polls|relationship/i.test(error.message ?? '');
+
 /** A poll action, saying so plainly when the club's database doesn't have polls yet. */
 async function pollRpc(fn: string, args: Record<string, unknown>): Promise<void> {
   const { error } = await db().rpc(fn, args);
@@ -137,7 +141,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       return query.order('created_at', { ascending: false }).limit(PAGE);
     };
     let { data, error } = await ask(pollsLive.current === false ? MESSAGE_FIELDS : POLL_FIELDS);
-    if (error && pollsLive.current !== false) {
+    if (error && pollsLive.current !== false && noPolls(error)) {
       // Before the polls paste the embed is refused: ask again without it.
       ({ data, error } = await ask(MESSAGE_FIELDS));
       if (!error) pollsLive.current = false;
@@ -152,6 +156,14 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     setOlder((o) => (before || o[chatId] === undefined ? { ...o, [chatId]: incoming.length === PAGE } : o));
     if (!before) setFresh((f) => (f[chatId] ? f : { ...f, [chatId]: true }));
   }, []);
+
+  // One message afresh (a poll after a vote), wherever it is in the chat: the newest page may not reach it.
+  const loadOne = useCallback(async (chatId: string, messageId: string) => {
+    const { data, error } = await db().from('messages').select(POLL_FIELDS).eq('id', messageId).maybeSingle();
+    if (error || !data) return loadPage(chatId);
+    const fresh = toMessage(data as unknown as MessageRow);
+    setPages((p) => ({ ...p, [chatId]: mergeMessages(p[chatId] ?? [], [fresh]) }));
+  }, [loadPage]);
 
   const loadConversation = useCallback(async (chatId: string) => {
     let { data, error } = await db().from('conversations').select(TOPIC_FIELDS).eq('id', chatId).maybeSingle();
@@ -396,7 +408,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       const cant = voteProblem(me, chatId ? conversation(chatId) : undefined, message, optionIds, club);
       if (cant) throw new NotAllowedError(cant);
       await pollRpc('vote_poll', { p_message: messageId, p_options: optionIds });
-      if (chatId) await loadPage(chatId);
+      if (chatId) await loadOne(chatId, messageId);
     },
     endPoll: async (messageId) => {
       const chatId = chatOf(messageId);
@@ -404,7 +416,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       const cant = endPollProblem(me, chatId ? conversation(chatId) : undefined, message, club);
       if (cant) throw new NotAllowedError(cant);
       await pollRpc('end_poll', { p_message: messageId });
-      if (chatId) await loadPage(chatId);
+      if (chatId) await loadOne(chatId, messageId);
     },
     pin: async (chatId, messageId) => {
       await rpc('pin_message', { p_chat: chatId, p_message: messageId });

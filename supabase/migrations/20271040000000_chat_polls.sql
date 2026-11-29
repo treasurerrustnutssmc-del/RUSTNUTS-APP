@@ -68,7 +68,9 @@ begin
      or new.created_at is distinct from old.created_at then
     raise exception 'A poll’s question and answers can’t be changed.';
   end if;
-  if old.closed_at is not null and (new.closed_at is distinct from old.closed_at or new.closed_by is distinct from old.closed_by) then
+  -- Whoever ended it can lose their account (closed_by goes to null); nothing else about an end changes.
+  if old.closed_at is not null and (new.closed_at is distinct from old.closed_at
+                                    or (new.closed_by is distinct from old.closed_by and new.closed_by is not null)) then
     raise exception 'An ended poll can’t be reopened.';
   end if;
   return new;
@@ -94,6 +96,20 @@ drop trigger if exists lock_poll_options on public.message_poll_options;
 create trigger lock_poll_options before insert or update on public.message_poll_options
   for each row execute function private.lock_poll_options();
 
+-- Nor is an answer taken out, except with its whole poll (when the poll's message goes).
+create or replace function private.keep_poll_options()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if exists (select 1 from public.message_polls p where p.message_id = old.message_id) then
+    raise exception 'A poll’s question and answers can’t be changed.';
+  end if;
+  return old;
+end;
+$$;
+drop trigger if exists keep_poll_options on public.message_poll_options;
+create trigger keep_poll_options before delete on public.message_poll_options
+  for each row execute function private.keep_poll_options();
+
 -- Removing a poll's message takes the poll and its votes with it.
 create or replace function private.poll_message_removed()
 returns trigger language plpgsql security definer set search_path = '' as $$
@@ -106,6 +122,19 @@ drop trigger if exists poll_message_removed on public.messages;
 create trigger poll_message_removed after update of removed_at on public.messages
   for each row when (new.removed_at is not null and old.removed_at is null)
   execute function private.poll_message_removed();
+
+-- Delete my account forgets a member's doings (private.forget_member): their poll votes go too.
+create or replace function private.forget_poll_votes()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.message_poll_votes where member_id = new.id;
+  return null;
+end;
+$$;
+drop trigger if exists forget_poll_votes on public.members;
+create trigger forget_poll_votes after update of account_deleted_on on public.members
+  for each row when (new.account_deleted_on is not null and old.account_deleted_on is null)
+  execute function private.forget_poll_votes();
 
 -- Starts a poll in a chat: the question, 2 to 10 answers, and whether members can pick more than one.
 -- Whoever can post in the chat (send_message's rules). The app checks the same, with the same words
@@ -181,6 +210,8 @@ declare
   p public.message_polls%rowtype := private.poll_for(p_message);
   picks uuid[] := array(select distinct x from unnest(coalesce(p_options, '{}'::uuid[])) x);
 begin
+  -- One change to a poll at a time, so two quick taps can't leave two answers on a one-answer poll.
+  select * into p from public.message_polls where message_id = p_message for update;
   if p.closed_at is not null then raise exception 'This poll has ended.'; end if;
   if exists (select 1 from unnest(picks) x
              where x is null or not exists (select 1 from public.message_poll_options o where o.id = x and o.message_id = p_message)) then
@@ -202,6 +233,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   p public.message_polls%rowtype := private.poll_for(p_message);
 begin
+  select * into p from public.message_polls where message_id = p_message for update;
   if (select author_id from public.messages where id = p_message) <> auth.uid()
      and not private.can_moderate(p.conversation_id) then
     raise exception 'Only whoever started the poll, or a moderator, can end it.';
@@ -216,5 +248,5 @@ revoke all on function public.start_poll(uuid, text, text[], boolean), public.vo
   from public, anon;
 grant execute on function public.start_poll(uuid, text, text[], boolean), public.vote_poll(uuid, uuid[]), public.end_poll(uuid)
   to authenticated;
-revoke all on function private.lock_poll(), private.lock_poll_options(), private.poll_message_removed(), private.poll_for(uuid)
+revoke all on function private.lock_poll(), private.lock_poll_options(), private.keep_poll_options(), private.forget_poll_votes(), private.poll_message_removed(), private.poll_for(uuid)
   from public, anon, authenticated;

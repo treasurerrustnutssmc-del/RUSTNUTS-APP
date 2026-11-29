@@ -214,6 +214,12 @@ begin
   exception when raise_exception then
     assert sqlerrm = 'A poll’s answers can’t be added to.', sqlerrm;
   end;
+  begin
+    delete from public.message_poll_options where message_id = msg and position = 2;
+    assert false, 'an answer was taken out';
+  exception when raise_exception then
+    assert sqlerrm = 'A poll’s question and answers can’t be changed.', sqlerrm;
+  end;
   assert (select count(*) from public.message_poll_options where message_id = msg) = 3;
 end $$;
 
@@ -303,6 +309,22 @@ begin
   exception when raise_exception then
     assert sqlerrm = 'An ended poll can’t be reopened.', sqlerrm;
   end;
+end $$;
+
+\o
+\echo 'Losing whoever ended a poll leaves it ended; a deleted account''s votes go'
+\o /dev/null
+do $$
+declare
+  brekkie uuid := (select p.msg from polls p where name = 'brekkie');
+begin
+  -- What on delete set null does when a member row is deleted.
+  update public.message_polls set closed_by = null where message_id = brekkie;
+  assert (select closed_at from public.message_polls where message_id = brekkie) is not null;
+  -- Delete my account: Nick's vote goes with his sign-in.
+  assert exists (select 1 from public.message_poll_votes where member_id = '00000000-0000-0000-0000-0000000000d9');
+  delete from auth.users where id = '00000000-0000-0000-0000-0000000000d9';
+  assert not exists (select 1 from public.message_poll_votes where member_id = '00000000-0000-0000-0000-0000000000d9');
 end $$;
 
 \o

@@ -40,7 +40,11 @@ vote_ballots) stay exactly as they are and share nothing with this.
   the poll hasn't ended. `vote_poll(message, answers[])` sets your whole choice at once; an empty list
   takes your vote back. One-answer polls take at most one. Every answer must be one of that poll's.
 - Ending: the starter, or whoever moderates the chat (`can_moderate`), once.
-- People blocked either way still count in the totals, but their names are left out of your Who voted list.
+- People you've blocked still count in the totals, but their names are left out of your Who voted list
+  (the app only knows who you've blocked, not who blocked you).
+- Delete my account takes the member's poll votes too, like their reactions.
+- One vote change at a time per poll (the database locks the poll row), so two quick taps can't leave
+  two answers on a one-answer poll.
 
 ## Shipping
 - SQL `supabase/migrations/20271040000000_chat_polls.sql` (3 tables, 3 triggers, 3 functions, a

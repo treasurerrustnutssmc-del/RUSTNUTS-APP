@@ -1,7 +1,7 @@
 // Polls in the chats (2026-11-29-chat-polls-design.md): the New poll form, the poll card inside a
 // message, and Who voted. Once a poll is posted its question and answers are locked; members vote.
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
@@ -20,7 +20,7 @@ import {
   tally,
   type Poll,
 } from '../domain/chatPolls';
-import { trimWords } from '../domain/chat';
+import { charCount, trimWords } from '../domain/chat';
 import { displayName } from '../domain/profile';
 import type { Member } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
@@ -43,11 +43,14 @@ export function PollCard({ poll, meId, hidden, mine, onVote, onWhoVoted, hideFro
   hideFromReader?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  // Two taps in one frame land before busy shows: only one vote goes at a time.
+  const voting = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const t = tally(poll, meId, hidden);
   const ended = !!poll.closedAt;
   const tap = async (optionId: string) => {
-    if (busy || ended) return;
+    if (voting.current || ended) return;
+    voting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -55,6 +58,7 @@ export function PollCard({ poll, meId, hidden, mine, onVote, onWhoVoted, hideFro
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      voting.current = false;
       setBusy(false);
     }
   };
@@ -149,10 +153,10 @@ export function NewPollScreen({ route, navigation }: RootScreen<'NewPoll'>) {
         placeholder="Brekkie stop on Sunday?"
         value={question}
         onChangeText={(text) => { setQuestion(text); setError(null); }}
-        maxLength={MAX_QUESTION + 20}
+        maxLength={MAX_QUESTION * 2 + 20}
         multiline
         style={{ minHeight: 64 }}
-        error={trimWords(question).length > MAX_QUESTION ? 'Keep the question under 200 characters.' : null}
+        error={charCount(trimWords(question)) > MAX_QUESTION ? 'Keep the question under 200 characters.' : null}
       />
       <Stack gap={space.sm}>
         <Label>Answers</Label>
@@ -164,8 +168,8 @@ export function NewPollScreen({ route, navigation }: RootScreen<'NewPoll'>) {
                 placeholder={i === 0 ? 'Bakery' : i === 1 ? 'Servo' : ''}
                 value={text}
                 onChangeText={(t) => setRow(i, t)}
-                maxLength={MAX_ANSWER + 10}
-                error={trimWords(text).length > MAX_ANSWER ? 'Keep each answer under 80 characters.' : null}
+                maxLength={MAX_ANSWER * 2 + 10}
+                error={charCount(trimWords(text)) > MAX_ANSWER ? 'Keep each answer under 80 characters.' : null}
               />
             </View>
             {rows.length > MIN_ANSWERS ? (
