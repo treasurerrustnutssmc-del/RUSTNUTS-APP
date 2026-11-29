@@ -40,6 +40,8 @@ create index if not exists message_poll_votes_by_poll on public.message_poll_vot
 create index if not exists message_poll_options_by_chat on public.message_poll_options (conversation_id);
 create index if not exists message_poll_votes_by_chat on public.message_poll_votes (conversation_id);
 create index if not exists message_polls_by_chat on public.message_polls (conversation_id);
+create index if not exists message_poll_votes_by_member on public.message_poll_votes (member_id);
+create index if not exists message_polls_by_closer on public.message_polls (closed_by);
 
 -- Read only, and only by whoever reads the chat.
 alter table public.message_polls enable row level security;
