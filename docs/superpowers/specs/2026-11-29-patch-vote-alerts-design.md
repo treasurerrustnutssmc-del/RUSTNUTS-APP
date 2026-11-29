@@ -81,3 +81,11 @@ reminders after an FNG leaves (fixed), Android back (fixed).
 ## Left to the builder
 
 Exact wording polish, card styling within DESIGN.md.
+
+## Change, 29 Nov 2026: no name on the phone alerts
+
+Jeff asked that the person the vote is about be hidden from the alert. A push can show on a lock
+screen, so the opening alert and the reminders no longer name the FNG ("A patch vote is open. Every
+Full Member has to vote before an FNG can be patched."). The vote screen and the in-app pop-up still
+name them. The FNG never gets any of it: they aren't on their own vote, and the reminders also skip
+the subject outright. Migration `20271030000100_patch_vote_alerts_no_name.sql`.
