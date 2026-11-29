@@ -452,8 +452,17 @@ function HowToPayShop({ order }: { order: ShopOrder }) {
 }
 
 export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
-  const { me, data, today, cancelShopOrder, payShopOrder, handOverShopOrder, resendShopOrder } = useClub();
+  const { me, data, today, cancelShopOrder, payShopOrder, handOverShopOrder, resendShopOrder, refresh } = useClub();
   const order = (data.shopOrders ?? []).find((o) => o.id === route.params.orderId && seesShopOrder(me, o, data));
+  // Opened from a "New shop order" alert, the order is newer than what the app loaded: fetch it once.
+  const [looking, setLooking] = useState(!order);
+  useEffect(() => {
+    if (!looking) return;
+    refresh()
+      .catch(() => {})
+      .finally(() => setLooking(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { busy, msg, run: runAny } = useRun();
   const [last, setLast] = useState('');
   const run = (key: string, fn: () => Promise<unknown>, ok?: string) => {
@@ -461,11 +470,13 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
     return runAny(key, fn, ok);
   };
   const paidOn = useDate(today);
-  const [amount, setAmount] = useState(order ? (orderTotalCents(order) / 100).toFixed(2) : '');
+  // The amount received starts at the order total, also when the order arrives after the fetch above.
+  const [typed, setAmount] = useState<string | null>(null);
+  const amount = typed ?? (order ? (orderTotalCents(order) / 100).toFixed(2) : '');
   if (!me || !order) {
     return (
-      <Screen>
-        <Notice tone="info">That order isn’t here.</Notice>
+      <Screen onRefresh={refresh}>
+        <Notice tone="info">{looking ? 'Finding that order…' : 'That order isn’t here.'}</Notice>
       </Screen>
     );
   }
@@ -479,7 +490,7 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
   const cents = parseDollars(amount);
 
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <Stack gap={space.sm}>
         <Row style={{ gap: space.sm, flexWrap: 'wrap' }}>
           <Chip label={STATUS_LABEL[order.status]} tone={SHOP_TONE[order.status]} />
