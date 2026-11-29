@@ -3,6 +3,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { canSeeReport, withParent, type MessageMedia } from '../../domain/chat';
+import { cleanAnswers } from '../../domain/chatPolls';
 import type { ClubData } from '../../domain/types';
 import { NotAllowedError, useClub } from '../clubContext';
 import { addProblem as galleryAddProblem, albumChoices, approveProblem, removeProblem as galleryRemoveProblem, waitsForWebsite, type GalleryItem } from '../../domain/gallery';
@@ -85,6 +86,9 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     },
     remove: async (messageId) => setChat(act.removeMessage(ctx(), messageId)),
     react: async (messageId, emoji) => setChat(act.toggleReaction(ctx(), messageId, emoji)),
+    startPoll: async (chatId, question, answers, multi) => setChat(act.startPoll(ctx(), chatId, question, cleanAnswers(answers), multi).chat),
+    votePoll: async (messageId, optionIds) => setChat(act.votePoll(ctx(), messageId, optionIds)),
+    endPoll: async (messageId) => setChat(act.endPoll(ctx(), messageId)),
     pin: async (chatId, messageId) => setChat(act.pinMessage(ctx(), chatId, messageId)),
     report: async (messageId, reason) => setChat(act.reportMessage(ctx(), messageId, reason).chat),
     setBlock: async (memberId, blocked) => setChat(act.setBlock(ctx(), memberId, blocked)),

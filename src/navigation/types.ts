@@ -119,6 +119,8 @@ export type RootParams = {
   TopicInfo: { chatId: string };
   /** Who has seen a message (anyone's) and who hasn't yet. */
   SeenBy: { chatId: string; messageId: string };
+  NewPoll: { chatId: string };
+  PollVotes: { chatId: string; messageId: string };
   ChatPeople: { chatId: string };
   ChatReports: undefined;
   /** added: how many just went into the gallery (Add to the gallery comes back here). */

@@ -32,6 +32,7 @@ import {
   type MessageMedia,
 } from '../../domain/chat';
 import type { ClubData, Member } from '../../domain/types';
+import { endPollProblem, pollBody, startPollProblem, voteProblem, type Poll } from '../../domain/chatPolls';
 import { NotAllowedError } from '../clubContext';
 
 export interface ChatRead {
@@ -126,7 +127,7 @@ export function sendMessage(
 
 /** Blanks a message and takes away its reactions and pin; its open reports close as removed. */
 function removeNow(chat: ChatData, messageId: string, at: string): ChatData {
-  const blanked = patchMessage(chat, messageId, (m) => ({ ...m, body: null, media: [], reactions: [], removedAt: at }));
+  const blanked = patchMessage(chat, messageId, (m) => ({ ...m, body: null, media: [], reactions: [], poll: null, removedAt: at }));
   return {
     ...blanked,
     conversations: blanked.conversations.map((c) => (c.pinnedMessageId === messageId ? { ...c, pinnedMessageId: null } : c)),
@@ -341,6 +342,39 @@ export function seenReads(ctx: ChatCtx, chatId: string): SeenRead[] {
   return out;
 }
 
+// Polls (2026-11-29-chat-polls-design.md).
+
+/** Starts a poll: its own message ("📊 " and the question) with the answers locked from here on. */
+export function startPoll(ctx: ChatCtx, chatId: string, question: string, answers: string[], multi: boolean): { chat: ChatData; id: string } {
+  const cleaned = answers.map(trimWords);
+  refuse(startPollProblem(ctx.me, findChat(ctx.chat, chatId), question, cleaned, ctx.club, ctx.chat.blocks));
+  const sent = sendMessage(ctx, chatId, pollBody(question), []);
+  const poll: Poll = {
+    messageId: sent.id, question: trimWords(question), multi, closedAt: null, closedBy: null,
+    options: cleaned.map((label, position) => ({ id: `${sent.id}-a${position}`, position, label })),
+    votes: [],
+  };
+  return { chat: patchMessage(sent.chat, sent.id, (m) => ({ ...m, poll })), id: sent.id };
+}
+
+/** Makes these answers my whole choice on a poll; none takes my vote back. */
+export function votePoll(ctx: ChatCtx, messageId: string, optionIds: string[]): ChatData {
+  const message = findMessage(ctx.chat, messageId);
+  refuse(voteProblem(ctx.me, message && findChat(ctx.chat, message.conversationId), message, optionIds, ctx.club));
+  const me = ctx.me!.id;
+  const picks = [...new Set(optionIds)];
+  return patchMessage(ctx.chat, messageId, (m) => ({
+    ...m,
+    poll: m.poll && { ...m.poll, votes: [...m.poll.votes.filter((v) => v.memberId !== me), ...picks.map((optionId) => ({ optionId, memberId: me }))] },
+  }));
+}
+
+export function endPoll(ctx: ChatCtx, messageId: string): ChatData {
+  const message = findMessage(ctx.chat, messageId);
+  refuse(endPollProblem(ctx.me, message && findChat(ctx.chat, message.conversationId), message, ctx.club));
+  return patchMessage(ctx.chat, messageId, (m) => ({ ...m, poll: m.poll && { ...m.poll, closedAt: ctx.now, closedBy: ctx.me!.id } }));
+}
+
 /** The chat actions in the shared case list (supabase/tests/parity.json). */
 export type ChatAction =
   | {
@@ -355,6 +389,7 @@ export type ChatAction =
   | { action: 'chatReport'; message: string; reason: string; repeat?: number }
   | { action: 'chatBlock'; member: string; blocked: boolean }
   | { action: 'chatStartTopic'; chat: string; topic: string; repeat?: number }
+  | { action: 'chatStartPoll'; chat: string; question: string; repeat?: number; answers: string[]; multi?: boolean }
   | { action: 'chatSeen'; chat: string };
 
 /** A case's words: `repeat` writes them out that many times, for the length limits. */
@@ -388,6 +423,8 @@ export function runChatAction(ctx: ChatCtx, a: ChatAction): ChatData {
       return setBlock(ctx, a.member, a.blocked);
     case 'chatStartTopic':
       return startTopic(ctx, a.chat, caseText(a.topic, a.repeat)).chat;
+    case 'chatStartPoll':
+      return startPoll(ctx, a.chat, caseText(a.question, a.repeat), a.answers, a.multi ?? false).chat;
     case 'chatSeen':
       seenReads(ctx, a.chat);
       return ctx.chat;

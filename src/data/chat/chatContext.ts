@@ -122,6 +122,11 @@ export interface ChatContextValue {
   send: (chatId: string, body: string, attachments: Attachment[], replyToId: string | null) => Promise<void>;
   remove: (messageId: string) => Promise<void>;
   react: (messageId: string, emoji: string) => Promise<void>;
+  /** Polls (2026-11-29-chat-polls-design.md): starts one, its question and answers locked from then on. */
+  startPoll: (chatId: string, question: string, answers: string[], multi: boolean) => Promise<void>;
+  /** Makes these answers my whole choice on a poll; none takes my vote back. */
+  votePoll: (messageId: string, optionIds: string[]) => Promise<void>;
+  endPoll: (messageId: string) => Promise<void>;
   pin: (chatId: string, messageId: string | null) => Promise<void>;
   report: (messageId: string, reason: string) => Promise<void>;
   setBlock: (memberId: string, blocked: boolean) => Promise<void>;
