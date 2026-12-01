@@ -13,6 +13,7 @@ import { addMonths } from '../domain/profile';
 import { standingOf } from '../domain/standing';
 import type { Attendance, BusCost, BusCostKind, BusKm, CheckinSession, ClubData, LedgerCode, LedgerEntry, Member, MemberPrivate, MemberStatus, Ride, RideRoute, Route } from '../domain/types';
 import { isCredit, monthEnd, monthOf } from '../domain/ledger';
+import { addDemoFng, CRUISER_ID } from './demoFngPersona';
 import { dayOrdinal, demoClock, fixed, monthName } from './demoStory';
 import { V4_CONSTITUTION } from './demoConstitution';
 
@@ -175,6 +176,7 @@ export const DEMO_PERSONAS = [
   { level: 'pending', memberId: 'm-dylan', label: 'Applicant', blurb: 'Dylan, waiting on approval' },
   { level: 'family', memberId: 'm-kerry', label: 'Family', blurb: 'Kerry, Diesel’s partner' },
   { level: 'member', memberId: 'm-spanner', label: 'Member', blurb: 'Spanner, West Tail Gunner' },
+  { level: 'member', memberId: CRUISER_ID, label: 'FNG', blurb: 'Cruiser, West FNG, 6 months in' },
   { level: 'board', memberId: 'm-torque', label: 'Board', blurb: 'Torque, West Secretary' },
   { level: 'national', memberId: 'm-rusty', label: 'National', blurb: 'Rusty, West President and NEC Chair' },
   { level: 'member', memberId: 'm-ace', label: 'Auditor', blurb: 'Ace, North Officer and National Auditor' },
@@ -1219,6 +1221,11 @@ After any crash, injury or near miss on a club ride, the Road Captain writes dow
   // new club year has only just started and he can't be behind yet. Worked out last, once every
   // check-in, ride and the 2025 season are in.
   // ---------------------------------------------------------------------------
+
+  // The FNG persona: his meetings, Big 4 and fees follow everything built above. They go in before
+  // the notice below is worked out because, for a few days after 1 August, that notice quotes the
+  // club year just ended, and his earlier meetings fall inside it.
+  addDemoFng(data, clock, { member, priv });
 
   {
     const gravel = data.members.find((m) => m.id === 'm-gravel')!;

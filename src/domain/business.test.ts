@@ -10,7 +10,7 @@ const NOW = '2026-10-24T02:00:00.000Z'; // Sat 24/10/2026, 1 pm in Melbourne
 test('a member sees the votes they’re on, their own action items and the open meetings', () => {
   const b = businessFor(me('m-spanner'), d, NOW);
   assert.deepEqual(b.needsMe.map((v) => v.id), ['v-1'], 'Throttle’s patch vote waits on Spanner');
-  assert.deepEqual(b.openVotes.map((v) => v.id), [], 'not the board’s gazebo vote');
+  assert.deepEqual(b.openVotes.map((v) => v.id), ['v-cruiser-review'], 'Spanner has voted on Cruiser’s review; not the board’s gazebo vote');
   assert.deepEqual(b.closedVotes.map((v) => v.id), ['v-3']);
   assert.deepEqual(b.myActions.map((a) => a.id), ['ai-1']);
   assert.deepEqual(b.otherActions, [], 'nobody else’s items');
@@ -23,7 +23,7 @@ test('a member sees the votes they’re on, their own action items and the open 
 test('a board member sees their scope’s business, with what needs them first', () => {
   const b = businessFor(me('m-torque'), d, NOW);
   assert.deepEqual(b.needsMe.map((v) => v.id), ['v-2'], 'the gazebo vote; Torque already voted on the patch');
-  assert.deepEqual(b.openVotes.map((v) => v.id), ['v-4', 'v-1'], 'the tied vote waits on the chair');
+  assert.deepEqual(b.openVotes.map((v) => v.id), ['v-cruiser-review', 'v-4', 'v-1'], 'at this date Cruiser’s review closes first; the tied vote waits on the chair');
   assert.deepEqual(b.myActions.map((a) => a.id), [], 'Torque’s own item is done');
   assert.deepEqual(b.otherActions.map((a) => a.id), ['ai-2', 'ai-1'], 'open West items, soonest due first');
   assert.deepEqual(b.upcoming.map((m) => m.id), ['mt-1']);
@@ -49,7 +49,7 @@ test('nothing for applicants or the signed out', () => {
 test('a vote past its closing time no longer asks for a ballot', () => {
   const b = businessFor(me('m-spanner'), d, '2026-11-05T00:00:00.000Z');
   assert.deepEqual(b.needsMe, []);
-  assert.deepEqual(b.openVotes.map((v) => v.id), ['v-1'], 'it waits for the board to close it');
+  assert.deepEqual(b.openVotes.map((v) => v.id), ['v-cruiser-review', 'v-1'], 'they wait for the board to close them');
 });
 
 test('typed times', () => {
