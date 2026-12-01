@@ -9,7 +9,7 @@ import { daysBetween, formatAuDate } from './dates';
 import { postingRulesProblem } from './postingRules';
 import { displayName } from './profile';
 import { lastDay, melbourneDate } from './rides';
-import type { ClubData, Member, Ride, RsvpAnswer } from './types';
+import type { ClubData, Member, Ride, RideCategory, RsvpAnswer } from './types';
 import type { Poll } from './chatPolls';
 
 /** 'family' is the one chat members share with Family accounts (2026-11-03-family-chat-design.md).
@@ -40,6 +40,9 @@ export interface Conversation {
   /** A closed topic: nobody posts until it's reopened. */
   closedAt?: string | null;
   closedBy?: string | null;
+  /** A group's colour as the board picked it (a ride colour), or null to go by who's in it
+   *  (2026-12-01-chat-colours-design.md). */
+  area?: RideCategory | null;
 }
 
 export interface MessageMedia {
@@ -551,7 +554,7 @@ export function createGroupProblem(me: Member | null, name: string, memberIds: s
 }
 
 /** A group `me` is in, or why not. Mirrors private.my_group. */
-function myGroupProblem(me: Member | null, conv: Conversation | undefined, data: ClubData): string | null {
+export function myGroupProblem(me: Member | null, conv: Conversation | undefined, data: ClubData): string | null {
   if (!me) return 'Sign in first.';
   if (conv && conv.kind !== 'group') return 'That’s not a group chat.';
   return readProblem(me, conv, data);

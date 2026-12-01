@@ -104,6 +104,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     },
     addToGroup: async (chatId, memberIds) => setChat(act.addToGroup(ctx(), chatId, memberIds)),
     renameGroup: async (chatId, name) => setChat(act.renameGroup(ctx(), chatId, name)),
+    setGroupArea: async (chatId, area) => setChat(act.setGroupArea(ctx(), chatId, area)),
     removeFromGroup: async (chatId, memberId) => setChat(act.removeFromGroup(ctx(), chatId, memberId)),
     leaveGroup: async (chatId) => setChat(act.leaveGroup(ctx(), chatId)),
     startTopic: async (chatId, name) => {

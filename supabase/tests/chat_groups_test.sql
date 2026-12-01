@@ -236,6 +236,19 @@ begin
   assert pg_temp.try_as(rc, format('select public.rename_group(%L, %L)', g, 'Big 4 or bust')) is null, 'Dysco renames it';
   assert (select name from conversations where id = g) = 'Big 4 or bust', 'renamed';
   assert pg_temp.try_as(rc, format('select public.rename_group(%L, %L)', g, '')) = 'Give the group a name.', 'not to nothing';
+  -- Group colours (2026-12-01-chat-colours-design.md): the board picks a ride colour, or none to go by who's in it.
+  assert (select area from conversations where id = g) is null, 'a new group goes by who''s in it';
+  assert pg_temp.try_as(nora, format('select public.set_group_area(%L, %L)', g, 'north'))
+    = 'Only board members and the NEC can change a group’s colour.', 'Nora can''t colour it';
+  assert pg_temp.try_as(rc, format('select public.set_group_area(%L, %L)', g, 'north')) is null, 'Dysco makes it North';
+  assert (select area::text from conversations where id = g) = 'north', 'it''s North';
+  assert (select x->>'area' from jsonb_array_elements(pg_temp.value_as(rc, 'select public.chat_list()')::jsonb) x where (x->>'id')::uuid = g) = 'north',
+    'the chat list carries it';
+  assert pg_temp.try_as(rc, format('select public.set_group_area(%L, null)', g)) is null, 'and back to automatic';
+  assert (select area from conversations where id = g) is null, 'automatic again';
+  assert pg_temp.try_as(sec, format('select public.set_group_area(%L, %L)', pg_temp.chat('club'), 'west'))
+    = 'That’s not a group chat.', 'only groups take a colour';
+  assert pg_temp.try_as(wes, format('select public.set_group_area(%L, %L)', pg_temp.chat('boards'), 'west')) is not null, 'not for outsiders';
   assert pg_temp.try_as(nora, format('select public.remove_from_group(%L, %L)', g, wes))
     = 'Only board members and the NEC can take people out.', 'Nora can''t take people out';
   assert pg_temp.try_as(sec, format('select public.remove_from_group(%L, %L)', g, sec)) = 'Use Leave group to leave.', 'not yourself';

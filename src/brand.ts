@@ -35,6 +35,15 @@ export const rideColors = {
   non_nuts: { bg: '#55555A', fg: '#FFFFFF' },
 } as const;
 
+/** Chat colours (2026-12-01-chat-colours-design.md): each chat takes its area's ride colour, but
+ *  whole-club chats are grey, lighter than Non-Nuts grey, and anything to do with the NEC is gold
+ *  (Jeff, 1 Dec 2026). Both carry an ink icon at over 6:1. */
+export const chatAreaColors = {
+  ...rideColors,
+  club: { bg: '#9A979E', fg: '#111010' },
+  nec: { bg: '#C9A227', fg: '#111010' },
+} as const;
+
 /** The font stacks as the web (and the website) names them; native uses the family name alone. */
 export const webFonts = {
   stencil: '"RustnutsStencil", "Arial Black", "Helvetica Neue", sans-serif',

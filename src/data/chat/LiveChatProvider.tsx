@@ -448,6 +448,10 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       await rpc('rename_group', { p_chat: chatId, p_name: name });
       await loadList();
     },
+    setGroupArea: async (chatId, area) => {
+      await rpc('set_group_area', { p_chat: chatId, p_area: area });
+      await loadList();
+    },
     removeFromGroup: async (chatId, memberId) => {
       await rpc('remove_from_group', { p_chat: chatId, p_member: memberId });
       await loadList();

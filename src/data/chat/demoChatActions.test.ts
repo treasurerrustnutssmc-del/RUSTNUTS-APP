@@ -7,6 +7,7 @@ import {
   leaveGroup,
   removeFromGroup,
   renameGroup,
+  setGroupArea,
   markRead,
   seenReads,
   openDirect,
@@ -144,6 +145,11 @@ test('board members in a group add, rename and take out; anyone leaves', () => {
   assert.deepEqual([...chat.conversations.find((c) => c.id === id)!.memberIds].sort(), ['crank', 'gravel', 'spanner', 'torque']);
   chat = renameGroup({ ...ctxAs('crank'), chat }, id, ' Big 4 or bust ');
   assert.equal(chat.conversations.find((c) => c.id === id)!.name, 'Big 4 or bust');
+  assert.throws(() => setGroupArea({ ...ctxAs('spanner'), chat }, id, 'north'), /Only board members and the NEC can change a group’s colour\./);
+  chat = setGroupArea({ ...ctxAs('crank'), chat }, id, 'north');
+  assert.equal(chat.conversations.find((c) => c.id === id)!.area, 'north');
+  chat = setGroupArea({ ...ctxAs('crank'), chat }, id, null);
+  assert.equal(chat.conversations.find((c) => c.id === id)!.area, null);
   chat = removeFromGroup({ ...ctxAs('torque'), chat }, id, 'gravel');
   assert.throws(() => sendMessage({ ...ctxAs('gravel'), chat }, id, 'Hi', []), /That’s a private group\./);
   chat = leaveGroup({ ...ctxAs('spanner'), chat }, id);
