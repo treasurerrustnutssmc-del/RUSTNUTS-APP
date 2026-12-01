@@ -22,14 +22,22 @@ Me › Notifications: the "Harley rev" switch becomes **Alert sound**, a choice 
 A Play button under the choice plays the picked sound on the phone, so members can hear it first.
 Live ride alerts and tags keep their own alarm whatever is picked (unchanged).
 
+## Indian riders (Jeff, 2 Dec 2026)
+
+"make the indian alert the default for anyone who puts in the app they ride an indian .. of course let
+them change it later". A member who hasn't picked a sound (null) gets `indian` when any of their bikes'
+make starts with "Indian" (any case, trimmed), else `harley`. Picking any sound, the Harley included,
+overrides it for good. The app (`alertSoundFor`) and the club (`private.alert_sound_for`) decide alike;
+the screen says "Picked for you because you ride an Indian".
+
 ## Data
 
-- `notification_prefs.alert_sound text null` (check: one of the six). Null means "follow rev_sound"
-  (true → harley, false → plain), so nobody's sound changes when the SQL goes live.
+- `notification_prefs.alert_sound text null` (check: one of the six). Null means no pick: rev_sound
+  false → plain, else indian for Indian riders, else harley.
 - `save_notification_prefs` gets an eight-argument version (`p_alert_sound text`). It also writes
   `rev_sound = (p_alert_sound <> 'plain')` so older builds read something sensible.
-- The seven-argument version (older builds' Harley switch) keeps working: switching the rev off sets
-  `plain`; switching it on brings back harley unless a bike sound was already picked.
+- Older builds' Harley switch (the four- to seven-argument versions) keeps working through a trigger:
+  switching the rev off sets `plain`; switching it on keeps a bike pick, or goes back to no pick.
 - `push_take` adds `'sound'` (the resolved choice) beside `'rev'` (kept for the running send-push).
 - The app falls back to the seven-argument save (mapping the choice to the rev switch) until the SQL is live.
 
