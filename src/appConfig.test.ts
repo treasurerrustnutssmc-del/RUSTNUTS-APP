@@ -500,3 +500,15 @@ test('every foreground service a library brings is location or microphone, or is
     for (const t of s.types) assert.ok(['location', 'microphone'].includes(t), `${s.name} brings a "${t}" foreground service`);
   }
 });
+
+test('every alert sound a member can pick is bundled with the phone build, short enough for an iPhone', async () => {
+  const { ALERT_SOUNDS } = await import('./domain/notifications');
+  const sounds = pluginOptions('expo-notifications').sounds as string[];
+  for (const { file } of ALERT_SOUNDS) {
+    if (file === 'default') continue;
+    assert.ok(sounds.includes(`./assets/sounds/${file}`), `${file} in app.json`);
+    const wav = readFileSync(join(__dirname, '../assets/sounds', file));
+    // 16-bit mono 44.1 kHz: bytes after the 44-byte header over 88,200 a second. iPhone plays 30 s at most.
+    assert.ok((wav.length - 44) / 88200 < 30, `${file} under 30 s`);
+  }
+});

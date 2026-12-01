@@ -38,9 +38,22 @@ test('the Harley rev follows the member’s setting, except on live ride alerts,
     for (const kind of ['ride', 'applicant', 'chat', 'live-alert']) {
       const [m] = toExpoMessages([row({ rev, data: { kind }, tokens: ['t'] })]);
       const as = kind === 'live-alert' || kind === 'chat' ? kind : 'club';
-      assert.deepEqual({ channelId: m.channelId, sound: m.sound }, soundFor(as, rev ?? true), `${kind} ${rev}`);
+      assert.deepEqual({ channelId: m.channelId, sound: m.sound }, soundFor(as, rev === false ? 'plain' : 'harley'), `${kind} ${rev}`);
     }
   }
+});
+
+test('the member’s picked alert sound wins over the old rev switch, and matches the phone’s channels', () => {
+  for (const sound of ['harley', 'sportbike', 'redline', 'flyby', 'indian', 'plain'] as const) {
+    for (const kind of ['ride', 'chat', 'tag', 'live-alert']) {
+      const [m] = toExpoMessages([row({ rev: true, sound, data: { kind }, tokens: ['t'] })]);
+      const as = kind === 'live-alert' || kind === 'chat' || kind === 'tag' ? kind : 'club';
+      assert.deepEqual({ channelId: m.channelId, sound: m.sound }, soundFor(as, sound), `${kind} ${sound}`);
+    }
+  }
+  // A sound this send-push doesn't know (a newer app's) falls back to the rev switch.
+  const [odd] = toExpoMessages([row({ rev: false, sound: 'kazoo', tokens: ['t'] })]);
+  assert.deepEqual([odd.channelId, odd.sound], ['club', 'default']);
 });
 
 test('chat stacks one notification per chat, like Messenger: each new one replaces the last for that chat on both phones', () => {
@@ -120,7 +133,7 @@ test('a row counts as sent if any of its phones got it; a failed post fails the 
 test('a tag rings on its own: the Tags channel, time-sensitive on iPhone, never folded into the chat’s stack', () => {
   for (const rev of [true, false]) {
     const [m] = toExpoMessages([row({ rev, data: { kind: 'tag', chatId: 'c1', line: 'Wes: @Tinman' }, tokens: ['t'] })]);
-    assert.deepEqual({ channelId: m.channelId, sound: m.sound }, soundFor('tag', rev));
+    assert.deepEqual({ channelId: m.channelId, sound: m.sound }, soundFor('tag', rev ? 'harley' : 'plain'));
     assert.equal(m.interruptionLevel, 'time-sensitive');
     assert.equal('tag' in m || 'collapseId' in m, false);
   }

@@ -6,10 +6,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { setIntroAnswer } from '../data/notifyIntro';
-import { DEFAULT_PREFS, phoneNotificationState } from '../domain/notifications';
-import type { NotificationPrefs } from '../domain/types';
+import { playAlertSound } from '../data/alertSoundPreview';
+import { ALERT_SOUNDS, alertSoundFor, DEFAULT_PREFS, phoneNotificationState } from '../domain/notifications';
+import type { AlertSound, NotificationPrefs } from '../domain/types';
 import { space } from '../theme';
-import { Button, Card, Notice, SectionTitle, Stack, Toggle } from '../ui/primitives';
+import { Body, Button, Card, Choices, Notice, SectionTitle, Small, Stack, Toggle } from '../ui/primitives';
 
 /** The phone's own notification permission, read again whenever the app comes back to the front. */
 function usePhonePermission() {
@@ -44,7 +45,7 @@ function usePhonePermission() {
 
 export function NotificationSettings() {
   const phone = usePhonePermission();
-  const { data, level, saveNotificationPrefs } = useClub();
+  const { data, me, level, saveNotificationPrefs } = useClub();
   const saved = data.notificationPrefs ?? DEFAULT_PREFS;
   // Shows the change straight away, and goes back if it doesn't save.
   const [shown, setShown] = useState<NotificationPrefs | null>(null);
@@ -54,7 +55,11 @@ export function NotificationSettings() {
   const prefs = shown ?? saved;
   const board = level === 'board' || level === 'national';
 
-  const change = (key: keyof NotificationPrefs) => (value: boolean) => {
+  // The sound playing now: the member's pick, else the Indian rider for Indian riders, else the Harley.
+  const sound = alertSoundFor(prefs, data.bikes, me?.id ?? null);
+  const pickedForThem = prefs.alertSound === null && sound === 'indian';
+
+  const change = <K extends keyof NotificationPrefs>(key: K) => (value: NotificationPrefs[K]) => {
     if (!saveNotificationPrefs) return;
     const next = { ...prefs, [key]: value };
     const ticket = ++latest.current;
@@ -67,6 +72,14 @@ export function NotificationSettings() {
         setShown(null);
         setError(`Couldn’t change that: ${(e as Error).message}`);
       });
+  };
+  const changeSound = change('alertSound');
+  const pickSound = (value: AlertSound) => {
+    playAlertSound(value);
+    // Tapping the sound they already have, without having picked it, only plays it: picking would
+    // stop the Indian rider default following their bikes.
+    if (prefs.alertSound === null && value === sound) return;
+    changeSound(value);
   };
 
   return (
@@ -126,12 +139,15 @@ export function NotificationSettings() {
           value={prefs.chatTags}
           onChange={change('chatTags')}
         />
-        <Toggle
-          label="Harley rev"
-          description="Notifications sound like a V-twin revving. Live ride alerts and tags keep their own alarm."
-          value={prefs.revSound}
-          onChange={change('revSound')}
-        />
+        <Stack gap={space.xs}>
+          <Body strong>Alert sound</Body>
+          <Small>What club notifications sound like. Tap one to hear it. Live ride alerts and tags keep their own alarm.</Small>
+          <Choices options={ALERT_SOUNDS.map(({ value, label }) => ({ value, label }))} value={sound} onChange={pickSound} />
+          {pickedForThem ? <Small>Picked for you because you ride an Indian. Change it any time.</Small> : null}
+          {sound !== 'plain' ? (
+            <Button label="Play it again" kind="secondary" icon="volume-high-outline" onPress={() => playAlertSound(sound)} />
+          ) : null}
+        </Stack>
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </Card>
     </Stack>

@@ -288,7 +288,11 @@
         {
           "color": "#B92632",
           "sounds": [
-            "./assets/sounds/v_twin_rev_2.wav"
+            "./assets/sounds/v_twin_rev_2.wav",
+            "./assets/sounds/sport_bike_rev_1.wav",
+            "./assets/sounds/sport_bike_redline_1.wav",
+            "./assets/sounds/sport_bike_flyby_1.wav",
+            "./assets/sounds/indian_rider_1.wav"
           ]
         }
       ],

@@ -132,6 +132,8 @@ export type Database = {
           chat_messages?: boolean;
           /** Missing until chat-tags.sql is live. */
           chat_tags?: boolean;
+          /** The picked alert sound; null means the rev_sound switch decides. Missing until alert-sounds.sql is live. */
+          alert_sound?: string | null;
           updated_at: string;
         };
         Insert: { member_id: string };
@@ -1022,6 +1024,16 @@ export type Database = {
       forget_push_device: { Args: { p_token: string }; Returns: undefined };
       save_notification_prefs: {
         Args:
+          | {
+              p_ride_reminders: boolean;
+              p_ride_changes: boolean;
+              p_new_rides: boolean;
+              p_approvals: boolean;
+              p_rev_sound: boolean;
+              p_chat_messages: boolean;
+              p_chat_tags: boolean;
+              p_alert_sound: string;
+            }
           | {
               p_ride_reminders: boolean;
               p_ride_changes: boolean;

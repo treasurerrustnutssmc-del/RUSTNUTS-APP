@@ -226,6 +226,7 @@ begin
   res := public.push_take(10);
   assert res->'messages'->0->'tokens' = '["ExponentPushToken[rita]"]'::jsonb, res::text;
   assert (res->'messages'->0->>'rev')::boolean, 'the Harley rev is on for a member who hasn''t changed it';
+  assert res->'messages'->0->>'sound' = 'harley', 'no sound picked and no Indian: the Harley';
   assert (select status from private.push_outbox where id = (res->'messages'->0->>'id')::bigint) = 'sending';
   perform public.push_done(array[(res->'messages'->0->>'id')::bigint], '{}', array['ExponentPushToken[rita]']);
   assert (select status from private.push_outbox where id = (res->'messages'->0->>'id')::bigint) = 'sent';
@@ -236,6 +237,23 @@ begin
   update rides set starts_at = now() + interval '83 days' where id = '00000000-0000-0000-0000-0000000000b9';
   res := public.push_take(10);
   assert res->'messages'->0->'rev' = 'false'::jsonb, res::text;
+  assert res->'messages'->0->>'sound' = 'plain', 'switched off: the phone''s own sound';
+  -- An Indian rider who hasn't picked a sound gets the Indian rider meme (Jeff, 2 Dec 2026).
+  perform pg_temp.try_as(rita, 'authenticated', 'select public.save_notification_prefs(true, true, false, true, true, true, true, null)');
+  insert into bikes (member_id, make, model) values (rita, ' indian ', 'Chief');
+  update rides set starts_at = now() + interval '84 days' where id = '00000000-0000-0000-0000-0000000000b9';
+  res := public.push_take(10);
+  assert res->'messages'->0->>'sound' = 'indian', res::text;
+  assert (res->'messages'->0->>'rev')::boolean, 'older send-push: the rev';
+  -- A picked sound wins, even the Harley over the Indian default.
+  perform pg_temp.try_as(rita, 'authenticated', $s$select public.save_notification_prefs(true, true, false, true, true, true, true, 'harley')$s$);
+  update rides set starts_at = now() + interval '85 days' where id = '00000000-0000-0000-0000-0000000000b9';
+  res := public.push_take(10);
+  assert res->'messages'->0->>'sound' = 'harley', res::text;
+  perform pg_temp.try_as(rita, 'authenticated', $s$select public.save_notification_prefs(true, true, false, true, true, true, true, 'flyby')$s$);
+  update rides set starts_at = now() + interval '86 days' where id = '00000000-0000-0000-0000-0000000000b9';
+  res := public.push_take(10);
+  assert res->'messages'->0->>'sound' = 'flyby', res::text;
   -- A phone is forgotten by whoever it belongs to, signed in (the app does that before signing out).
   assert pg_temp.try_as(null, 'anon', $s$select public.forget_push_device('ExponentPushToken[shared]')$s$) is not null,
     'signed out, a phone can''t be forgotten';

@@ -7,14 +7,40 @@ import { longSeatTitle, seatTitle } from './home';
 import { ROLE_LABEL } from './labels';
 import { displayName } from './profile';
 import { melbourneDate, melbourneTime } from './rides';
-import type { ClubData, NotificationPrefs, Position, Ride, RideCall, Rsvp } from './types';
+import type { AlertSound, Bike, ClubData, NotificationPrefs, Position, Ride, RideCall, Rsvp } from './types';
 
-export const DEFAULT_PREFS: NotificationPrefs = { rideReminders: true, rideChanges: true, newRides: false, approvals: true, revSound: true, chatMessages: true, chatTags: true };
+export const DEFAULT_PREFS: NotificationPrefs = { rideReminders: true, rideChanges: true, newRides: false, approvals: true, alertSound: null, chatMessages: true, chatTags: true };
 
-/** Settings kept on the phone by an app from before a setting existed get that setting's default.
- *  Null (never saved) and undefined (not known) pass through. */
+/** Settings kept on the phone by an app from before a setting existed get that setting's default; a
+ *  copy from before the sound choice keeps its Harley switch as a sound. Null (never saved) and
+ *  undefined (not known) pass through. */
 export function completePrefs<T extends NotificationPrefs | null | undefined>(prefs: T): T {
-  return (prefs ? { ...DEFAULT_PREFS, ...prefs } : prefs) as T;
+  if (!prefs) return prefs;
+  const { revSound, ...rest } = prefs as NotificationPrefs & { revSound?: boolean };
+  const known = ALERT_SOUNDS.some((s) => s.value === rest.alertSound);
+  return { ...DEFAULT_PREFS, ...rest, alertSound: known ? rest.alertSound : alertSoundFromRev(revSound ?? true) } as T;
+}
+
+/** The old Harley switch as a sound: off is the phone's own; on is no pick (the Harley, or the Indian
+ *  rider for Indian riders). */
+export function alertSoundFromRev(rev: boolean): AlertSound | null {
+  return rev ? null : 'plain';
+}
+
+/** Whether any of this member's bikes is an Indian (Jeff, 2 Dec 2026: the meme is their default). */
+export function ridesIndian(bikes: Bike[], meId: string | null): boolean {
+  return !!meId && bikes.some((b) => b.memberId === meId && b.make.trim().toLowerCase().startsWith('indian'));
+}
+
+/** The sound notifications play: the member's pick, else the Indian rider for Indian riders, else the
+ *  Harley. The club decides the same way for pushes (push_take, 20271070000000_alert_sounds.sql). */
+export function alertSoundFor(prefs: NotificationPrefs, bikes: Bike[], meId: string | null): AlertSound {
+  return prefs.alertSound ?? (ridesIndian(bikes, meId) ? 'indian' : 'harley');
+}
+
+/** The settings with the sound decided, for planning reminders. */
+export function withAlertSound(prefs: NotificationPrefs, bikes: Bike[], meId: string | null): NotificationPrefs {
+  return { ...prefs, alertSound: alertSoundFor(prefs, bikes, meId) };
 }
 
 /**
@@ -31,9 +57,21 @@ export function phoneNotificationState(p: { granted: boolean; canAskAgain: boole
  *  was its hiss and crackle. */
 export const REV_SOUND = 'v_twin_rev_2.wav';
 
-/** Android fixes a channel's sound once it exists, so a new rev sound needs new channel ids. The
- *  number goes up each time the rev changes, and the old ids join RETIRED_ANDROID_CHANNELS. */
-const REV = '-rev2';
+/**
+ * The sounds a member can pick (Me › Notifications), each bundled with the phone build (app.json,
+ * expo-notifications "sounds"; made by scripts/make-alert-sounds.sh). Android fixes a channel's sound
+ * once it exists, so each sound has its own channels, named by `suffix`; a sound's file never changes
+ * under the same suffix (a new file gets a new number, and the old ids join RETIRED_ANDROID_CHANNELS).
+ * supabase/functions/_shared/sendPush.ts holds the same table.
+ */
+export const ALERT_SOUNDS: { value: AlertSound; label: string; channelName: string; file: string; suffix: string }[] = [
+  { value: 'harley', label: 'Harley', channelName: 'Harley rev', file: REV_SOUND, suffix: '-rev2' },
+  { value: 'sportbike', label: 'Sports bike', channelName: 'sports bike rev', file: 'sport_bike_rev_1.wav', suffix: '-sport1' },
+  { value: 'redline', label: 'Redline', channelName: 'sports bike redline', file: 'sport_bike_redline_1.wav', suffix: '-redline1' },
+  { value: 'flyby', label: 'Flyby', channelName: 'sports bike flyby', file: 'sport_bike_flyby_1.wav', suffix: '-flyby1' },
+  { value: 'indian', label: 'Indian rider', channelName: 'Indian rider', file: 'indian_rider_1.wav', suffix: '-indian1' },
+  { value: 'plain', label: 'Phone’s own', channelName: '', file: 'default', suffix: '' },
+];
 
 /** Channels from earlier rev sounds. The phone deletes them so they stop showing in its settings;
  *  they are never reused, since Android would bring back the old sound. */
@@ -49,12 +87,18 @@ export type NotificationKind = 'reminder' | 'club' | 'chat' | 'tag' | 'live-aler
  * emergency never sounds like a reminder.
  */
 export const ANDROID_CHANNELS: { id: string; name: string; urgent: boolean; sound: string }[] = [
-  { id: `ride-reminders${REV}`, name: 'Ride reminders (Harley rev)', urgent: false, sound: REV_SOUND },
-  { id: 'ride-reminders', name: 'Ride reminders', urgent: false, sound: 'default' },
-  { id: `club${REV}`, name: 'Club news (Harley rev)', urgent: false, sound: REV_SOUND },
-  { id: 'club', name: 'Club news', urgent: false, sound: 'default' },
-  { id: `chat${REV}`, name: 'Chat messages (Harley rev)', urgent: false, sound: REV_SOUND },
-  { id: 'chat', name: 'Chat messages', urgent: false, sound: 'default' },
+  ...[
+    { base: 'ride-reminders', name: 'Ride reminders' },
+    { base: 'club', name: 'Club news' },
+    { base: 'chat', name: 'Chat messages' },
+  ].flatMap(({ base, name }) =>
+    ALERT_SOUNDS.map((s) => ({
+      id: `${base}${s.suffix}`,
+      name: s.channelName ? `${name} (${s.channelName})` : name,
+      urgent: false,
+      sound: s.file,
+    })),
+  ),
   { id: 'ride-alerts', name: 'Live ride alerts', urgent: true, sound: 'default' },
   // Chat tags ring (Jeff, 28 Nov 2026): over the screen with a long buzz and the phone's own sound,
   // so a tag never sounds like an ordinary chat message.
@@ -62,11 +106,13 @@ export const ANDROID_CHANNELS: { id: string; name: string; urgent: boolean; soun
 ];
 
 /** The Android channel and iPhone sound for a notification. Pushes use the same (supabase/functions/_shared/sendPush.ts). */
-export function soundFor(kind: NotificationKind, revSound: boolean): { channelId: string; sound: string } {
+/** A sound not decided (null) plays the Harley: callers decide it first with alertSoundFor. */
+export function soundFor(kind: NotificationKind, alertSound: AlertSound | null): { channelId: string; sound: string } {
   if (kind === 'live-alert') return { channelId: 'ride-alerts', sound: 'default' };
   if (kind === 'tag') return { channelId: 'tags', sound: 'default' };
   const base = kind === 'reminder' ? 'ride-reminders' : kind;
-  return revSound ? { channelId: `${base}${REV}`, sound: REV_SOUND } : { channelId: base, sound: 'default' };
+  const s = ALERT_SOUNDS.find((x) => x.value === alertSound) ?? ALERT_SOUNDS[0];
+  return { channelId: `${base}${s.suffix}`, sound: s.file };
 }
 
 /** Where tapping a notification goes, from what it carries (pushes and the phone's own reminders). */
@@ -214,7 +260,7 @@ export function reminderPlan(
   const called = new Set(calls.filter((c) => c.state !== 'on').map((c) => c.rideId));
   const goingTo = new Set(rsvps.filter((r) => r.memberId === meId && r.answer === 'going').map((r) => r.rideId));
   const nowMs = Date.parse(now);
-  const { channelId, sound } = soundFor('reminder', prefs.revSound);
+  const { channelId, sound } = soundFor('reminder', prefs.alertSound);
   return rides
     .filter((r) => goingTo.has(r.id) && !r.cancelledAt && !called.has(r.id))
     .map((r): Reminder => {
@@ -251,7 +297,7 @@ export function actingReminderPlan(meId: string | null, data: ClubData, now: str
   if (!meId) return [];
   const held = heldRows(data.positions);
   const nowMs = Date.parse(now);
-  const { channelId, sound } = soundFor('club', prefs.revSound);
+  const { channelId, sound } = soundFor('club', prefs.alertSound);
   const bodyFor = (stint: Position): string | null => {
     if (stint.memberId === meId) return `You’re ${longSeatTitle(stint, data.chapters)}.`;
     const seat = stint.covers ? held.find((p) => p.id === stint.covers && p.memberId === meId) : undefined;

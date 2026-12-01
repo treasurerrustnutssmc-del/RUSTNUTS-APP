@@ -10,6 +10,9 @@ export interface OutboxMessage {
   tokens: string[];
   /** The member wants the Harley rev. Missing (before rev-sound.sql is live) means yes. */
   rev?: boolean;
+  /** The member's picked alert sound (alert-sounds.sql). Missing, or one this file doesn't know,
+   *  falls back to `rev`. */
+  sound?: string | null;
 }
 
 export interface ExpoMessage {
@@ -46,14 +49,31 @@ export interface ExpoTicket {
 // The rev2 channels (the second rev sound) come with a new build. A phone on an older build doesn't
 // have them, so expo-notifications shows the push on its fallback channel with the plain sound until
 // the phone updates (an iPhone without the new file plays the default sound too).
-const REV_SOUND = 'v_twin_rev_2.wav';
-function soundFor(kind: unknown, rev: boolean): { channelId: string; sound: string } {
+// The same table as ALERT_SOUNDS there: each picked sound's file and channel suffix.
+// The bike sounds other than the Harley come with the 1 Dec 2026 build; an older phone shows them on
+// its fallback channel with the plain sound.
+const SOUNDS: Record<string, { file: string; suffix: string }> = {
+  harley: { file: 'v_twin_rev_2.wav', suffix: '-rev2' },
+  sportbike: { file: 'sport_bike_rev_1.wav', suffix: '-sport1' },
+  redline: { file: 'sport_bike_redline_1.wav', suffix: '-redline1' },
+  flyby: { file: 'sport_bike_flyby_1.wav', suffix: '-flyby1' },
+  indian: { file: 'indian_rider_1.wav', suffix: '-indian1' },
+  plain: { file: 'default', suffix: '' },
+};
+function soundFor(kind: unknown, picked: string): { channelId: string; sound: string } {
   if (kind === 'live-alert') return { channelId: 'ride-alerts', sound: 'default' };
   // A chat tag rings on its own loud channel with the phone's own sound (20271020000100_chat_tags.sql).
   if (kind === 'tag') return { channelId: 'tags', sound: 'default' };
   // Chat has its own channels, so members can quiet chat on the phone and keep ride news.
   const base = kind === 'chat' ? 'chat' : 'club';
-  return rev ? { channelId: `${base}-rev2`, sound: REV_SOUND } : { channelId: base, sound: 'default' };
+  const s = SOUNDS[picked] ?? SOUNDS.harley;
+  return { channelId: `${base}${s.suffix}`, sound: s.file };
+}
+
+/** The member's sound: what they picked, else the old Harley switch. */
+function pickedSound(r: OutboxMessage): string {
+  if (typeof r.sound === 'string' && Object.hasOwn(SOUNDS, r.sound)) return r.sound;
+  return r.rev === false ? 'plain' : 'harley';
 }
 
 /** Chat stacks like Messenger: one notification per chat, each new message replacing the last one for
@@ -73,7 +93,7 @@ function stackFor(data: Record<string, unknown>): { tag: string; collapseId: str
  *  is opened. */
 export function toExpoMessages(rows: OutboxMessage[]): ExpoMessage[] {
   return rows.flatMap((r) => {
-    const { channelId, sound } = soundFor(r.data.kind, r.rev ?? true);
+    const { channelId, sound } = soundFor(r.data.kind, pickedSound(r));
     // A tag is someone calling you by name, so it gets through Focus like a live ride alert.
     const urgent = r.data.kind === 'live-alert' || r.data.kind === 'tag';
     const stack = stackFor(r.data);
