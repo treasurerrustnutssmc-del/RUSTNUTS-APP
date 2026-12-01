@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  actingReminderPlan, ANDROID_CHANNELS, RETIRED_ANDROID_CHANNELS, DEFAULT_PREFS, completePrefs, notificationTarget, phoneNotificationState, REV_SOUND, reminderDiff, reminderPlan, showWhileOpen, soundFor, foregroundPlan, bannerLine, chatNotificationsToClear, type Reminder,
+  actingReminderPlan, ANDROID_CHANNELS, RETIRED_ANDROID_CHANNELS, DEFAULT_PREFS, completePrefs, notificationTarget, phoneNotificationState, REV_SOUND, ALERT_SOUNDS, alertSoundFromRev, alertSoundFor, ridesIndian, withAlertSound, reminderDiff, reminderPlan, showWhileOpen, soundFor, foregroundPlan, bannerLine, chatNotificationsToClear, type Reminder,
 } from './notifications';
 import { DEMO_DATA } from '../data/demoStory.testkit';
 import type { ClubData, Position, Ride, Rsvp } from './types';
@@ -76,33 +76,78 @@ test('a ride called off or postponed gets no reminder; one back on does', () => 
   assert.equal(reminderPlan([ride()], [going('r-1')], 'm-me', DEFAULT_PREFS, NOW, call('on')).length, 1);
 });
 
-test('the Harley rev is on unless a member switches it off', () => {
-  assert.equal(DEFAULT_PREFS.revSound, true);
+test('nobody has picked a sound to start with: the Harley, or the Indian rider for Indian riders', () => {
+  assert.equal(DEFAULT_PREFS.alertSound, null);
+  const bikes = [
+    { id: 'b1', memberId: 'm-sparks', make: '  INDIAN ', model: 'Scout', year: 2021, nickname: null, isProject: false },
+    { id: 'b2', memberId: 'm-me', make: 'Harley-Davidson', model: 'Fat Bob', year: 2019, nickname: null, isProject: false },
+  ];
+  assert.equal(ridesIndian(bikes, 'm-sparks'), true);
+  assert.equal(ridesIndian(bikes, 'm-me'), false);
+  assert.equal(ridesIndian(bikes, null), false);
+  assert.equal(alertSoundFor(DEFAULT_PREFS, bikes, 'm-sparks'), 'indian');
+  assert.equal(alertSoundFor(DEFAULT_PREFS, bikes, 'm-me'), 'harley');
+  // A sound they picked always wins, the Harley included.
+  assert.equal(alertSoundFor({ ...DEFAULT_PREFS, alertSound: 'harley' }, bikes, 'm-sparks'), 'harley');
+  assert.equal(alertSoundFor({ ...DEFAULT_PREFS, alertSound: 'flyby' }, bikes, 'm-me'), 'flyby');
+  assert.deepEqual(withAlertSound(DEFAULT_PREFS, bikes, 'm-sparks'), { ...DEFAULT_PREFS, alertSound: 'indian' });
+});
+
+test('the Harley rev is the sound unless a member picks another', () => {
   assert.equal(REV_SOUND, 'v_twin_rev_2.wav');
 });
 
+test('six alert sounds to pick from: Harley, three sports bikes, Indian rider and the phone’s own', () => {
+  assert.deepEqual(ALERT_SOUNDS.map((s) => [s.value, s.file]), [
+    ['harley', 'v_twin_rev_2.wav'],
+    ['sportbike', 'sport_bike_rev_1.wav'],
+    ['redline', 'sport_bike_redline_1.wav'],
+    ['flyby', 'sport_bike_flyby_1.wav'],
+    ['indian', 'indian_rider_1.wav'],
+    ['plain', 'default'],
+  ]);
+});
+
+test('each bike sound has its own channels; the phone’s own sound has the plain ones', () => {
+  assert.deepEqual(soundFor('reminder', 'sportbike'), { channelId: 'ride-reminders-sport1', sound: 'sport_bike_rev_1.wav' });
+  assert.deepEqual(soundFor('club', 'indian'), { channelId: 'club-indian1', sound: 'indian_rider_1.wav' });
+  assert.deepEqual(soundFor('chat', 'sportbike'), { channelId: 'chat-sport1', sound: 'sport_bike_rev_1.wav' });
+  assert.deepEqual(soundFor('reminder', 'redline'), { channelId: 'ride-reminders-redline1', sound: 'sport_bike_redline_1.wav' });
+  assert.deepEqual(soundFor('club', 'flyby'), { channelId: 'club-flyby1', sound: 'sport_bike_flyby_1.wav' });
+  assert.deepEqual(soundFor('chat', 'plain'), { channelId: 'chat', sound: 'default' });
+  for (const s of ['sportbike', 'redline', 'flyby', 'indian'] as const) {
+    assert.deepEqual(soundFor('live-alert', s), { channelId: 'ride-alerts', sound: 'default' });
+    assert.deepEqual(soundFor('tag', s), { channelId: 'tags', sound: 'default' });
+  }
+});
+
+test('the old Harley switch maps to a sound: on is the Harley, off the phone’s own', () => {
+  assert.equal(alertSoundFromRev(true), null, 'on: not picked, so the Harley (or the Indian rider)');
+  assert.equal(alertSoundFromRev(false), 'plain');
+});
+
 test('reminders and club news rev; live ride alerts always use the urgent sound', () => {
-  assert.deepEqual(soundFor('reminder', true), { channelId: 'ride-reminders-rev2', sound: 'v_twin_rev_2.wav' });
-  assert.deepEqual(soundFor('reminder', false), { channelId: 'ride-reminders', sound: 'default' });
-  assert.deepEqual(soundFor('club', true), { channelId: 'club-rev2', sound: 'v_twin_rev_2.wav' });
-  assert.deepEqual(soundFor('club', false), { channelId: 'club', sound: 'default' });
-  assert.deepEqual(soundFor('live-alert', true), { channelId: 'ride-alerts', sound: 'default' });
-  assert.deepEqual(soundFor('live-alert', false), { channelId: 'ride-alerts', sound: 'default' });
+  assert.deepEqual(soundFor('reminder', 'harley'), { channelId: 'ride-reminders-rev2', sound: 'v_twin_rev_2.wav' });
+  assert.deepEqual(soundFor('reminder', 'plain'), { channelId: 'ride-reminders', sound: 'default' });
+  assert.deepEqual(soundFor('club', 'harley'), { channelId: 'club-rev2', sound: 'v_twin_rev_2.wav' });
+  assert.deepEqual(soundFor('club', 'plain'), { channelId: 'club', sound: 'default' });
+  assert.deepEqual(soundFor('live-alert', 'harley'), { channelId: 'ride-alerts', sound: 'default' });
+  assert.deepEqual(soundFor('live-alert', 'plain'), { channelId: 'ride-alerts', sound: 'default' });
 });
 
 test('every channel a notification can use is one the phone sets up, with the matching sound', () => {
   const ids = new Set(ANDROID_CHANNELS.map((c) => c.id));
   assert.equal(ids.size, ANDROID_CHANNELS.length, 'no channel twice');
-  for (const kind of ['reminder', 'club', 'chat', 'live-alert'] as const) {
-    for (const rev of [true, false]) {
-      const { channelId, sound } = soundFor(kind, rev);
-      assert.equal(ANDROID_CHANNELS.find((c) => c.id === channelId)?.sound, sound, `${kind} ${rev}`);
+  for (const kind of ['reminder', 'club', 'chat', 'tag', 'live-alert'] as const) {
+    for (const { value } of ALERT_SOUNDS) {
+      const { channelId, sound } = soundFor(kind, value);
+      assert.equal(ANDROID_CHANNELS.find((c) => c.id === channelId)?.sound, sound, `${kind} ${value}`);
     }
   }
 });
 
 test('switching the rev off moves reminders to the plain sound', () => {
-  const [r] = reminderPlan([ride()], [going('r-1')], 'm-me', { ...DEFAULT_PREFS, revSound: false }, NOW);
+  const [r] = reminderPlan([ride()], [going('r-1')], 'm-me', { ...DEFAULT_PREFS, alertSound: 'plain' }, NOW);
   assert.deepEqual([r.channelId, r.sound], ['ride-reminders', 'default']);
 });
 
@@ -111,15 +156,23 @@ test('a reminder scheduled with the other sound is replaced; one from before the
   assert.deepEqual(reminderDiff([r], [{ id: r.id, at: r.at, body: r.body, sound: 'default' }]), { add: [r], cancel: [r.id] });
   assert.deepEqual(reminderDiff([r], [{ id: r.id, at: r.at, body: r.body }]), { add: [r], cancel: [r.id] });
   assert.deepEqual(reminderDiff([r], [{ id: r.id, at: r.at, body: r.body, sound: REV_SOUND }]), { add: [], cancel: [] });
-  const [plain] = reminderPlan([ride()], [going('r-1')], 'm-me', { ...DEFAULT_PREFS, revSound: false }, NOW);
+  const [plain] = reminderPlan([ride()], [going('r-1')], 'm-me', { ...DEFAULT_PREFS, alertSound: 'plain' }, NOW);
   assert.deepEqual(reminderDiff([plain], [{ id: r.id, at: r.at, body: r.body }]), { add: [], cancel: [] });
 });
 
 test('settings saved on the phone before the rev get it switched on; unknown stays unknown', () => {
   const old = { rideReminders: false, rideChanges: true, newRides: true, approvals: false } as never;
-  assert.deepEqual(completePrefs(old), { rideReminders: false, rideChanges: true, newRides: true, approvals: false, revSound: true, chatMessages: true, chatTags: true });
+  assert.deepEqual(completePrefs(old), { rideReminders: false, rideChanges: true, newRides: true, approvals: false, alertSound: null, chatMessages: true, chatTags: true });
   assert.equal(completePrefs(null), null);
   assert.equal(completePrefs(undefined), undefined);
+});
+
+test('settings saved on the phone with the old Harley switch keep that choice as a sound', () => {
+  const off = { ...DEFAULT_PREFS, alertSound: undefined, revSound: false } as never;
+  assert.equal(completePrefs(off as never)?.alertSound, 'plain');
+  const on = { ...DEFAULT_PREFS, alertSound: undefined, revSound: true } as never;
+  assert.equal(completePrefs(on as never)?.alertSound, null);
+  assert.ok(!('revSound' in (completePrefs(off as never) ?? {})), 'the old switch is dropped');
 });
 
 test('chat notifications are on unless a member switches them off', () => {
@@ -127,8 +180,8 @@ test('chat notifications are on unless a member switches them off', () => {
 });
 
 test('chat has its own channels, so a member can quiet chat in the phone’s settings and keep ride news', () => {
-  assert.deepEqual(soundFor('chat', true), { channelId: 'chat-rev2', sound: REV_SOUND });
-  assert.deepEqual(soundFor('chat', false), { channelId: 'chat', sound: 'default' });
+  assert.deepEqual(soundFor('chat', 'harley'), { channelId: 'chat-rev2', sound: REV_SOUND });
+  assert.deepEqual(soundFor('chat', 'plain'), { channelId: 'chat', sound: 'default' });
 });
 
 test('tapping a notification opens what it’s about', () => {
@@ -254,7 +307,7 @@ test('acting reminders skip past times, ended stints, other people and nobody si
 test('acting reminders keep 9 am in winter, and follow the rev setting', () => {
   const winter = { ...crankTre, startedOn: '2027-05-01', actingUntil: '2027-07-10' };
   assert.equal(actingReminderPlan('m-crank', acting([winter]), '2027-05-02T00:00:00.000Z')[0].at, '2027-07-02T23:00:00.000Z');
-  const [plain] = actingReminderPlan('m-crank', acting([crankTre]), ACTING_NOW, { ...DEFAULT_PREFS, revSound: false });
+  const [plain] = actingReminderPlan('m-crank', acting([crankTre]), ACTING_NOW, { ...DEFAULT_PREFS, alertSound: 'plain' });
   assert.deepEqual([plain.channelId, plain.sound], ['club', 'default']);
 });
 
@@ -279,7 +332,7 @@ test('reading a chat clears that chat’s notification from the phone, and nothi
 });
 
 test('a tag has its own loud channel with the phone’s own sound, rev or not, so it stands out from chat', () => {
-  for (const rev of [true, false]) assert.deepEqual(soundFor('tag', rev), { channelId: 'tags', sound: 'default' });
+  for (const s of ['harley', 'plain'] as const) assert.deepEqual(soundFor('tag', s), { channelId: 'tags', sound: 'default' });
   const tags = ANDROID_CHANNELS.find((c) => c.id === 'tags');
   assert.deepEqual(tags && { urgent: tags.urgent, sound: tags.sound }, { urgent: true, sound: 'default' });
 });

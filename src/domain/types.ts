@@ -684,14 +684,20 @@ export interface LiveState {
 
 // Lane E: notifications
 /** Which notifications a member wants. No saved row means DEFAULT_PREFS (src/domain/notifications.ts). */
+/** The alert sounds a member can pick: Jeff's Harley, three sports bikes (rev-up, redline blips, a
+ *  flyby), the Indian rider meme, or the phone's own sound. */
+export type AlertSound = 'harley' | 'sportbike' | 'redline' | 'flyby' | 'indian' | 'plain';
+
 export interface NotificationPrefs {
   rideReminders: boolean;
   rideChanges: boolean;
   newRides: boolean;
   /** Board only: someone in the chapter is waiting for approval. */
   approvals: boolean;
-  /** Notifications play the Harley rev (live ride alerts never do). */
-  revSound: boolean;
+  /** The sound the member picked for notifications (live ride alerts and tags never use it). Null:
+   *  not picked, so the Harley, or the Indian rider for anyone with an Indian among their bikes
+   *  (alertSoundFor in notifications.ts). */
+  alertSound: AlertSound | null;
   /** New messages in the chats they're in. */
   chatMessages: boolean;
   /** Someone @-tags them (or @everyone) in a chat: rings even with chatMessages off. */

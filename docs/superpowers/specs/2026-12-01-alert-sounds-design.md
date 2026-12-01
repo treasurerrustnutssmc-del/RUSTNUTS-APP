@@ -1,0 +1,60 @@
+# Alert sound choice (1 Dec 2026)
+
+Jeff: "I want to add some different sounds for alerts, we have my harley one .. I would like to add a
+sports bike high pitch rev noise and ... the 'hey everybody' meme sound for Indian riders". He previewed
+four clips and asked for all of them: three sports bike clips plus the meme.
+
+Kind of work: bounded, but it crosses the app, the database, send-push and the native build.
+
+## What members see
+
+Me › Notifications: the "Harley rev" switch becomes **Alert sound**, a choice of six:
+
+| value       | label            | file                     | Android channel suffix |
+|-------------|------------------|--------------------------|------------------------|
+| `harley`    | Harley           | `v_twin_rev_2.wav`       | `-rev2` (unchanged)    |
+| `sportbike` | Sports bike rev  | `sport_bike_rev_1.wav`   | `-sport1`              |
+| `redline`   | Redline          | `sport_bike_redline_1.wav` | `-redline1`          |
+| `flyby`     | Flyby            | `sport_bike_flyby_1.wav` | `-flyby1`              |
+| `indian`    | Indian rider     | `indian_rider_1.wav`     | `-indian1`             |
+| `plain`     | Phone's own      | `default`                | none                   |
+
+A Play button under the choice plays the picked sound on the phone, so members can hear it first.
+Live ride alerts and tags keep their own alarm whatever is picked (unchanged).
+
+## Data
+
+- `notification_prefs.alert_sound text null` (check: one of the six). Null means "follow rev_sound"
+  (true → harley, false → plain), so nobody's sound changes when the SQL goes live.
+- `save_notification_prefs` gets an eight-argument version (`p_alert_sound text`). It also writes
+  `rev_sound = (p_alert_sound <> 'plain')` so older builds read something sensible.
+- The seven-argument version (older builds' Harley switch) keeps working: switching the rev off sets
+  `plain`; switching it on brings back harley unless a bike sound was already picked.
+- `push_take` adds `'sound'` (the resolved choice) beside `'rev'` (kept for the running send-push).
+- The app falls back to the seven-argument save (mapping the choice to the rev switch) until the SQL is live.
+
+## Push
+
+`sendPush.ts` takes `sound` when present, else `rev` as before. Its sound table must match
+`soundFor` in `src/domain/notifications.ts` (a test checks it).
+
+## Native
+
+The four new wav files go in `app.json` expo-notifications `sounds`, and the phone makes the twelve new
+Android channels. That moves the runtime fingerprint: new store builds for Android and iPhone. Until a
+phone has the new build, a push naming a channel it lacks falls back to the plain sound.
+
+## Sounds
+
+- `sport_bike_rev_1.wav`: Freesound 428191 "Kawasaki Ninja Burnout" by Hurry_Joe33 (CC0), 4.6–8.0 s.
+- `sport_bike_redline_1.wav`: the same recording, 15.9–19.3 s.
+- `sport_bike_flyby_1.wav`: Freesound 361404 "Sportsbike Flyby" by richwise (CC0), 4.2–7.4 s.
+- `indian_rider_1.wav`: the "Hey everybody, I'm looking at gay porno" meme clip (myinstants), 4.3 s.
+Both: mono 44.1 kHz 16-bit, highpass 120 Hz, fades, peak −1.5 dBFS (`scripts/make-alert-sounds.sh`).
+
+## Go-live order
+
+1. Merge (OTA carries the JS; phones on the old build keep working).
+2. SQL migration `20271070000000_alert_sounds.sql`.
+3. Redeploy send-push.
+4. New store builds (Android Play review + Publish press, iPhone TestFlight/App Store).

@@ -17,6 +17,20 @@ To use a different recording, record a few seconds, trim it to under 30 seconds 
 a 16-bit WAV under a new name, and follow the steps above. Live ride alerts never use it; they keep the
 phone's urgent alarm.
 
+# The other alert sounds
+
+Members pick their alert sound in Me › Notifications (`ALERT_SOUNDS` in `src/domain/notifications.ts`).
+Besides the Harley there are four, made by `bash scripts/make-alert-sounds.sh` from `scripts/sound-sources`:
+
+- `sport_bike_rev_1.wav` "Sports bike": Freesound 428191 "Kawasaki Ninja Burnout" by Hurry_Joe33 (CC0), the rev-up.
+- `sport_bike_redline_1.wav` "Redline": the same recording, the redline blips.
+- `sport_bike_flyby_1.wav` "Flyby": Freesound 361404 "Sportsbike Flyby" by richwise (CC0).
+- `indian_rider_1.wav` "Indian rider": the "Hey everybody, I'm looking at gay porno" meme. It's the
+  default for anyone with an Indian among their bikes, until they pick something else.
+
+Each has its own Android channels (the `suffix` in `ALERT_SOUNDS`); the same rules as the Harley apply
+to changing one.
+
 # Demo ride comms
 
 `demo_ride_comms.wav` is what the ride comms demo plays on a phone: 8 s of engine rumble with radio

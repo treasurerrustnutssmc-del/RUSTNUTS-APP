@@ -92,4 +92,38 @@ begin
   assert pg_temp.try_as(null, 'select public.save_notification_prefs(true, true, false, true, true)') is not null, 'signed out can''t';
 end $$;
 
+\echo 'The alert sound: picked from six, or none; older builds'' Harley switch still works'
+do $$
+declare
+  rita constant uuid := '00000000-0000-0000-0000-0000000000f1';
+  pete constant uuid := '00000000-0000-0000-0000-0000000000f3';
+  tom constant uuid := '00000000-0000-0000-0000-0000000000f2';
+begin
+  assert (select alert_sound = 'plain' from public.notification_prefs where member_id = rita),
+    'Rita switched the Harley off above, so her sound is the phone''s own';
+  assert not exists (select 1 from public.notification_prefs where member_id = tom and alert_sound is not null),
+    'Tom hasn''t picked one';
+  assert pg_temp.try_as(rita, $s$select public.save_notification_prefs(true, true, true, true, true, true, true, 'redline')$s$) is null;
+  assert (select alert_sound = 'redline' and rev_sound from public.notification_prefs where member_id = rita), 'picked, rev on for older builds';
+  assert pg_temp.try_as(rita, $s$select public.save_notification_prefs(true, true, true, true, true, true, true, 'kazoo')$s$) is not null,
+    'only the six sounds';
+  assert pg_temp.try_as(rita, $s$select public.save_notification_prefs(true, true, true, true, false, true, true, 'plain')$s$) is null;
+  assert (select alert_sound = 'plain' and not rev_sound from public.notification_prefs where member_id = rita);
+  assert pg_temp.try_as(rita, 'select public.save_notification_prefs(true, true, true, true, true, true, true, null)') is null;
+  assert (select alert_sound is null and rev_sound from public.notification_prefs where member_id = rita), 'back to no pick';
+  -- An older build's Harley switch: off is the phone's own sound; on keeps a bike pick, or no pick.
+  assert pg_temp.try_as(rita, $s$select public.save_notification_prefs(true, true, true, true, true, true, true, 'flyby')$s$) is null;
+  assert pg_temp.try_as(rita, 'select public.save_notification_prefs(true, true, true, true, true, true, true)') is null;
+  assert (select alert_sound from public.notification_prefs where member_id = rita) = 'flyby', 'rev on keeps the flyby';
+  assert pg_temp.try_as(rita, 'select public.save_notification_prefs(true, true, true, true, false, true, true)') is null;
+  assert (select alert_sound from public.notification_prefs where member_id = rita) = 'plain', 'rev off: the phone''s own';
+  assert pg_temp.try_as(rita, 'select public.save_notification_prefs(true, true, true, true, true, true, true)') is null;
+  assert (select alert_sound is null from public.notification_prefs where member_id = rita), 'rev back on: no pick';
+  assert pg_temp.try_as(pete, $s$select public.save_notification_prefs(true, true, true, true, true, true, true, 'indian')$s$)
+    = 'Only approved members can do that.', 'a pending member can''t save';
+  assert pg_temp.try_as(null, $s$select public.save_notification_prefs(true, true, true, true, true, true, true, 'indian')$s$) is not null;
+  assert pg_temp.count_as(tom, $s$select 1 from public.notification_prefs where member_id <> '00000000-0000-0000-0000-0000000000f2'$s$) = 0,
+    'still only their own';
+end $$;
+
 \echo 'NOTIFICATION SETTINGS CHECKS PASSED'

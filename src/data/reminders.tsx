@@ -7,7 +7,7 @@ import * as Notifications from 'expo-notifications';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
 import { useEffect, useMemo, useRef } from 'react';
 import { Platform } from 'react-native';
-import { actingReminderPlan, DEFAULT_PREFS, reminderDiff, reminderPlan, type Reminder } from '../domain/notifications';
+import { actingReminderPlan, DEFAULT_PREFS, reminderDiff, reminderPlan, withAlertSound, type Reminder } from '../domain/notifications';
 import { mayAskAutomatically } from '../domain/notifyIntro';
 import { useClub } from './ClubStore';
 import { ensureChannels } from './notificationChannels';
@@ -65,7 +65,11 @@ export function ReminderSync() {
   const intro = useIntroAnswer();
   // Undefined: the settings couldn't be read, so leave the phone's reminders as they are.
   const unknown = !!me && data.notificationPrefs === undefined;
-  const prefs = data.notificationPrefs ?? DEFAULT_PREFS;
+  // The sound decided: the member's pick, else the Indian rider for Indian riders, else the Harley.
+  const prefs = useMemo(
+    () => withAlertSound(data.notificationPrefs ?? DEFAULT_PREFS, data.bikes, me?.id ?? null),
+    [data.notificationPrefs, data.bikes, me?.id],
+  );
   // Recomputed when the data changes; the time only matters for dropping reminders already past. The
   // data is settled, so a stint that ended tonight drops its reminders on the next render.
   const plan = useMemo(
