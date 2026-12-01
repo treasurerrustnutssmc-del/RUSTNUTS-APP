@@ -17,6 +17,7 @@ import type { ClubData, Member } from '../domain/types';
 import { colors, fonts, radius, space, type } from '../theme';
 import { Ionicons, RoleChip, Small, StatusChip, type IconName } from './primitives';
 import { openLink } from './openLink';
+import { personColour } from '../domain/personColour';
 
 /** A picture's address once it's ready (signed addresses come from the database a moment later). */
 export function useMediaSource(path: string | null): MediaSource | null {
@@ -224,7 +225,7 @@ export function AuthorLine({ member, data }: { member: Member | undefined; data:
   const top = topSeat(member.id, data.positions);
   return (
     <View style={styles.authorRow}>
-      <Text style={styles.author} numberOfLines={1}>{displayName(member)}</Text>
+      <Text style={[styles.author, { color: personColour(member, data).text }]} numberOfLines={1}>{displayName(member)}</Text>
       <StatusChip status={member.status} />
       {top ? (
         <RoleChip
