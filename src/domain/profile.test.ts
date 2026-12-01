@@ -67,6 +67,19 @@ test('FNG review schedule', async () => {
   assert.deepEqual(nextFngReview('2025-08-31', '2026-10-24'), { atMonths: 15, date: '2026-11-30', overdue12: true });
 });
 
+test('the FNG row: review dates are the board’s, everyone else sees only how long they’ve been an FNG', async () => {
+  const { fngRowValue } = await import('./profile');
+  const review = { atMonths: 9, date: '2027-02-28' };
+  const long = (iso: string) => `on ${iso}`;
+  // The board (and national roles) manage the member, so they see the next review and its date.
+  assert.equal(fngRowValue(6, review, true, long), '6 months in · 9-month review on 2027-02-28');
+  // The FNG themselves, and every other member, see only the time served: no review, no date.
+  assert.equal(fngRowValue(6, review, false, long), '6 months in');
+  assert.equal(fngRowValue(2, { atMonths: 6, date: '2027-03-20' }, false, long), '2 months in');
+  // Nothing of a date can leak through the text for a non-manager.
+  assert.ok(!/review|2027|20\d\d/.test(fngRowValue(6, review, false, long)));
+});
+
 test('the phone line says what is actually going on', () => {
   assert.equal(phoneNote({ isSelf: true, canSee: true, hasPhone: false, name: 'Spanner' }), 'You haven’t added a mobile yet. Add it in Edit profile.');
   assert.equal(phoneNote({ isSelf: false, canSee: true, hasPhone: false, name: 'Gravel' }), 'No mobile on record for Gravel.');

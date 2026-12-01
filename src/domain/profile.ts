@@ -123,6 +123,17 @@ export function nextFngReview(fngStartedOn: string, today: string): { atMonths: 
   return { atMonths: months, date: addMonths(fngStartedOn, months), overdue12: months > 12 };
 }
 
+/**
+ * The FNG row on a profile. When the reviews fall is the board's business (the board, and the national
+ * roles that see a chapter's records, manage the member): they see the next review and its date.
+ * Everyone else, the FNG included, sees only how long they've been an FNG.
+ */
+export function fngRowValue(
+  monthsIn: number, review: { atMonths: number; date: string }, canManage: boolean, formatDate: (iso: string) => string,
+): string {
+  return canManage ? `${monthsIn} months in · ${review.atMonths}-month review ${formatDate(review.date)}` : `${monthsIn} months in`;
+}
+
 /** What to say in the Contact card when there's no number to show. Null when there is one. */
 export function phoneNote(s: { isSelf: boolean; canSee: boolean; hasPhone: boolean; name: string }): string | null {
   if (s.canSee && s.hasPhone) return null;
