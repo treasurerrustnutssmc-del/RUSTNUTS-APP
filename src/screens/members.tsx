@@ -16,7 +16,7 @@ import { compassFor } from '../domain/compass';
 import { describeExpiry, expiryState, formatAuDate, formatLongDate, monthsBetween } from '../domain/dates';
 import { clubCounts, longSeatTitle, longTitle, necRows, positionTitles, seatTitle, type StatusSplit } from '../domain/home';
 import { BOARD_ROLES, CLUB_ROLES, LICENCE_LABEL, NATIONAL_ROLES, ROLE_LABEL, STATUS_LABEL, STATUS_ORDER } from '../domain/labels';
-import { displayName, hasEarnedDisc, initials, nextFngReview, phoneNote, profileChecklist } from '../domain/profile';
+import { displayName, fngRowValue, hasEarnedDisc, initials, nextFngReview, phoneNote, profileChecklist } from '../domain/profile';
 import type { Member, Position } from '../domain/types';
 import type { MemberFocus, RootScreen, TabScreen } from '../navigation/types';
 import { MemberChatButtons } from './chat';
@@ -456,8 +456,9 @@ export function MemberDetailScreen({ route, navigation }: RootScreen<'MemberDeta
           })}
           {member.joinedOn ? <KeyValue label="With the club since" value={formatLongDate(member.joinedOn)} /> : null}
           {member.patchedOn ? <KeyValue label="Patched" value={formatLongDate(member.patchedOn)} /> : null}
-          {fngMonths !== null ? (
-            <KeyValue label="FNG" value={`${fngMonths} months in · ${review?.atMonths}-month review ${formatLongDate(review?.date)}`} />
+          {fngMonths !== null && review ? (
+            // Review dates are the board's business: the FNG and other members see only the time served.
+            <KeyValue label="FNG" value={fngRowValue(fngMonths, review, canManage, formatLongDate)} />
           ) : null}
         </Stack>
         {/* Member content rules: a profile you've reported hides its bio from you until the board deals with it */}
