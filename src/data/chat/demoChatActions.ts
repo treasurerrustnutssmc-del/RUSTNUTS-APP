@@ -20,6 +20,7 @@ import {
   startTopicProblem,
   withParent,
   directProblem,
+  editProblem,
   pinProblem,
   postProblem,
   readProblem,
@@ -118,6 +119,7 @@ export function sendMessage(
     authorId: me.id,
     body: words || null,
     createdAt: ctx.now,
+    editedAt: null,
     removedAt: null,
     replyToId,
     media: media.map((m, position) => ({ ...m, id: `${id}-${position}`, messageId: id, position })),
@@ -142,6 +144,15 @@ export function removeMessage(ctx: ChatCtx, messageId: string): ChatData {
   const message = findMessage(ctx.chat, messageId);
   refuse(removeProblem(ctx.me, message && findChat(ctx.chat, message.conversationId), message, ctx.club));
   return removeNow(ctx.chat, messageId, ctx.now);
+}
+
+/** Changes the words of your own message, within 5 minutes of sending (2026-12-01-chat-edit-design.md). */
+export function editMessage(ctx: ChatCtx, messageId: string, body: string): ChatData {
+  const message = findMessage(ctx.chat, messageId);
+  refuse(editProblem(ctx.me, message && findChat(ctx.chat, message.conversationId), message, ctx.now, ctx.club, ctx.chat.blocks, body));
+  const words = trimWords(body) || null;
+  if (words === message!.body) return ctx.chat;
+  return patchMessage(ctx.chat, messageId, (m) => ({ ...m, body: words, editedAt: ctx.now }));
 }
 
 export function toggleReaction(ctx: ChatCtx, messageId: string, emoji: string): ChatData {
@@ -389,6 +400,7 @@ export type ChatAction =
       voice?: number | null;
     }
   | { action: 'chatRemove'; message: string }
+  | { action: 'chatEdit'; message: string; body: string; repeat?: number }
   | { action: 'chatReact'; message: string; emoji: string }
   | { action: 'chatDirect'; member: string }
   | { action: 'chatPin'; chat: string; message: string | null }
@@ -417,6 +429,8 @@ export function runChatAction(ctx: ChatCtx, a: ChatAction): ChatData {
       return sendMessage(ctx, a.chat, caseText(a.body, a.repeat), [...caseVoice(a.chat, a.voice), ...caseGifs(a.gifs)], a.replyTo ?? null).chat;
     case 'chatRemove':
       return removeMessage(ctx, a.message);
+    case 'chatEdit':
+      return editMessage(ctx, a.message, caseText(a.body, a.repeat));
     case 'chatReact':
       return toggleReaction(ctx, a.message, a.emoji);
     case 'chatDirect':

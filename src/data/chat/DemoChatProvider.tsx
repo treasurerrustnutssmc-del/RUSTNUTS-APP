@@ -85,6 +85,8 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       setChat(act.sendMessage(ctx(), chatId, body, attachments.map(toNewMedia), replyToId).chat);
     },
     remove: async (messageId) => setChat(act.removeMessage(ctx(), messageId)),
+    editsOn: true,
+    edit: async (messageId, body) => setChat(act.editMessage(ctx(), messageId, body)),
     react: async (messageId, emoji) => setChat(act.toggleReaction(ctx(), messageId, emoji)),
     startPoll: async (chatId, question, answers, multi) => setChat(act.startPoll(ctx(), chatId, question, cleanAnswers(answers), multi).chat),
     votePoll: async (messageId, optionIds) => setChat(act.votePoll(ctx(), messageId, optionIds)),

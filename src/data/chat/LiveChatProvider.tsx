@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { addProblem as galleryAddProblem, GALLERY_FOLDER } from '../../domain/gallery';
-import { chatTitle, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
+import { chatTitle, EDIT_TOO_LATE, editProblem, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
 import { cleanAnswers, endPollProblem, startPollProblem, voteProblem } from '../../domain/chatPolls';
 import { NotAllowedError, useClub } from '../clubContext';
 import { friendlyError, supabase } from '../supabase';
@@ -99,6 +99,8 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const [rawList, setRawList] = useState<Omit<ChatSummary, 'title'>[]>([]);
   const [ready, setReady] = useState(false);
   const [pages, setPages] = useState<Record<string, Message[]>>({});
+  // Edits are on once the club's database sends edited_at with its messages (the chat edit paste).
+  const editsOn = useMemo(() => Object.values(pages).some((msgs) => msgs.some((m) => m.editedAt !== undefined)), [pages]);
   const [older, setOlder] = useState<Record<string, boolean>>({});
   // Chats whose newest page has arrived since they were last opened: a page kept from an earlier
   // visit misses what came in since, and Open where I left off counts back from the newest.
@@ -388,6 +390,17 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     remove: async (messageId) => {
       await rpc('remove_message', { p_message: messageId });
       await after(chatOf(messageId));
+    },
+    editsOn,
+    edit: async (messageId, body) => {
+      const chatId = chatOf(messageId);
+      const message = chatId ? pages[chatId]?.find((m) => m.id === messageId) : undefined;
+      const cant = editProblem(me, chatId ? conversation(chatId) : undefined, message, new Date().toISOString(), club, blocks, body);
+      // The phone's clock can be a little out: only refuse here for what the clock doesn't decide.
+      if (cant && cant !== EDIT_TOO_LATE) throw new NotAllowedError(cant);
+      await rpc('edit_message', { p_message: messageId, p_body: body });
+      // The edited message itself, wherever it is in the chat (the newest page may not reach it).
+      if (chatId) await Promise.all([loadOne(chatId, messageId), loadList()]);
     },
     react: async (messageId, emoji) => {
       await rpc('toggle_reaction', { p_message: messageId, p_emoji: emoji });

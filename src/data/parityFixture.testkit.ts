@@ -187,7 +187,8 @@ export interface ParityFixture {
   // `chapter:<slug>`, `board:<slug>`, `ride:<ride key>` or `direct:<key>:<key>` (keys in order).
   directs?: [string, string][];
   blocks?: { blocker: string; blocked: string }[];
-  messages?: { key: string; chat: string; author: string; body: string; removed?: boolean }[];
+  /** `minutesAgo`: sent that long before the case runs (the demo's chat clock, or the database's now()); otherwise long ago. */
+  messages?: { key: string; chat: string; author: string; body: string; removed?: boolean; minutesAgo?: number }[];
   // Stage 5B: the treasurer's books. Entries are dated as given; all recorded at LEDGER_AT.
   ledger?: {
     key: string; chapter: string | null; code: LedgerCode; amountCents: number; state: EntryState; entryOn: string | null;
@@ -746,7 +747,7 @@ export function caseAction(c: ParityCase): DemoAction {
 }
 
 /** The chat actions whose cases name the message they act on as `message`. */
-const MESSAGE_ACTIONS = new Set(['chatRemove', 'chatReact', 'chatPin', 'chatReport']);
+const MESSAGE_ACTIONS = new Set(['chatRemove', 'chatEdit', 'chatReact', 'chatPin', 'chatReport']);
 
 /** What the demo says to this case: null when it allows it, otherwise its refusal message. */
 export function demoAnswer(c: ParityCase): string | null {
@@ -808,7 +809,7 @@ function demoAnswerOf(c: ParityCase): string | null {
       return null;
     }
     if (String(c.action).startsWith('chat')) {
-      runChatAction({ chat: fixtureChat(), club: data, me, now: '2026-10-24T01:00:00.000Z' }, c as unknown as ChatAction);
+      runChatAction({ chat: fixtureChat(), club: data, me, now: PARITY_CHAT_NOW }, c as unknown as ChatAction);
       return null;
     }
     runDemoAction({ data, me, today }, caseAction(BUS_ACTIONS.has(String(c.action)) ? resolveCase(c, today) : c));
@@ -819,6 +820,9 @@ function demoAnswerOf(c: ParityCase): string | null {
 }
 
 // Stage 3 (lane B): the fixture's chats, each with its fixture name as its id.
+/** The demo's clock in the chat cases. */
+export const PARITY_CHAT_NOW = '2026-10-24T01:00:00.000Z';
+
 export function fixtureChat(): ChatData {
   const chat = (id: string, over: Partial<Conversation> & Pick<Conversation, 'kind'>): Conversation => ({
     id, chapterId: null, rideId: null, committee: null, pinnedMessageId: null, memberIds: [], name: null, createdBy: null, ...over,
@@ -843,8 +847,11 @@ export function fixtureChat(): ChatData {
       conversationId: m.chat,
       authorId: m.author,
       body: m.removed ? null : m.body,
-      createdAt: new Date(Date.UTC(2026, 9, 24, 0, i)).toISOString(),
+      createdAt: m.minutesAgo === undefined
+        ? new Date(Date.UTC(2026, 9, 24, 0, i)).toISOString()
+        : new Date(Date.parse(PARITY_CHAT_NOW) - m.minutesAgo * 60_000).toISOString(),
       removedAt: m.removed ? '2026-10-24T00:30:00.000Z' : null,
+      editedAt: null,
       replyToId: null,
       media: [],
       reactions: [],

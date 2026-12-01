@@ -121,6 +121,10 @@ export interface ChatContextValue {
   loadOlder: (chatId: string) => Promise<void>;
   send: (chatId: string, body: string, attachments: Attachment[], replyToId: string | null) => Promise<void>;
   remove: (messageId: string) => Promise<void>;
+  /** Whether the club's database can edit messages yet (2026-12-01-chat-edit-design.md). */
+  editsOn: boolean;
+  /** New words for your own message, within 5 minutes of sending. */
+  edit: (messageId: string, body: string) => Promise<void>;
   react: (messageId: string, emoji: string) => Promise<void>;
   /** Polls (2026-11-29-chat-polls-design.md): starts one, its question and answers locked from then on. */
   startPoll: (chatId: string, question: string, answers: string[], multi: boolean) => Promise<void>;

@@ -15,6 +15,9 @@ import {
   chatTitle,
   dayLabel,
   directProblem,
+  editProblem,
+  editableUntil,
+  EDIT_MINUTES,
   findLinks,
   groupMessages,
   mediaProblem,
@@ -618,4 +621,48 @@ test('nobody posts in a closed topic; moderating and reports follow its chat', (
   assert.equal(canModerate(secretary, topic(group), data), false, 'nobody moderates a group topic');
   assert.equal(canSeeReport(northPres, topic(group), northie, data), true, 'a group topic’s reports go to the reporter’s board');
   assert.equal(canSeeReport(secretary, topic(group), northie, data), false);
+});
+
+test('editing: your own message, for 5 minutes after sending, words only', () => {
+  const sent = '2026-11-01T00:00:00.000Z';
+  const at = (mins: number) => new Date(Date.parse(sent) + mins * 60_000).toISOString();
+  const mine = message({ authorId: 'westie', createdAt: sent });
+  assert.equal(EDIT_MINUTES, 5);
+  assert.equal(editableUntil(mine), at(5));
+  assert.equal(editProblem(westie, club, mine, at(1), data), null);
+  assert.equal(editProblem(westie, club, mine, at(1), data, [], 'G’day all'), null);
+  assert.equal(editProblem(westie, club, mine, at(5), data), null, 'five minutes exactly');
+  assert.equal(editProblem(westie, club, mine, at(5.01), data), 'Messages can only be edited for 5 minutes after sending.');
+  assert.equal(editProblem(northie, club, message({ authorId: 'northie', createdAt: sent }), at(1), data), null);
+  // Only your own, moderators included.
+  assert.equal(editProblem(northie, club, mine, at(1), data), 'You can only edit your own messages.');
+  assert.equal(editProblem(secretary, club, mine, at(1), data), 'You can only edit your own messages.', 'a moderator removes, never rewords');
+  // The message and its chat come first, like the database.
+  assert.equal(editProblem(westie, club, undefined, at(1), data), 'No such message.');
+  assert.equal(editProblem(null, club, mine, at(1), data), 'Sign in first.');
+  assert.equal(editProblem(westie, north, message({ authorId: 'westie', createdAt: sent }), at(1), data), 'That chat is for North chapter members.');
+  assert.equal(editProblem(westie, club, message({ createdAt: sent, removedAt: at(1) }), at(2), data), 'That message was removed.');
+  assert.equal(editProblem(northie, club, message({ createdAt: sent, removedAt: at(1) }), at(9), data), 'That message was removed.', 'removed before whose it is');
+  // Not a poll or a voice note, and those checks come before the clock.
+  const poll = { messageId: 'msg-1', question: 'Brekkie?', multi: false, closedAt: null, closedBy: null, options: [], votes: [] };
+  assert.equal(editProblem(westie, club, message({ createdAt: sent, poll }), at(9), data), 'A poll can’t be edited.');
+  const voice = { id: 'v', messageId: 'msg-1', kind: 'voice' as const, path: 'c/v.m4a', posterPath: null, width: 0, height: 0, durationMs: 4000, position: 0 };
+  assert.equal(editProblem(westie, club, message({ createdAt: sent, body: null, media: [voice] }), at(1), data), 'A voice note can’t be edited.');
+  // A private chat once either has blocked the other; a closed topic.
+  const dm = message({ conversationId: direct.id, createdAt: sent });
+  assert.equal(editProblem(westie, direct, dm, at(1), data), null);
+  assert.equal(editProblem(westie, direct, dm, at(1), data, [{ blockerId: 'northie', blockedId: 'westie' }]), 'You can’t message them.');
+  const closed = chat({ kind: 'topic', id: 'c-topic', parentId: 'c-club', parent: club, closedAt: at(0), closedBy: 'secretary' });
+  assert.equal(editProblem(westie, closed, message({ conversationId: 'c-topic', createdAt: sent }), at(1), data), 'This topic is closed. Reopen it to post.');
+  // The new words, when given.
+  assert.equal(editProblem(westie, club, mine, at(1), data, [], '  \n '), 'Write something or add a photo.');
+  assert.equal(editProblem(westie, club, mine, at(1), data, [], 'x'.repeat(4001)), 'Keep it under 4,000 characters.');
+  assert.equal(editProblem(westie, club, mine, at(1), data, [], '🔥'.repeat(4000)), null, 'an emoji is one character');
+  const gif = { ...voice, kind: 'gif' as const, path: 'https://media1.giphy.com/media/x/giphy.gif', durationMs: null };
+  assert.equal(editProblem(westie, club, message({ createdAt: sent, media: [gif] }), at(1), data, [], ''), null, 'a photo can lose its caption');
+});
+
+test('messageSpoken says a message was edited', () => {
+  assert.equal(messageSpoken({ media: [], body: 'See you there', time: '9:41 pm', edited: true }), 'See you there, 9:41 pm, edited');
+  assert.equal(messageSpoken({ media: [], body: 'See you there', edited: true }), 'See you there, edited');
 });

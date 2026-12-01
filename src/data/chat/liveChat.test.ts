@@ -160,3 +160,13 @@ test('a chat_seen row becomes a Seen by read, its time as an ISO instant', () =>
   assert.deepEqual(toSeenRead({ member_id: 'a1', seen_at: '2026-11-26T03:05:00.123456+00:00' }), { memberId: 'a1', seenAt: '2026-11-26T03:05:00.123Z' });
   assert.deepEqual(toSeenRead({ member_id: 'a2', seen_at: null }), { memberId: 'a2', seenAt: null });
 });
+
+test('an edited message carries when it was edited; before the edit paste, nothing (so Edit stays hidden)', () => {
+  const row = {
+    id: 'm1', conversation_id: 'c1', author_id: 'a1', body: 'Meet at 9:30', reply_to_id: null, created_at: '2026-12-01T09:00:00Z',
+    removed_at: null, message_media: [], message_reactions: [],
+  };
+  assert.equal(toMessage({ ...row, edited_at: '2026-12-01T09:02:00+00:00' }).editedAt, '2026-12-01T09:02:00.000Z');
+  assert.equal(toMessage({ ...row, edited_at: null }).editedAt, null);
+  assert.equal(toMessage(row).editedAt, undefined);
+});

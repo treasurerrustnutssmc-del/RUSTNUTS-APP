@@ -31,6 +31,8 @@ export interface MessageRow {
   reply_to_id: string | null;
   created_at: string;
   removed_at: string | null;
+  /** From the chat edit paste on. */
+  edited_at?: string | null;
   message_media: MediaRow[];
   message_reactions: { message_id: string; member_id: string; emoji: string }[];
   /** From the chat polls paste on (one to one, so an object; an array is taken too). */
@@ -146,6 +148,8 @@ export function toMessage(r: MessageRow): Message {
     media: removed ? [] : [...r.message_media].sort((a, b) => a.position - b.position).map(toMedia),
     reactions: removed ? [] : r.message_reactions.map((x) => ({ messageId: x.message_id, memberId: x.member_id, emoji: x.emoji })),
     poll: removed ? null : toPoll(r.message_polls),
+    // Undefined before the chat edit paste (the column isn't there), so the app doesn't offer Edit.
+    editedAt: r.edited_at === undefined ? undefined : r.edited_at ? instant(r.edited_at) : null,
   };
 }
 

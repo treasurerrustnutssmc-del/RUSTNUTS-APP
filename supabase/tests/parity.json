@@ -3465,6 +3465,71 @@
       "allowed": false
     },
     {
+      "name": "A member edits their own message within 5 minutes",
+      "as": "jet",
+      "action": "chatEdit",
+      "message": "north-fresh",
+      "body": "Meet at 9:30",
+      "allowed": true
+    },
+    {
+      "name": "A member edits their own message after 5 minutes",
+      "as": "jet",
+      "action": "chatEdit",
+      "message": "north-stale",
+      "body": "Meet at 8:30",
+      "allowed": false
+    },
+    {
+      "name": "A member edits someone else's message",
+      "as": "crank",
+      "action": "chatEdit",
+      "message": "north-fresh",
+      "body": "Hijacked",
+      "allowed": false
+    },
+    {
+      "name": "A chapter President edits someone else's message in their chapter chat",
+      "as": "smokey",
+      "action": "chatEdit",
+      "message": "north-fresh",
+      "body": "Tidied",
+      "allowed": false
+    },
+    {
+      "name": "Editing a message to nothing",
+      "as": "jet",
+      "action": "chatEdit",
+      "message": "north-fresh",
+      "body": "   ",
+      "allowed": false
+    },
+    {
+      "name": "Editing a message past 4,000 characters",
+      "as": "jet",
+      "action": "chatEdit",
+      "message": "north-fresh",
+      "body": "x",
+      "repeat": 4001,
+      "allowed": false
+    },
+    {
+      "name": "Editing a removed message",
+      "as": "crank",
+      "action": "chatEdit",
+      "message": "club-gone",
+      "body": "Back",
+      "allowed": false
+    },
+    {
+      "name": "Editing a message that isn't there",
+      "as": "jet",
+      "action": "chatEdit",
+      "message": "nothing",
+      "body": "Hi",
+      "allowed": false
+    },
+    {
       "name": "A member reacts with a beer",
       "as": "gravel",
       "action": "chatReact",
@@ -17009,6 +17074,20 @@
       "author": "crank",
       "body": "oops",
       "removed": true
+    },
+    {
+      "key": "north-fresh",
+      "chat": "chapter:north",
+      "author": "jet",
+      "body": "Meet at 9",
+      "minutesAgo": 1
+    },
+    {
+      "key": "north-stale",
+      "chat": "chapter:north",
+      "author": "jet",
+      "body": "Meet at 8",
+      "minutesAgo": 6
     },
     {
       "key": "west-hello",

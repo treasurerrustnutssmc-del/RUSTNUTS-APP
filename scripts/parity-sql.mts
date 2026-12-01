@@ -304,9 +304,12 @@ for (const r of (fx as { contentReports?: { key: string; kind: string; target: s
   );
 }
 for (const m of fx.messages ?? []) {
+  // Sent as the fixture loads unless it says minutes ago (editing has a 5-minute window; the demo's
+  // copies of the others are an hour old, so edit cases only use messages that say).
+  const sent = m.minutesAgo === undefined ? '' : `now() - ${Number(m.minutesAgo)} * interval '1 minute'`;
   sql(
-    `insert into public.messages (id, conversation_id, author_id, body, removed_at) values (` +
-      `${id('msg', m.key)}, ${chatId(m.chat)}, ${id('m', m.author)}, ${m.removed ? 'null' : q(m.body)}, ${m.removed ? 'now()' : 'null'});`,
+    `insert into public.messages (id, conversation_id, author_id, body, removed_at${sent ? ', created_at' : ''}) values (` +
+      `${id('msg', m.key)}, ${chatId(m.chat)}, ${id('m', m.author)}, ${m.removed ? 'null' : q(m.body)}, ${m.removed ? 'now()' : 'null'}${sent ? `, ${sent}` : ''});`,
   );
 }
 // Looked up as the database owner before each case, since the person in the case may not be able
@@ -769,6 +772,8 @@ const call = (c: ParityCase & Record<string, any>): string => {
       return `public.send_message(${caseChat}, ${text(c.body, c.repeat)}, ${voiceNote(c.voice)} || ${gifs(c.gifs)}, ${c.replyTo ? id('msg', c.replyTo) : 'null'})`;
     case 'chatRemove':
       return `public.remove_message(${id('msg', c.message)})`;
+    case 'chatEdit':
+      return `public.edit_message(${id('msg', c.message)}, ${text(c.body, c.repeat)})`;
     case 'chatReact':
       return `public.toggle_reaction(${id('msg', c.message)}, ${q(c.emoji)})`;
     case 'chatDirect':

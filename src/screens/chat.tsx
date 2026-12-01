@@ -35,6 +35,8 @@ import {
   chatTitle,
   createGroupProblem,
   directProblem,
+  editableUntil,
+  editProblem,
   groupNameProblem,
   MAX_GROUP_NAME,
   findLinks,
@@ -266,6 +268,12 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   const sendTint = sendButtonColor(conv ? chatArea(conv, data) : null);
   const [selected, setSelected] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  // Editing one of my messages (2026-12-01-chat-edit-design.md): its words go in the box, and whatever
+  // I'd been typing waits in `held` until I save or stop.
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [held, setHeld] = useState<{ draft: string; attachments: Attachment[] } | null>(null);
+  // The 5 minutes run out while the chat is open, so the clock ticks while a message is picked or edited.
+  const [clock, setClock] = useState(() => Date.now());
   // Lane E: share in. Something shared from another app starts in the message box.
   const [draft, setDraft] = useState(route.params.shared?.text ?? '');
   const [attachments, setAttachments] = useState<Attachment[]>(route.params.shared?.media ?? []);
@@ -467,6 +475,12 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     [typingTag, readers, me?.id],
   );
 
+  useEffect(() => {
+    if (!selected && !editing) return;
+    const tick = setInterval(() => setClock(Date.now()), 10_000);
+    return () => clearInterval(tick);
+  }, [selected, editing]);
+
   const run = async (job: () => Promise<void>) => {
     try {
       setError(null);
@@ -510,11 +524,36 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
       setAttachments((a) => [...a, ...picked].slice(0, MAX_MEDIA));
     });
 
+  const startEdit = (m: Message) => {
+    setHeld({ draft, attachments });
+    setDraft(m.body ?? '');
+    setAttachments([]);
+    setReplyTo(null);
+    setGifs(false);
+    setEditing(m);
+    setClock(Date.now());
+    setSelected(null);
+    setError(null);
+    input.current?.focus();
+  };
+  const stopEdit = () => {
+    setDraft(held?.draft ?? '');
+    setAttachments(held?.attachments ?? []);
+    setHeld(null);
+    setEditing(null);
+  };
+
   const send = async (voice?: VoiceRecording) => {
     if (sendingNow.current) return;
     sendingNow.current = true;
     setSending(true);
     await run(async () => {
+      // An edit saves the new words; if it's refused they stay in the box.
+      if (editing && !voice) {
+        await chat.edit(editing.id, draft);
+        stopEdit();
+        return;
+      }
       // A voice note goes on its own; whatever was typed stays in the box.
       if (voice) {
         await chat.send(chatId, '', [voice], replyTo?.id ?? null);
@@ -546,7 +585,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     );
   }
 
-  const hasContent = draft.trim().length > 0 || attachments.length > 0;
+  const hasContent = draft.trim().length > 0 || attachments.length > 0 || (!!editing && editing.media.length > 0);
   const canSend = hasContent && !sending;
   const bubbleWidth = Math.min(width - space.lg * 2 - 40, 420);
 
@@ -560,7 +599,10 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     const firstLink = m.body ? findLinks(m.body).find((p) => p.url)?.url : undefined;
     const replied = m.replyToId ? messages.find((x) => x.id === m.replyToId) : undefined;
     const removable = removeProblem(me, conv, m, data) === null;
+    // Not while a message is still going or a voice note is being recorded: the box is in use.
+    const editable = chat.editsOn && !editing && !sending && !recording && editProblem(me, conv, m, new Date(clock).toISOString(), data, chat.blocks) === null;
     const toggle = () => {
+      setClock(Date.now());
       setSelected(isSelected ? null : m.id);
       setReporting(null);
     };
@@ -574,6 +616,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
           media: m.media,
           body: m.body,
           time: last || isSelected ? melbourneTime(m.createdAt) : undefined,
+          edited: !!m.editedAt,
         })
       : '';
     if (m.removedAt) {
@@ -659,7 +702,11 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                 />
               ) : m.body ? <MessageText body={m.body} spokenByMessage={ios} tagNames={tagNames} myName={mine ? undefined : myName} /> : null}
               {firstLink && !m.poll ? <LinkCard url={firstLink} /> : null}
-              {last || isSelected ? <Text accessibilityElementsHidden={ios} style={[styles.time, mine && { textAlign: 'right', color: MINE_META_COLOR }]}>{melbourneTime(m.createdAt)}</Text> : null}
+              {last || isSelected || m.editedAt ? (
+                <Text accessibilityElementsHidden={ios} style={[styles.time, mine && { textAlign: 'right', color: MINE_META_COLOR }]}>
+                  {[last || isSelected ? melbourneTime(m.createdAt) : null, m.editedAt ? 'edited' : null].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
             </Pressable>
           </View>
         </View>
@@ -680,7 +727,8 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
               })}
             />
             <View style={styles.actionRow}>
-              <ActionChip label="Reply" icon="arrow-undo-outline" onPress={() => { setReplyTo(m); setSelected(null); input.current?.focus(); }} />
+              <ActionChip label="Reply" icon="arrow-undo-outline" onPress={() => { if (editing) stopEdit(); setReplyTo(m); setSelected(null); input.current?.focus(); }} />
+              {editable ? <ActionChip label="Edit" icon="create-outline" onPress={() => startEdit(m)} /> : null}
               {moderator ? (
                 <ActionChip
                   label={conv.pinnedMessageId === m.id ? 'Unpin' : 'Pin'}
@@ -900,6 +948,18 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
             </View>
           ) : (
           <>
+          {editing ? (
+            <View style={styles.replyBar}>
+              <Ionicons name="create-outline" size={18} color={colors.boneMute} />
+              <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+                <Text style={styles.editTitle}>Editing your message</Text>
+                <Text style={styles.editUntil}>
+                  {clock > Date.parse(editableUntil(editing)) ? 'The 5 minutes are up' : `Until ${melbourneTime(editableUntil(editing))}`}
+                </Text>
+              </View>
+              <IconButton icon="close" label="Stop editing" onPress={stopEdit} />
+            </View>
+          ) : null}
           {replyTo ? (
             <View style={styles.replyBar}>
               <View style={{ flex: 1 }}>
@@ -920,7 +980,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
             />
           ) : (
             <>
-            <AttachmentStrip items={attachments} onRemove={(i) => setAttachments((a) => a.filter((_, j) => j !== i))} />
+            {editing ? null : <AttachmentStrip items={attachments} onRemove={(i) => setAttachments((a) => a.filter((_, j) => j !== i))} />}
             {tagChoices.length ? (
               <View style={styles.tagList} accessibilityLiveRegion="polite">
                 {tagChoices.map((t) => {
@@ -945,7 +1005,10 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                 })}
               </View>
             ) : null}
-            <View style={styles.composer}>
+            <View style={[styles.composer, editing && { paddingLeft: space.md }]}>
+              {/* An edit changes the words only: the photo, camera, poll and GIF buttons step aside. */}
+              {editing ? null : (
+                <>
               <IconButton icon="images-outline" label="Add photos or videos" onPress={() => pick('library')} disabled={attachments.length >= MAX_MEDIA} />
               {Platform.OS !== 'web' ? (
                 <IconButton icon="camera-outline" label="Take a photo or video" onPress={() => pick('camera')} disabled={attachments.length >= MAX_MEDIA} />
@@ -960,6 +1023,8 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
               >
                 <Text style={styles.gifBtnText}>GIF</Text>
               </Pressable>
+                </>
+              )}
               <TextInput
                 ref={input}
                 value={draft}
@@ -974,16 +1039,16 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                 style={styles.input}
                 accessibilityLabel="Message"
               />
-              {hasContent ? (
+              {hasContent || editing ? (
                 <Pressable
                   onPress={() => send()}
                   disabled={!canSend}
                   accessibilityRole="button"
-                  accessibilityLabel="Send"
+                  accessibilityLabel={editing ? 'Save edit' : 'Send'}
                   accessibilityState={{ disabled: !canSend, busy: sending }}
                   style={({ pressed }) => [styles.send, { backgroundColor: sendTint.bg }, pressed && { opacity: 0.8 }, !canSend && { opacity: 0.45 }]}
                 >
-                  <Ionicons name="send" size={18} color={sendTint.fg} />
+                  <Ionicons name={editing ? 'checkmark' : 'send'} size={editing ? 22 : 18} color={sendTint.fg} />
                 </Pressable>
               ) : (
                 <Pressable
@@ -999,7 +1064,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                 </Pressable>
               )}
             </View>
-            {voiceOff && !hasContent ? <Text style={styles.voiceOff}>{voiceOff}</Text> : null}
+            {voiceOff && !hasContent && !editing ? <Text style={styles.voiceOff}>{voiceOff}</Text> : null}
             </>
           )}
           {gifs && !recording ? (
@@ -1649,6 +1714,8 @@ const styles = StyleSheet.create({
   consentScroll: { flexGrow: 0, flexShrink: 0, maxHeight: '60%', borderBottomWidth: 1, borderBottomColor: colors.line },
   consentWrap: { padding: space.md },
   composerWrap: { borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.ink2 },
+  editTitle: { fontFamily: fonts.stencil, fontSize: 15, letterSpacing: 0.5, color: colors.bone },
+  editUntil: { fontFamily: fonts.stencil, fontSize: 13, letterSpacing: 0.5, color: colors.boneMute },
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.sm },
   rulesCard: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, paddingHorizontal: space.sm, paddingTop: space.sm },
