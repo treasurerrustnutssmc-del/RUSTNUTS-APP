@@ -204,7 +204,7 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
               <ListRow
                 key={s.conversation.id}
                 last={i === rows.length - 1}
-                accent={tint?.bg}
+                accent={tint?.bg ?? 'transparent'}
                 left={other ? <Avatar text={initials(other)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} color={tint} />}
                 title={
                   <Row style={{ gap: space.sm, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -1351,8 +1351,8 @@ function GroupColour({ picked, automatic, canChange, busy, onPick }: {
               accessibilityRole="radio"
               accessibilityState={{ checked: on, disabled: busy }}
               aria-checked={on}
-              disabled={busy || on}
-              onPress={() => onPick(area)}
+              disabled={busy}
+              onPress={() => (on ? undefined : onPick(area))}
               style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
                 styles.colourChip,
                 on ? { backgroundColor: c.bg, borderColor: c.bg } : (pressed || hovered) && { backgroundColor: colors.steel },
