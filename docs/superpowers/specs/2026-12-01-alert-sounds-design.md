@@ -62,7 +62,12 @@ Both: mono 44.1 kHz 16-bit, highpass 120 Hz, fades, peak −1.5 dBFS (`scripts/m
 
 ## Go-live order
 
-1. Merge (OTA carries the JS; phones on the old build keep working).
-2. SQL migration `20271070000000_alert_sounds.sql`.
-3. Redeploy send-push.
-4. New store builds (Android Play review + Publish press, iPhone TestFlight/App Store).
+1. Merge. The JS only reaches phones with the new build (app.json moves the runtime fingerprint).
+2. SQL migration `20271070000000_alert_sounds.sql` (safe any time: the running send-push reads
+   only 'rev', so everyone keeps the Harley or the plain sound).
+3. New store builds (Android Play review + Publish press, iPhone TestFlight/App Store).
+4. Redeploy send-push once most phones have the new build. Before then, a member on an old build
+   whose sound is a new one would hear the plain sound instead of the Harley.
+
+Tapping the highlighted sound when nothing is picked only plays it, so the Indian default keeps
+following the member's bikes.

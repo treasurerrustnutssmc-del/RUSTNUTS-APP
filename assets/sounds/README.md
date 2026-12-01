@@ -25,7 +25,8 @@ Besides the Harley there are four, made by `bash scripts/make-alert-sounds.sh` f
 - `sport_bike_rev_1.wav` "Sports bike": Freesound 428191 "Kawasaki Ninja Burnout" by Hurry_Joe33 (CC0), the rev-up.
 - `sport_bike_redline_1.wav` "Redline": the same recording, the redline blips.
 - `sport_bike_flyby_1.wav` "Flyby": Freesound 361404 "Sportsbike Flyby" by richwise (CC0).
-- `indian_rider_1.wav` "Indian rider": the "Hey everybody, I'm looking at gay porno" meme. It's the
+- `indian_rider_1.wav` "Indian rider": the "Hey everybody, I'm looking at gay porno" meme (from
+  myinstants; a meme clip with no stated licence, added at Jeff's request, 1 Dec 2026). It's the
   default for anyone with an Indian among their bikes, until they pick something else.
 
 Each has its own Android channels (the `suffix` in `ALERT_SOUNDS`); the same rules as the Harley apply

@@ -23,8 +23,7 @@ begin
   return new;
 end;
 $$;
-drop trigger if exists notification_prefs_alert_sound on public.notification_prefs;
-create trigger notification_prefs_alert_sound before update on public.notification_prefs
+create or replace trigger notification_prefs_alert_sound before update on public.notification_prefs
   for each row execute function private.alert_sound_follows_rev();
 
 -- Eight settings now: the seven, and the sound (null for no pick). The Harley switch is saved too, on
@@ -59,7 +58,7 @@ returns text language sql stable security definer set search_path = '' as $$
     (select p.alert_sound from public.notification_prefs p where p.member_id = p_member),
     case
       when (select p.rev_sound from public.notification_prefs p where p.member_id = p_member) is false then 'plain'
-      when exists (select 1 from public.bikes b where b.member_id = p_member and lower(btrim(b.make)) like 'indian%') then 'indian'
+      when exists (select 1 from public.bikes b where b.member_id = p_member and lower(btrim(b.make, E' \t\r\n')) like 'indian%') then 'indian'
       else 'harley'
     end);
 $$;

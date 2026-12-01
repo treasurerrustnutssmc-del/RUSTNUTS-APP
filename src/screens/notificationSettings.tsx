@@ -76,6 +76,9 @@ export function NotificationSettings() {
   const changeSound = change('alertSound');
   const pickSound = (value: AlertSound) => {
     playAlertSound(value);
+    // Tapping the sound they already have, without having picked it, only plays it: picking would
+    // stop the Indian rider default following their bikes.
+    if (prefs.alertSound === null && value === sound) return;
     changeSound(value);
   };
 

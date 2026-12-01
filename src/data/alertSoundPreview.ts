@@ -1,7 +1,7 @@
 // Plays an alert sound in the app, so a member hears it before picking it (Me › Notifications). The
 // files are the ones the phone build bundles for notifications (app.json, expo-notifications "sounds").
 
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import type { AlertSound } from '../domain/types';
 
 const FILES: Record<Exclude<AlertSound, 'plain'>, number> = {
@@ -17,6 +17,8 @@ let player: AudioPlayer | null = null;
 /** Plays the sound once, stopping one already playing. The phone's own sound has nothing to play. */
 export function playAlertSound(sound: AlertSound): void {
   if (sound === 'plain') return;
+  // Heard with an iPhone's ringer switch off too, or the preview seems broken.
+  setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
   try {
     player?.remove();
     player = createAudioPlayer(FILES[sound]);
