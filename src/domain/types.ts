@@ -1505,7 +1505,7 @@ export interface ShopRunner {
 export type ShopDelivery = 'ship' | 'collect';
 
 /** held: saved, Make hasn't accepted it yet. sent: Make has it (invoice on its way). */
-export type ShopOrderStatus = 'held' | 'sent' | 'paid' | 'posted' | 'collected' | 'cancelled';
+export type ShopOrderStatus = 'held' | 'sent' | 'paid' | 'at_supplier' | 'posted' | 'collected' | 'cancelled';
 
 export interface ShopOrderLine {
   id: string;

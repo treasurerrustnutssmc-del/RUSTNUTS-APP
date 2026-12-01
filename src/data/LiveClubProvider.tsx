@@ -1456,6 +1456,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       ok(await supabase().rpc('hand_over_shop_order', { p_order: id }));
       await after();
     },
+    sendOrdersToSupplier: async () => {
+      deny(shop.sendOrdersToSupplierProblem(visibleMe, data));
+      const r = ok(await supabase().rpc('send_shop_orders_to_supplier'));
+      await after();
+      return Number(r.data ?? 0);
+    },
     resendShopOrder: async (id) => {
       deny(shop.resendShopOrderProblem(visibleMe, id, data));
       let result: Awaited<ReturnType<ReturnType<typeof supabase>['functions']['invoke']>>;

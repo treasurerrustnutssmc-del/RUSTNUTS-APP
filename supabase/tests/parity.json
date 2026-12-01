@@ -15441,6 +15441,57 @@
       "allowed": false
     },
     {
+      "name": "Shop: a President marks Monday's order as sent to the supplier",
+      "as": "rusty",
+      "action": "shopSendToSupplier",
+      "allowed": true
+    },
+    {
+      "name": "Shop: a shop runner marks Monday's order as sent to the supplier",
+      "as": "spanner",
+      "action": "shopSendToSupplier",
+      "allowed": true
+    },
+    {
+      "name": "Shop: the NEC Secretary marks Monday's order as sent to the supplier",
+      "as": "lou",
+      "action": "shopSendToSupplier",
+      "allowed": true
+    },
+    {
+      "name": "Shop: the Auditor marks Monday's order as sent to the supplier",
+      "as": "kim",
+      "action": "shopSendToSupplier",
+      "allowed": false
+    },
+    {
+      "name": "Shop: a buyer marks Monday's order as sent to the supplier",
+      "as": "torque",
+      "action": "shopSendToSupplier",
+      "allowed": false
+    },
+    {
+      "name": "Shop: an order back from the supplier is marked collected",
+      "as": "rusty",
+      "action": "shopHandOver",
+      "order": "ats-hal",
+      "allowed": true
+    },
+    {
+      "name": "Shop: the buyer cancels an order that is at the supplier",
+      "as": "hal",
+      "action": "shopCancel",
+      "order": "ats-hal",
+      "allowed": false
+    },
+    {
+      "name": "Shop: the shop cancels an order that is at the supplier",
+      "as": "rusty",
+      "action": "shopCancel",
+      "order": "ats-hal",
+      "allowed": false
+    },
+    {
       "name": "Shop: the buyer cancels a sent order",
       "as": "gravel",
       "action": "shopCancel",
@@ -18400,6 +18451,12 @@
         "key": "paid-hal",
         "member": "hal",
         "status": "paid",
+        "delivery": "collect"
+      },
+      {
+        "key": "ats-hal",
+        "member": "hal",
+        "status": "at_supplier",
         "delivery": "collect"
       },
       {

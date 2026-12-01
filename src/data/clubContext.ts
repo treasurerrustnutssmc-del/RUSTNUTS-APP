@@ -392,6 +392,8 @@ export interface ClubContextValue {
   payShopOrder: (orderId: string, paidOn: string, cents: number) => Promise<string>;
   /** The shop marks a paid order posted (shipped) or collected (collect). */
   handOverShopOrder: (orderId: string) => Promise<void>;
+  /** Monday's purchase order has gone out: every paid order is now at the supplier. Returns how many moved. */
+  sendOrdersToSupplier: () => Promise<number>;
   /** The shop sends a held order to Make again. Resolves to where it stands now. */
   resendShopOrder: (orderId: string) => Promise<ShopOrderStatus>;
   /** Adds (id null) or changes a design. Resolves to its id. */

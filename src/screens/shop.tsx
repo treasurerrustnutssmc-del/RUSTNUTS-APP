@@ -12,7 +12,7 @@ import { garmentsLine } from '../domain/shopLayout';
 import { formatCents, parseDollars } from '../domain/fees';
 import { melbourneDate } from '../domain/rides';
 import {
-  STATES, STATUS_LABEL, cartSubtotal, designProblem, handedOverStatus, orderTotalCents, orderableDesigns, runsShop, seesShopOrder, shippingCents,
+  STATES, STATUS_LABEL, cartSubtotal, designProblem, handedOverStatus, memberStatusLine, orderTotalCents, orderableDesigns, runsShop, seesShopOrder, shippingCents,
   shopOrderRef, signedInProblem, type DeliveryInput,
 } from '../domain/shop';
 import { keepsBooks } from '../domain/ledger';
@@ -30,19 +30,9 @@ import { DesignThumb, GarmentPictures, designCover } from './shopPictures';
 
 type Tone = 'ok' | 'warn' | 'danger' | 'steel' | 'bone';
 export const SHOP_TONE: Record<ShopOrderStatus, Tone> = {
-  held: 'warn', sent: 'bone', paid: 'ok', posted: 'steel', collected: 'steel', cancelled: 'steel',
+  held: 'warn', sent: 'bone', paid: 'ok', at_supplier: 'bone', posted: 'steel', collected: 'steel', cancelled: 'steel',
 };
 const num = { fontVariant: ['tabular-nums' as const] };
-
-/** Where the order stands, in a line, for the person who ordered it. */
-const MEMBER_STATUS_LINE: Record<ShopOrderStatus, string> = {
-  held: 'Kept in the app. The shop will send it on.',
-  sent: 'Invoice emailed. Waiting for your payment.',
-  paid: 'Paid. Being made up.',
-  posted: 'Posted.',
-  collected: 'Collected.',
-  cancelled: 'Cancelled.',
-};
 
 const garmentsOf = (data: ClubData, designId: string): ShopGarment[] =>
   (data.shopGarments ?? []).filter((g) => g.designId === designId && g.onSale).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
@@ -91,7 +81,7 @@ export function ClubShopSection() {
   const admin = seesShopAdmin(me, data);
   if (designs.length === 0 && mine.length === 0 && count === 0 && !admin) return null;
   const q = admin ? shopQueues(data.shopOrders ?? []) : null;
-  const toAct = q ? q.held.length + q.awaitingPayment.length + q.toHandOver.length : 0;
+  const toAct = q ? q.held.length + q.awaitingPayment.length + q.awaitingSupplier.length + q.atSupplier.length : 0;
 
   return (
     <>
@@ -497,7 +487,7 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
         </Row>
         <H1>{`Order ${shopOrderRef(order)}`}</H1>
         <Text style={[type.h2, num]}>{formatCents(orderTotalCents(order))}</Text>
-        {mine ? <Small>{MEMBER_STATUS_LINE[order.status]}</Small> : null}
+        {mine ? <Small>{memberStatusLine(order, today)}</Small> : null}
       </Stack>
 
       {justSent === 'sent' ? (
@@ -609,7 +599,7 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
       ) : null}
       {order.status === 'sent' && keeper && mine ? <Small>Someone else records your own payment.</Small> : null}
 
-      {order.status === 'paid' && runs ? (
+      {(order.status === 'paid' || order.status === 'at_supplier') && runs ? (
         <ActionWithReason
           label={handedOverStatus(order) === 'posted' ? 'Mark posted' : 'Mark collected'}
           icon={handedOverStatus(order) === 'posted' ? 'cube-outline' : 'bag-check-outline'}

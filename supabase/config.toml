@@ -21,6 +21,8 @@ verify_jwt = true
 
 [functions.shop-order]
 verify_jwt = true
+[functions.shop-supplier]
+verify_jwt = false
 
 # Retired on 2 Nov 2026; answers 410 to everyone.
 [functions.seed-shop-pictures]

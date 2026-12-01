@@ -21,8 +21,10 @@ export interface ShopQueues {
   held: ShopOrder[];
   /** Invoice emailed, waiting for the money: the treasurer marks it paid. */
   awaitingPayment: ShopOrder[];
-  /** Paid: the shop posts it or hands it over at a meeting. */
-  toHandOver: ShopOrder[];
+  /** Paid, waiting for the next Monday's purchase order to the supplier. */
+  awaitingSupplier: ShopOrder[];
+  /** In a purchase order that has gone out: made up, then posted or handed over at a meeting. */
+  atSupplier: ShopOrder[];
   /** Posted, collected or cancelled, newest first. */
   done: ShopOrder[];
 }
@@ -34,7 +36,8 @@ export function shopQueues(orders: ShopOrder[]): ShopQueues {
   return {
     held: by('held'),
     awaitingPayment: by('sent'),
-    toHandOver: by('paid'),
+    awaitingSupplier: by('paid'),
+    atSupplier: by('at_supplier'),
     done: orders.filter((o) => ['posted', 'collected', 'cancelled'].includes(o.status)).sort((a, b) => oldestFirst(b, a)),
   };
 }

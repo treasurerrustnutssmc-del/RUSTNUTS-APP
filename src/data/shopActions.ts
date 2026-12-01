@@ -4,6 +4,7 @@
 import {
   SHOP_CODE, cancelShopOrderProblem, cartSubtotal, cleanList, handOverShopOrderProblem, handedOverStatus, mergeLines,
   nameShopRunnerProblem, orderEmail, payShopOrderProblem, placeShopOrderProblem, resendShopOrderProblem, saveDeliveryAddressProblem,
+  sendOrdersToSupplierProblem,
   setShopDesignProblem, setShopGarmentProblem, setShopShippingProblem, shippingCents, shopLedgerDescription, sortedLines, unnameShopRunnerProblem,
   type AddressInput, type DesignInput, type GarmentInput, type PlaceOrderInput, type ShippingInput,
 } from '../domain/shop';
@@ -76,6 +77,12 @@ export function payShopOrder(ctx: DemoCtx, id: string, paidOn: string, cents: nu
 export function handOverShopOrder(ctx: DemoCtx, id: string): ClubData {
   refuse(handOverShopOrderProblem(ctx.me, id, ctx.data));
   return withOrder(ctx.data, id, (o) => ({ ...o, status: handedOverStatus(o), handedOverOn: ctx.today }));
+}
+
+/** Monday's purchase order has gone out: every paid order is now at the supplier. */
+export function sendOrdersToSupplier(ctx: DemoCtx): ClubData {
+  refuse(sendOrdersToSupplierProblem(ctx.me, ctx.data));
+  return { ...ctx.data, shopOrders: (ctx.data.shopOrders ?? []).map((o) => (o.status === 'paid' ? { ...o, status: 'at_supplier' as const } : o)) };
 }
 
 export function cancelShopOrder(ctx: DemoCtx, id: string): ClubData {
@@ -164,6 +171,7 @@ export type ShopAction =
     }
   | { action: 'shopPay'; order: string; paid?: string; cents: number }
   | { action: 'shopHandOver'; order: string }
+  | { action: 'shopSendToSupplier' }
   | { action: 'shopCancel'; order: string }
   | { action: 'shopResend'; order: string }
   | { action: 'shopSetDesign'; design?: string | null; designName: string; eligibility: ShopEligibility; blurb?: string; sort?: number; onSale?: boolean }
@@ -177,7 +185,7 @@ export type ShopAction =
   | { action: 'shopSaveAddress'; street: string; suburb: string; state: string; postcode: string };
 
 export const SHOP_ACTIONS = new Set<string>([
-  'shopOrder', 'shopPay', 'shopHandOver', 'shopCancel', 'shopResend', 'shopSetDesign', 'shopSetGarment', 'shopSetShipping',
+  'shopOrder', 'shopPay', 'shopHandOver', 'shopSendToSupplier', 'shopCancel', 'shopResend', 'shopSetDesign', 'shopSetGarment', 'shopSetShipping',
   'shopNameRunner', 'shopUnnameRunner', 'shopSaveAddress',
 ]);
 
@@ -193,6 +201,8 @@ export function runShopAction(ctx: DemoCtx, a: ShopAction): ClubData {
       return payShopOrder(ctx, a.order, a.paid ?? '', a.cents).data;
     case 'shopHandOver':
       return handOverShopOrder(ctx, a.order);
+    case 'shopSendToSupplier':
+      return sendOrdersToSupplier(ctx);
     case 'shopCancel':
       return cancelShopOrder(ctx, a.order);
     case 'shopResend':
