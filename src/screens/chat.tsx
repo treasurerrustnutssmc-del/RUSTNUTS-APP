@@ -13,6 +13,7 @@ import { isFamily } from '../domain/access'; // Family chat
 import { AI_PROVIDER_LINE } from '../domain/aiConsent';
 import { catchUpCount } from '../domain/catchUp';
 import { firstNewMessage } from '../domain/chatResume';
+import { personColour } from '../domain/personColour';
 import { CHAT_AREA_LABEL, chatArea, chatAreaColor, GROUP_AREAS, groupArea } from '../domain/chatArea';
 import { lastOwnMessage, readTags, seenBy, seenLine, withOwnPosts, type SeenRead } from '../domain/chatSeen';
 import { composerBottomRoom } from '../domain/keyboard';
@@ -205,7 +206,7 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
                 key={s.conversation.id}
                 last={i === rows.length - 1}
                 accent={tint?.bg ?? 'transparent'}
-                left={other ? <Avatar text={initials(other)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} color={tint} />}
+                left={other ? <Avatar text={initials(other)} color={personColour(other, data)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} color={tint} />}
                 title={
                   <Row style={{ gap: space.sm, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                     <Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{s.title}</Text>
@@ -586,7 +587,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
       <View style={[first && { marginTop: space.md }]}>
         <View style={[styles.msgRow, mine && styles.msgRowMine]}>
           {!mine && conv.kind !== 'direct' ? (
-            <View style={{ width: 32 }}>{first && author ? <Avatar text={initials(author)} size={32} /> : null}</View>
+            <View style={{ width: 32 }}>{first && author ? <Avatar text={initials(author)} size={32} color={personColour(author, data)} /> : null}</View>
           ) : null}
           {/* The name and the message are two buttons in one bubble, the name above, not one inside the other:
               iPhone VoiceOver reads a button as one item, so a name inside the message's button can't be reached. */}
@@ -934,7 +935,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                       accessibilityLabel={t.id ? `Tag ${t.name}` : 'Tag everyone in this chat'}
                       style={({ pressed }) => [styles.tagRow, pressed && { backgroundColor: colors.steelHi }]}
                     >
-                      {who ? <Avatar text={initials(who)} size={28} /> : <View style={styles.tagEveryone}><Ionicons name="megaphone-outline" size={16} color={colors.bone} /></View>}
+                      {who ? <Avatar text={initials(who)} size={28} color={personColour(who, data)} /> : <View style={styles.tagEveryone}><Ionicons name="megaphone-outline" size={16} color={colors.bone} /></View>}
                       <Text style={styles.tagName} numberOfLines={1}>@{t.name}</Text>
                       {t.id ? null : <Text style={styles.tagHint} numberOfLines={1}>rings everyone here</Text>}
                     </Pressable>
@@ -1152,7 +1153,7 @@ export function NewGroupScreen({ route, navigation }: RootScreen<'NewGroup'>) {
                 last={i === shown.length - 1}
                 checked={on}
                 accessibilityLabel={`${displayName(m)}${chapter ? `, ${chapter.name}` : ''}`}
-                left={<Avatar text={initials(m)} />}
+                left={<Avatar text={initials(m)} color={personColour(m, data)} />}
                 title={displayName(m)}
                 subtitle={[m.roadName ? m.fullName : null, chapter?.name].filter(Boolean).join(' · ')}
                 right={<Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? colors.redBright : colors.boneMute} />}
@@ -1536,6 +1537,7 @@ const TAGS_SHOWN = 6;
 
 /** Messenger-style: the initials of everyone whose last look stops at this message, latest first. A tap opens Seen by. */
 function SeenTags({ ids, people, nameOf, onOpen }: { ids: string[]; people: Member[]; nameOf: (id: string) => string; onOpen: () => void }) {
+  const { data } = useClub();
   const shown = ids.slice(0, TAGS_SHOWN);
   const more = ids.length - shown.length;
   const names = ids.map(nameOf);
@@ -1551,7 +1553,7 @@ function SeenTags({ ids, people, nameOf, onOpen }: { ids: string[]; people: Memb
     >
       {shown.map((id) => {
         const p = people.find((x) => x.id === id);
-        return <Avatar key={id} text={p ? initials(p) : '?'} size={22} />;
+        return <Avatar key={id} text={p ? initials(p) : '?'} size={22} color={p ? personColour(p, data) : undefined} />;
       })}
       {more > 0 ? <Text style={styles.tagsMore}>+{more}</Text> : null}
     </Pressable>

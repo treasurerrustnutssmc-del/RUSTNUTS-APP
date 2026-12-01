@@ -366,10 +366,11 @@ export function RoleChip({ role, label, accessibilityLabel }: { role: PositionRo
   return <Chip label={label ?? ROLE_SHORT[role]} tone="bone" accessibilityLabel={accessibilityLabel} />;
 }
 
-export function Avatar({ text, size = 44 }: { text: string; size?: number }) {
+/** Initials in a circle, club red unless `color` gives the person's own colour (src/domain/personColour.ts). */
+export function Avatar({ text, size = 44, color }: { text: string; size?: number; color?: { bg: string; fg: string } }) {
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={[styles.avatarText, { fontSize: size * 0.38 }]}>{text}</Text>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }, color && { backgroundColor: color.bg, borderColor: color.bg }]}>
+      <Text style={[styles.avatarText, { fontSize: size * 0.38 }, color && { color: color.fg }]}>{text}</Text>
     </View>
   );
 }

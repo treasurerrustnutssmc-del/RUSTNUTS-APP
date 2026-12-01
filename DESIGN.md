@@ -162,6 +162,8 @@ Warm near-black and bone, with one deep club red and a separate set of state col
 
 **Chat colours** (`chatAreaColors`, 1 Dec 2026). Each chat in the Chat list wears its area's ride colour on its icon square and a 4px stripe down the row's left edge: chapter and big table chats their chapter's colour, ride chats their ride's. Two chat-only colours: **Whole club grey** (`#9A979E`, ink icon) for whole-club chats (Whole club, Family, All boards, committees, mixed groups and Rustnuts ride chats), lighter than Non-Nuts grey so the two never match; and **NEC gold** (`#C9A227`, ink icon) for the NEC chat and its topics. A topic takes its chat's colour; private chats stay uncoloured. The chat's name always says the area, so colour is never the only signal.
 
+**Person colours** (`personColour`, 2 Dec 2026). In chats, each person's initials circle and name wear a colour of their own: a steady pick from eight (teal, orange, lilac, pink, lime, sand, mint, rust) by member id. A sitting chapter President wears their chapter's ride colour and the National Chairman wears NEC gold; those three colours never go to anyone else. West red and North blue names use a lighter tint so they read on the chat background. Initials are at least 4.5:1 on their circle, and names at least 4.5:1 on a bubble.
+
 ## Typography
 
 **Display Font:** Rustnuts Stencil (falls back to Arial Black on the web)
