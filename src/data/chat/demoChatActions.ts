@@ -4,6 +4,7 @@
 
 import type { GalleryItem } from '../../domain/gallery';
 import type { SeenRead } from '../../domain/chatSeen';
+import { setGroupAreaProblem } from '../../domain/chatArea';
 import {
   addToGroupProblem,
   createGroupProblem,
@@ -31,7 +32,7 @@ import {
   type Message,
   type MessageMedia,
 } from '../../domain/chat';
-import type { ClubData, Member } from '../../domain/types';
+import type { ClubData, Member, RideCategory } from '../../domain/types';
 import { endPollProblem, pollBody, startPollProblem, voteProblem, type Poll } from '../../domain/chatPolls';
 import { NotAllowedError } from '../clubContext';
 
@@ -270,6 +271,11 @@ export function addToGroup(ctx: ChatCtx, chatId: string, memberIds: string[]): C
 export function renameGroup(ctx: ChatCtx, chatId: string, name: string): ChatData {
   refuse(renameGroupProblem(ctx.me, findChat(ctx.chat, chatId), name, ctx.club));
   return patchChat(ctx.chat, chatId, (c) => ({ ...c, name: trimWords(name) }));
+}
+
+export function setGroupArea(ctx: ChatCtx, chatId: string, area: RideCategory | null): ChatData {
+  refuse(setGroupAreaProblem(ctx.me, findChat(ctx.chat, chatId), area, ctx.club));
+  return patchChat(ctx.chat, chatId, (c) => ({ ...c, area }));
 }
 
 export function removeFromGroup(ctx: ChatCtx, chatId: string, memberId: string): ChatData {

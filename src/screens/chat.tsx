@@ -13,6 +13,7 @@ import { isFamily } from '../domain/access'; // Family chat
 import { AI_PROVIDER_LINE } from '../domain/aiConsent';
 import { catchUpCount } from '../domain/catchUp';
 import { firstNewMessage } from '../domain/chatResume';
+import { CHAT_AREA_LABEL, chatArea, chatAreaColor, GROUP_AREAS, groupArea } from '../domain/chatArea';
 import { lastOwnMessage, readTags, seenBy, seenLine, withOwnPosts, type SeenRead } from '../domain/chatSeen';
 import { composerBottomRoom } from '../domain/keyboard';
 import { useChat } from '../data/chat/ChatProvider';
@@ -56,7 +57,7 @@ import { insertTag, tagQuery, tagSuggestions } from '../domain/chatTags';
 import { canEndPoll } from '../domain/chatPolls';
 import { PollCard } from './chatPolls';
 import { melbourneDate, melbourneTime } from '../domain/rides';
-import type { Member } from '../domain/types';
+import type { Member, RideCategory } from '../domain/types';
 import type { RootScreen, TabScreen } from '../navigation/types';
 import { colors, fonts, MAX_CONTENT_WIDTH, radius, space, type } from '../theme';
 import {
@@ -196,11 +197,15 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
         <Card style={{ padding: 0 }}>
           {rows.map((s, i) => {
             const other = s.conversation.kind === 'direct' ? data.members.find((m) => s.conversation.memberIds.includes(m.id) && m.id !== me?.id) : null;
+            // Each chat wears its area's ride colour; the NEC is gold (2026-12-01-chat-colours-design.md).
+            const area = chatArea(s.conversation, data, s.ride);
+            const tint = area ? chatAreaColor(area) : undefined;
             return (
               <ListRow
                 key={s.conversation.id}
                 last={i === rows.length - 1}
-                left={other ? <Avatar text={initials(other)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} />}
+                accent={tint?.bg}
+                left={other ? <Avatar text={initials(other)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} color={tint} />}
                 title={
                   <Row style={{ gap: space.sm, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                     <Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{s.title}</Text>
@@ -1241,6 +1246,13 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
       )}
       {starter ? <Small>Started by {starter.id === me.id ? 'you' : displayName(starter)}. Only the people here see it.</Small> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      <GroupColour
+        picked={conv.area ?? null}
+        automatic={groupArea(conv, data)}
+        canChange={runner}
+        busy={busy}
+        onPick={(area) => run(() => chat.setGroupArea(chatId, area))}
+      />
       <SectionTitle
         title={conv.memberIds.length === 1 ? '1 person' : `${conv.memberIds.length} people`}
         action={runner ? <Button label="Add people" kind="secondary" size="small" icon="person-add" onPress={() => navigation.navigate('NewGroup', { chatId })} /> : undefined}
@@ -1301,6 +1313,59 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
         })}
       />
     </Screen>
+  );
+}
+
+/** A group's colour (2026-12-01-chat-colours-design.md): Automatic goes by who's in it, or the board
+ *  picks one of the ride colours. Everyone else just sees which colour it is. */
+function GroupColour({ picked, automatic, canChange, busy, onPick }: {
+  picked: RideCategory | null;
+  automatic: RideCategory;
+  canChange: boolean;
+  busy: boolean;
+  onPick: (area: RideCategory | null) => void;
+}) {
+  const shown = picked ?? automatic;
+  if (!canChange) {
+    return (
+      <Row style={{ gap: space.sm }}>
+        <View style={[styles.colourSwatch, { backgroundColor: chatAreaColor(shown).bg }]} />
+        <Small>Group colour: {CHAT_AREA_LABEL[shown]}</Small>
+      </Row>
+    );
+  }
+  const options: { area: RideCategory | null; label: string }[] = [
+    { area: null, label: `Automatic (${CHAT_AREA_LABEL[automatic]})` },
+    ...GROUP_AREAS.map((a) => ({ area: a, label: CHAT_AREA_LABEL[a] })),
+  ];
+  return (
+    <Stack gap={space.sm}>
+      <SectionTitle title="Group colour" />
+      <View style={styles.colourChips} accessibilityRole="radiogroup" accessibilityLabel="Group colour">
+        {options.map(({ area, label }) => {
+          const on = area === picked;
+          const c = chatAreaColor(area ?? automatic);
+          return (
+            <Pressable
+              key={area ?? 'auto'}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on, disabled: busy }}
+              aria-checked={on}
+              disabled={busy || on}
+              onPress={() => onPick(area)}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.colourChip,
+                on ? { backgroundColor: c.bg, borderColor: c.bg } : (pressed || hovered) && { backgroundColor: colors.steel },
+              ]}
+            >
+              {on ? <Ionicons name="checkmark" size={14} color={c.fg} /> : <View style={[styles.colourSwatch, { backgroundColor: c.bg }]} />}
+              <Text style={[styles.colourChipText, { color: on ? c.fg : colors.boneDim }]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Small>Automatic uses the chapter colour when everyone is from one chapter, and Whole club when it’s a mix.</Small>
+    </Stack>
   );
 }
 
@@ -1496,6 +1561,19 @@ function SeenTags({ ids, people, nameOf, onOpen }: { ids: string[]; people: Memb
 const MINE_META_COLOR = pickReadable([colors.boneMute, colors.boneDim], colors.steelHi);
 
 const styles = StyleSheet.create({
+  colourChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  colourChip: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+  },
+  colourSwatch: { width: 12, height: 12, borderRadius: 2 },
+  colourChipText: { fontFamily: fonts.stencil, fontSize: 14, letterSpacing: 0.6, textTransform: 'uppercase' },
   listTime: { ...type.small, fontFamily: fonts.stencil, fontSize: 12, marginTop: 2 },
   unread: {
     minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: colors.redBright,

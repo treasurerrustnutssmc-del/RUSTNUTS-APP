@@ -627,6 +627,7 @@ export function ListRow({
   lines = 2,
   checked,
   accessibilityLabel,
+  accent,
 }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -637,6 +638,8 @@ export function ListRow({
   /** A row in a tick list: it reads as a checkbox, ticked or not, and has no chevron. */
   checked?: boolean;
   accessibilityLabel?: string;
+  /** A colour stripe down the row's left edge (a chat's area colour, say). */
+  accent?: string;
   /** Most lines a string title or subtitle may take before it is cut short; 'all' never cuts it. */
   lines?: number | 'all';
 }) {
@@ -652,7 +655,8 @@ export function ListRow({
       {onPress && checked === undefined ? <Ionicons name="chevron-forward" size={18} color={colors.boneMute} /> : null}
     </>
   );
-  if (!onPress) return <View style={[styles.listRow, last && styles.listRowLast]}>{content}</View>;
+  const stripe = accent ? { borderLeftWidth: 4, borderLeftColor: accent } : null;
+  if (!onPress) return <View style={[styles.listRow, last && styles.listRowLast, stripe]}>{content}</View>;
   return (
     <Pressable
       accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
@@ -663,6 +667,7 @@ export function ListRow({
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
         styles.listRow,
         last && styles.listRowLast,
+        stripe,
         (pressed || hovered) && { backgroundColor: colors.steel },
       ]}
     >
@@ -852,10 +857,11 @@ export function MemberDisc({ size = 64, compass }: { size?: number; compass: Com
   );
 }
 
-export function IconBadge({ icon, tone = 'steel' }: { icon: IconName; tone?: 'steel' | 'red' }) {
+/** A small square icon. `color` paints it in a colour pair (a chat's area colour, say) instead of the tone. */
+export function IconBadge({ icon, tone = 'steel', color }: { icon: IconName; tone?: 'steel' | 'red'; color?: { bg: string; fg: string } }) {
   return (
-    <View style={[styles.iconBadge, { backgroundColor: tone === 'red' ? colors.red : colors.steel }]}>
-      <Ionicons name={icon} size={18} color={colors.bone} />
+    <View style={[styles.iconBadge, { backgroundColor: color?.bg ?? (tone === 'red' ? colors.red : colors.steel) }]}>
+      <Ionicons name={icon} size={18} color={color?.fg ?? colors.bone} />
     </View>
   );
 }

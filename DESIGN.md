@@ -160,6 +160,8 @@ Warm near-black and bone, with one deep club red and a separate set of state col
 
 **The Website Key Rule.** Ride colours match the club website's calendar key exactly, and always appear with their name, never as colour alone.
 
+**Chat colours** (`chatAreaColors`, 1 Dec 2026). Each chat in the Chat list wears its area's ride colour on its icon square and a 4px stripe down the row's left edge: chapter and big table chats their chapter's colour, ride chats their ride's. Two chat-only colours: **Whole club grey** (`#9A979E`, ink icon) for whole-club chats (Whole club, Family, All boards, committees, mixed groups and Rustnuts ride chats), lighter than Non-Nuts grey so the two never match; and **NEC gold** (`#C9A227`, ink icon) for the NEC chat and its topics. A topic takes its chat's colour; private chats stay uncoloured. The chat's name always says the area, so colour is never the only signal.
+
 ## Typography
 
 **Display Font:** Rustnuts Stencil (falls back to Arial Black on the web)

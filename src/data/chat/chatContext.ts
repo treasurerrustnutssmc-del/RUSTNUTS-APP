@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react';
 import type { Block, Conversation, Message, MessageMedia, PickedMedia } from '../../domain/chat';
 import type { Album, GalleryItem } from '../../domain/gallery';
 import type { SeenRead } from '../../domain/chatSeen';
-import type { Ride } from '../../domain/types';
+import type { Ride, RideCategory } from '../../domain/types';
 
 export interface ChatSummary {
   conversation: Conversation;
@@ -135,6 +135,8 @@ export interface ChatContextValue {
   createGroup: (name: string, memberIds: string[]) => Promise<string>;
   addToGroup: (chatId: string, memberIds: string[]) => Promise<void>;
   renameGroup: (chatId: string, name: string) => Promise<void>;
+  /** A group's colour: one of the ride colours, or null to go by who's in it (2026-12-01-chat-colours-design.md). */
+  setGroupArea: (chatId: string, area: RideCategory | null) => Promise<void>;
   removeFromGroup: (chatId: string, memberId: string) => Promise<void>;
   leaveGroup: (chatId: string) => Promise<void>;
   /** Topics inside board, committee and group chats (2026-11-24-chat-topics-design.md): starts one and gives its id. */
