@@ -1,17 +1,14 @@
--- The club shop: an "At the supplier" stage. A paid order waits for Monday morning's weekly purchase
--- order; once that has gone out, every paid order in it is At the supplier until it comes back to be
--- posted or collected. Chris (2 Dec 2026): "purchase orders only go out weekly on a Monday morning,
--- there is a Make automation for it."
+-- The club shop: an "At the supplier" stage between Paid and Posted/Collected. Once the treasurer has
+-- marked an order paid, Chris checks it with the supplier (the quality check) and forwards the supplier's
+-- email to the treasurer; the person who runs the shop then marks the order "At the supplier" in the app.
+-- (Chris, 2 Dec 2026: "I do all of the QC work with the supplier and then forward the email to the treasurer".)
+-- The weekly Monday purchase order and its Make automation are not touched.
 --
--- Two ways to move orders on, both only ever from Paid:
---   * public.send_shop_orders_to_supplier(): the people who run the shop press "Mark this week's order as
---     sent" in the app. Every paid order moves. Mirrors sendOrdersToSupplierProblem in src/domain/shop.ts.
---   * public.shop_orders_to_supplier(uuid[]): for the shop-supplier Edge Function only (service role),
---     which Chris's Monday Make scenario calls once the purchase order has gone. With a list of order ids
---     only those move; with none, every paid order does. Any id that isn't Paid is left as it is.
---
--- Posting or collecting still works from Paid (stock, no supplier) as well as from At the supplier
--- (public.hand_over_shop_order is changed below). Cancelling stays as it was: held or sent only.
+--   * public.mark_shop_order_at_supplier(uuid): the people who run the shop, a paid order only.
+--     Mirrors atSupplierProblem in src/domain/shop.ts.
+--   * public.hand_over_shop_order(uuid) now also accepts an order at the supplier, so it can be marked
+--     posted or collected when it is back (still from Paid too, for stock that never went to the supplier).
+--   * Cancelling is unchanged: held or sent only, so an order at the supplier can no longer be cancelled.
 --
 -- Safe to run twice. This file changes no data. Moving the one order that is already at the supplier is a
 -- separate one-line step, run after this and checked before and after (see the pull request).
@@ -21,31 +18,17 @@ alter table public.shop_orders drop constraint if exists shop_orders_status_chec
 alter table public.shop_orders add constraint shop_orders_status_check
   check (status in ('held', 'sent', 'paid', 'at_supplier', 'posted', 'collected', 'cancelled'));
 
--- Paid orders to At the supplier: the ones named, or all of them when none are named. Returns how many moved.
-create or replace function private.orders_to_supplier(p_orders uuid[])
-returns int language plpgsql security definer set search_path = '' as $$
-declare moved int;
+-- Checked with the supplier: a paid order is now with them.
+create or replace function public.mark_shop_order_at_supplier(p_order uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare o public.shop_orders;
 begin
-  update public.shop_orders set status = 'at_supplier'
-  where status = 'paid' and (p_orders is null or id = any (p_orders));
-  get diagnostics moved = row_count;
-  return moved;
+  perform private.require_member();
+  o := private.shop_order(p_order);
+  if not private.runs_shop() then raise exception 'Only the people who run the shop can do that.'; end if;
+  if o.status <> 'paid' then raise exception 'Only a paid order can go to the supplier.'; end if;
+  update public.shop_orders set status = 'at_supplier' where id = o.id;
 end;
-$$;
-
--- The button: the people who run the shop, every paid order.
-create or replace function public.send_shop_orders_to_supplier()
-returns int language plpgsql security definer set search_path = '' as $$
-begin
-  perform private.require_runs_shop();
-  return private.orders_to_supplier(null);
-end;
-$$;
-
--- Make: the service role only. No list means every paid order.
-create or replace function public.shop_orders_to_supplier(p_orders uuid[])
-returns int language sql security definer set search_path = '' as $$
-  select private.orders_to_supplier(p_orders);
 $$;
 
 -- Posted or collected, once paid: straight from Paid, or back from the supplier.
@@ -62,7 +45,5 @@ begin
 end;
 $$;
 
-revoke all on function private.orders_to_supplier(uuid[]), public.send_shop_orders_to_supplier(), public.shop_orders_to_supplier(uuid[])
-  from public, anon, authenticated;
-grant execute on function public.send_shop_orders_to_supplier() to authenticated;
-grant execute on function public.shop_orders_to_supplier(uuid[]) to service_role;
+revoke all on function public.mark_shop_order_at_supplier(uuid) from public, anon, authenticated;
+grant execute on function public.mark_shop_order_at_supplier(uuid) to authenticated;

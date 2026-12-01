@@ -610,8 +610,8 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
       return `public.pay_shop_order(${id('so', c.order)}, ${maybeDate(c.paid)}, ${c.cents})`;
     case 'shopHandOver':
       return `public.hand_over_shop_order(${id('so', c.order)})`;
-    case 'shopSendToSupplier':
-      return 'public.send_shop_orders_to_supplier()';
+    case 'shopAtSupplier':
+      return `public.mark_shop_order_at_supplier(${id('so', c.order)})`;
     case 'shopCancel':
       return `public.cancel_shop_order(${id('so', c.order)})`;
     case 'shopResend':

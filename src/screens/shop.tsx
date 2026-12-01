@@ -442,7 +442,7 @@ function HowToPayShop({ order }: { order: ShopOrder }) {
 }
 
 export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
-  const { me, data, today, cancelShopOrder, payShopOrder, handOverShopOrder, resendShopOrder, refresh } = useClub();
+  const { me, data, today, cancelShopOrder, payShopOrder, handOverShopOrder, markShopOrderAtSupplier, resendShopOrder, refresh } = useClub();
   const order = (data.shopOrders ?? []).find((o) => o.id === route.params.orderId && seesShopOrder(me, o, data));
   // Opened from a "New shop order" alert, the order is newer than what the app loaded: fetch it once.
   const [looking, setLooking] = useState(!order);
@@ -487,7 +487,7 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
         </Row>
         <H1>{`Order ${shopOrderRef(order)}`}</H1>
         <Text style={[type.h2, num]}>{formatCents(orderTotalCents(order))}</Text>
-        {mine ? <Small>{memberStatusLine(order, today)}</Small> : null}
+        {mine ? <Small>{memberStatusLine(order)}</Small> : null}
       </Stack>
 
       {justSent === 'sent' ? (
@@ -599,6 +599,15 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
       ) : null}
       {order.status === 'sent' && keeper && mine ? <Small>Someone else records your own payment.</Small> : null}
 
+      {order.status === 'paid' && runs ? (
+        <ActionWithReason
+          label="Mark at the supplier"
+          icon="business-outline"
+          busy={busy === 'supplier'}
+          reason={fail('supplier')}
+          onPress={() => run('supplier', () => markShopOrderAtSupplier(order.id), 'Marked at the supplier.')}
+        />
+      ) : null}
       {(order.status === 'paid' || order.status === 'at_supplier') && runs ? (
         <ActionWithReason
           label={handedOverStatus(order) === 'posted' ? 'Mark posted' : 'Mark collected'}

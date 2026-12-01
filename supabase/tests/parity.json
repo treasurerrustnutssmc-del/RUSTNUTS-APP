@@ -15441,33 +15441,59 @@
       "allowed": false
     },
     {
-      "name": "Shop: a President marks Monday's order as sent to the supplier",
+      "name": "Shop: a President marks a paid order at the supplier",
       "as": "rusty",
-      "action": "shopSendToSupplier",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
       "allowed": true
     },
     {
-      "name": "Shop: a shop runner marks Monday's order as sent to the supplier",
+      "name": "Shop: a shop runner marks a paid order at the supplier",
       "as": "spanner",
-      "action": "shopSendToSupplier",
+      "action": "shopAtSupplier",
+      "order": "paid-hal",
       "allowed": true
     },
     {
-      "name": "Shop: the NEC Secretary marks Monday's order as sent to the supplier",
+      "name": "Shop: the NEC Secretary marks a paid order at the supplier",
       "as": "lou",
-      "action": "shopSendToSupplier",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
       "allowed": true
     },
     {
-      "name": "Shop: the Auditor marks Monday's order as sent to the supplier",
+      "name": "Shop: the Auditor marks an order at the supplier",
       "as": "kim",
-      "action": "shopSendToSupplier",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
       "allowed": false
     },
     {
-      "name": "Shop: a buyer marks Monday's order as sent to the supplier",
+      "name": "Shop: the buyer marks their own order at the supplier",
       "as": "torque",
-      "action": "shopSendToSupplier",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": false
+    },
+    {
+      "name": "Shop: a member marks someone else's order at the supplier",
+      "as": "gravel",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": false
+    },
+    {
+      "name": "Shop: a sent order marked at the supplier",
+      "as": "rusty",
+      "action": "shopAtSupplier",
+      "order": "sent-gravel",
+      "allowed": false
+    },
+    {
+      "name": "Shop: an order already at the supplier marked again",
+      "as": "rusty",
+      "action": "shopAtSupplier",
+      "order": "ats-hal",
       "allowed": false
     },
     {

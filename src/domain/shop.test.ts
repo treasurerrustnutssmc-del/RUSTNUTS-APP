@@ -8,7 +8,7 @@ import {
   orderableDesigns, orderTotalCents, payShopOrderProblem, placeShopOrderProblem, resendShopOrderProblem, runsShop,
   saveDeliveryAddressProblem, seesShopOrder, setShopDesignProblem, setShopGarmentProblem, setShopShippingProblem,
   shippingCents, shopLedgerDescription, shopOrderRef, unnameShopRunnerProblem, visibleShopOrders,
-  STATUS_LABEL, memberStatusLine, nextMonday, sendOrdersToSupplierProblem,
+  AT_SUPPLIER_NEEDS_PAID, STATUS_LABEL, atSupplierProblem, memberStatusLine,
   type CartLine, type PlaceOrderInput,
 } from './shop';
 import { KEEPS_ONLY } from './ledger';
@@ -236,38 +236,36 @@ test('mark posted or collected: a shop runner, once paid', () => {
   assert.equal(handOverShopOrderProblem(who(d, 'pres'), 'sent', d), HAND_OVER_NEEDS_PAID);
 });
 
-test('an order goes from paid to the supplier on Monday’s purchase order, then on to the buyer', () => {
+test('an order goes from paid to the supplier once the shop has checked it with them, then on to the buyer', () => {
   assert.equal(STATUS_LABEL.at_supplier, 'At the supplier');
-  const d = data({ shopOrders: [order({ status: 'paid' }), order({ id: 'ats', clientRef: 'a', status: 'at_supplier' })] });
-  // Marking this week's order as sent: the people who run the shop, nobody else.
-  assert.equal(sendOrdersToSupplierProblem(who(d, 'pres'), d), null);
-  assert.equal(sendOrdersToSupplierProblem(who(d, 'runner'), d), null);
-  assert.equal(sendOrdersToSupplierProblem(who(d, 'chair'), d), null);
-  assert.equal(sendOrdersToSupplierProblem(who(d, 'rider'), d), RUNS_SHOP_ONLY);
-  assert.equal(sendOrdersToSupplierProblem(null, d), 'Sign in first.');
+  const d = data({ shopOrders: [order({ status: 'paid' }), order({ id: 'ats', clientRef: 'a', status: 'at_supplier' }), order({ id: 'sent', clientRef: 's', status: 'sent' })] });
+  // Marking one at the supplier: the people who run the shop, nobody else, and only a paid order.
+  assert.equal(atSupplierProblem(who(d, 'pres'), 'o1', d), null);
+  assert.equal(atSupplierProblem(who(d, 'runner'), 'o1', d), null);
+  assert.equal(atSupplierProblem(who(d, 'chair'), 'o1', d), null);
+  assert.equal(atSupplierProblem(who(d, 'rider'), 'o1', d), RUNS_SHOP_ONLY, 'the buyer sees it but does not run the shop');
+  assert.equal(atSupplierProblem(who(d, 'nomad'), 'o1', d), NO_ORDER);
+  assert.equal(atSupplierProblem(null, 'o1', d), 'Sign in first.');
+  assert.equal(atSupplierProblem(who(d, 'pres'), 'nope', d), NO_ORDER);
+  assert.equal(atSupplierProblem(who(d, 'pres'), 'sent', d), AT_SUPPLIER_NEEDS_PAID, 'not paid yet');
+  assert.equal(atSupplierProblem(who(d, 'pres'), 'ats', d), AT_SUPPLIER_NEEDS_PAID, 'already there');
   // Posting or collecting can follow either a paid order (stock, no supplier) or one back from the supplier.
   assert.equal(handOverShopOrderProblem(who(d, 'pres'), 'o1', d), null);
   assert.equal(handOverShopOrderProblem(who(d, 'pres'), 'ats', d), null);
-  assert.equal(handOverShopOrderProblem(who(d, 'pres'), 'sent', data({ shopOrders: [order({ id: 'sent' })] })), HAND_OVER_NEEDS_PAID);
+  assert.equal(handOverShopOrderProblem(who(d, 'pres'), 'sent', d), HAND_OVER_NEEDS_PAID);
   // An order at the supplier can no longer be cancelled in the app.
   assert.equal(cancelShopOrderProblem(who(d, 'pres'), 'ats', d), CANT_CANCEL);
 });
 
-test('Monday’s purchase order: a paid order says which Monday it goes, an order at the supplier says it is being made', () => {
-  // 2026-12-01 is a Tuesday, so the next Monday is the 7th.
-  assert.equal(nextMonday('2026-12-01'), '2026-12-07');
-  assert.equal(nextMonday('2026-12-06'), '2026-12-07', 'Sunday: tomorrow');
-  assert.equal(nextMonday('2026-12-07'), '2026-12-14', 'on a Monday it means the one after, so it never says "today" once the order has gone');
-  assert.equal(nextMonday('2026-12-31'), '2027-01-04', 'over the new year');
-  assert.equal(memberStatusLine(order({ status: 'paid' }), '2026-12-01'), 'Paid. Goes to the supplier on Monday 07/12/2026.');
-  assert.equal(memberStatusLine(order({ status: 'at_supplier' }), '2026-12-01'), 'At the supplier. Being made up.');
-  assert.equal(memberStatusLine(order({ status: 'sent' }), '2026-12-01'), 'Invoice emailed. Waiting for your payment.');
-  assert.equal(memberStatusLine(order({ status: 'held' }), '2026-12-01'), 'Kept in the app. The shop will send it on.');
-  assert.equal(memberStatusLine(order({ status: 'posted' }), '2026-12-01'), 'Posted.');
-  assert.equal(memberStatusLine(order({ status: 'collected' }), '2026-12-01'), 'Collected.');
-  assert.equal(memberStatusLine(order({ status: 'cancelled' }), '2026-12-01'), 'Cancelled.');
+test('what the buyer reads at each stage', () => {
+  assert.equal(memberStatusLine(order({ status: 'held' })), 'Kept in the app. The shop will send it on.');
+  assert.equal(memberStatusLine(order({ status: 'sent' })), 'Invoice emailed. Waiting for your payment.');
+  assert.equal(memberStatusLine(order({ status: 'paid' })), 'Paid. Waiting to go to the supplier.');
+  assert.equal(memberStatusLine(order({ status: 'at_supplier' })), 'At the supplier. Being made up.');
+  assert.equal(memberStatusLine(order({ status: 'posted' })), 'Posted.');
+  assert.equal(memberStatusLine(order({ status: 'collected' })), 'Collected.');
+  assert.equal(memberStatusLine(order({ status: 'cancelled' })), 'Cancelled.');
 });
-
 test('cancel: the buyer or a shop runner, before it is paid', () => {
   const d = data({
     shopOrders: [order(), order({ id: 'held', clientRef: 'h', status: 'held', makeSentAt: null }), order({ id: 'paid', clientRef: 'p', status: 'paid' })],

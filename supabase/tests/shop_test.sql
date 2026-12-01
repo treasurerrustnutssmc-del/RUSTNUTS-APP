@@ -223,33 +223,22 @@ select pg_temp.check((select ledger_entry_id from shop_orders) = (select id from
 select pg_temp.check(pg_temp.try_as(:'nell', format($$select public.cancel_shop_order(%L)$$, (select o->>'id' from placed))) = 'That order can’t be cancelled now.',
   'a paid order cannot be cancelled');
 
--- Monday's purchase order: a paid order waits for it, then is At the supplier until it is posted or collected.
-select pg_temp.check(pg_temp.try_as(:'nell', $$select public.send_shop_orders_to_supplier()$$) = 'Only the people who run the shop can do that.',
-  'the buyer cannot send the order on');
-select pg_temp.check(pg_temp.try_as(:'kim', $$select public.send_shop_orders_to_supplier()$$) = 'Only the people who run the shop can do that.',
-  'nor can the Auditor');
-select pg_temp.check(pg_temp.try_as(null, $$select public.send_shop_orders_to_supplier()$$) like 'permission denied%', 'nor a signed-out visitor');
-select pg_temp.check(pg_temp.try_as(:'chris', format($$select public.shop_orders_to_supplier(array[%L]::uuid[])$$, (select o->>'id' from placed))) like 'permission denied%',
-  'not even a shop runner calls the service-only function');
+-- Checked with the supplier: a paid order goes to the supplier, marked by the people who run the shop.
+select pg_temp.check(pg_temp.try_as(:'nell', format($$select public.mark_shop_order_at_supplier(%L)$$, (select o->>'id' from placed))) = 'Only the people who run the shop can do that.',
+  'the buyer cannot mark it at the supplier');
+select pg_temp.check(pg_temp.try_as(:'kim', format($$select public.mark_shop_order_at_supplier(%L)$$, (select o->>'id' from placed))) = 'No such order.',
+  'the Auditor cannot even see it');
+select pg_temp.check(pg_temp.try_as(null, format($$select public.mark_shop_order_at_supplier(%L)$$, (select o->>'id' from placed))) like 'permission denied%',
+  'nor a signed-out visitor');
 select pg_temp.check((select status from shop_orders) = 'paid', 'and nothing moved');
--- Make names the orders in Monday's purchase order: an id that is no order moves nothing, the paid one moves.
-do $$ declare oid uuid := (select (o->>'id')::uuid from placed); other int; named int; begin
-  set local role service_role;
-  other := public.shop_orders_to_supplier(array[gen_random_uuid()]);
-  named := public.shop_orders_to_supplier(array[oid]);
-  reset role;
-  if other <> 0 then raise exception 'FAILED: an id that is not an order moved something'; end if;
-  if named <> 1 then raise exception 'FAILED: the named paid order did not move'; end if;
-end $$;
-select pg_temp.check((select status from shop_orders) = 'at_supplier', 'a paid order named by Make is at the supplier');
+select pg_temp.check(pg_temp.try_as(:'chris', format($$select public.mark_shop_order_at_supplier(%L)$$, (select o->>'id' from placed))) is null,
+  'Chris marks it at the supplier');
+select pg_temp.check((select status from shop_orders) = 'at_supplier', 'it is at the supplier');
+select pg_temp.check(pg_temp.try_as(:'chris', format($$select public.mark_shop_order_at_supplier(%L)$$, (select o->>'id' from placed))) = 'Only a paid order can go to the supplier.',
+  'it cannot go twice');
 select pg_temp.check(pg_temp.try_as(:'nell', format($$select public.cancel_shop_order(%L)$$, (select o->>'id' from placed))) = 'That order can’t be cancelled now.',
   'an order at the supplier cannot be cancelled');
--- The button: back to Paid, then Chris marks the week's order as sent. It moves what is paid, once.
-update shop_orders set status = 'paid';
-select pg_temp.check(pg_temp.json_as(:'chris', 'select to_jsonb(public.send_shop_orders_to_supplier())') = '1'::jsonb, 'Chris’s button moves the one paid order');
-select pg_temp.check((select status from shop_orders) = 'at_supplier', 'it is at the supplier');
-select pg_temp.check(pg_temp.json_as(:'chris', 'select to_jsonb(public.send_shop_orders_to_supplier())') = '0'::jsonb, 'pressed again, nothing is left to move');
-select pg_temp.check(pg_temp.json_as(:'jeff', 'select to_jsonb(public.shop_orders())') -> 0 ->> 'status' = 'at_supplier', 'the shop sees the new status');
+select pg_temp.check(pg_temp.json_as(:'jeff', 'select public.shop_orders()') -> 0 ->> 'status' = 'at_supplier', 'the shop sees the new status');
 select pg_temp.check(pg_temp.try_as(:'nell', format($$select public.hand_over_shop_order(%L)$$, (select o->>'id' from placed))) = 'Only the people who run the shop can do that.',
   'the buyer does not mark it posted');
 select pg_temp.check(pg_temp.try_as(:'chris', format($$select public.hand_over_shop_order(%L)$$, (select o->>'id' from placed))) is null, 'Chris marks it posted');

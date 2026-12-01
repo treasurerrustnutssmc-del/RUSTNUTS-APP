@@ -7,8 +7,7 @@ import { Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { formatCents, parseDollars } from '../domain/fees';
 import { displayName } from '../domain/profile';
-import { formatAuDate } from '../domain/dates';
-import { STATES, SHIPPING_METHODS, holdsShopSeat, nextMonday, runsShop } from '../domain/shop';
+import { STATES, SHIPPING_METHODS, holdsShopSeat, runsShop } from '../domain/shop';
 import { ELIGIBILITY_LABEL, listFromText, seesShopAdmin, shopQueues } from '../domain/shopAdmin';
 import type { ShippingMethod, ShopEligibility, ShopGarment, ShopOrder } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
@@ -39,8 +38,7 @@ function OrderList({ title, note, orders, onOpen, of }: { title: string; note?: 
 }
 
 export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
-  const { me, data, today, sendOrdersToSupplier } = useClub();
-  const send = useRun();
+  const { me, data } = useClub();
   if (!me || !seesShopAdmin(me, data)) {
     return (
       <Screen>
@@ -55,7 +53,6 @@ export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
   const garmentCount = (id: string) => (data.shopGarments ?? []).filter((g) => g.designId === id).length;
   const gaps = pictureGaps(data);
   const nothingOpen = q.held.length + q.awaitingPayment.length + q.awaitingSupplier.length + q.atSupplier.length === 0;
-  const waiting = q.awaitingSupplier.length;
 
   return (
     <Screen>
@@ -68,31 +65,12 @@ export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
       <OrderList title="Not sent to Make" note="Saved in the app, but Make hasn’t taken them. Open one to send it again." orders={q.held} onOpen={open} />
       <OrderList title="Waiting for payment" note="Invoice emailed. A treasurer marks it paid when the money lands." orders={q.awaitingPayment} onOpen={open} />
       <OrderList
-        title="Paid, waiting for Monday’s order"
-        note={`Goes to the supplier in Monday’s purchase order (next: ${formatAuDate(nextMonday(today))}).`}
+        title="Paid, to go to the supplier"
+        note="Open one and mark it at the supplier once you've checked it with them."
         orders={q.awaitingSupplier}
         onOpen={open}
       />
-      {runs && waiting > 0 ? (
-        <Card>
-          <Small>
-            {`Once Monday’s purchase order has gone out, move the ${waiting} paid ${waiting === 1 ? 'order' : 'orders'} to At the supplier. Make can do this by itself; this is the backup.`}
-          </Small>
-          <ConfirmButton
-            label="Mark this week’s order as sent"
-            icon="send-outline"
-            kind="primary"
-            confirmLabel={`Yes, move ${waiting}`}
-            confirmNote="Moves every paid order to At the supplier. Only do this after the purchase order has gone out."
-            onConfirm={() => send.run('supplier', () => sendOrdersToSupplier(), 'Done. They’re at the supplier now.')}
-          />
-          {send.busy === 'supplier' ? <Small>Moving them…</Small> : null}
-          {send.msg?.tone === 'danger' ? <Notice tone="danger">{send.msg.text}</Notice> : null}
-        </Card>
-      ) : null}
-      {send.msg?.tone === 'ok' ? <Notice tone="ok">{send.msg.text}</Notice> : null}
-      <OrderList title="At the supplier" note="In a purchase order that has gone out. Mark each posted or collected once it’s back." orders={q.atSupplier} onOpen={open} />
-      <OrderList title="Done" orders={q.done.slice(0, DONE_SHOWN)} of={q.done.length} onOpen={open} />
+      <OrderList title="At the supplier" note="Being made up. Mark each posted or collected once it's back." orders={q.atSupplier} onOpen={open} />      <OrderList title="Done" orders={q.done.slice(0, DONE_SHOWN)} of={q.done.length} onOpen={open} />
 
       {runs ? (
         <>

@@ -8,7 +8,6 @@ import { KEEPS_ONLY, keepsBooks } from './ledger';
 import { isApprovedMember } from './access';
 import { clubwidePositions } from './acting';
 import { melbourneDate } from './rides';
-import { addDays, formatAuDate } from './dates';
 import { isIsoDate } from './conduct';
 import type {
   ClubData, Member, Position, ShippingMethod, ShopDelivery, ShopDesign, ShopEligibility, ShopOrder, ShopOrderLine, ShopOrderStatus,
@@ -331,38 +330,33 @@ export function handOverShopOrderProblem(me: Member | null, id: string, data: Cl
   return found.order.status === 'paid' || found.order.status === 'at_supplier' ? null : HAND_OVER_NEEDS_PAID;
 }
 
-/**
- * Mirrors public.send_shop_orders_to_supplier: Monday's purchase order has gone out, so every paid
- * order moves to "At the supplier". The people who run the shop, nobody else. (Make can do the same
- * through the shop-supplier function, with a secret.)
- */
-export function sendOrdersToSupplierProblem(me: Member | null, data: ClubData): string | null {
-  const signedIn = signedInProblem(me);
-  if (signedIn) return signedIn;
-  return runsShop(me, data) ? null : RUNS_SHOP_ONLY;
-}
+export const handedOverStatus = (order: ShopOrder): ShopOrderStatus => (order.delivery === 'ship' ? 'posted' : 'collected');
 
-/** The next Monday after `today`, never today itself: the weekly purchase order goes out on a Monday morning. */
-export function nextMonday(today: string): string {
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0 Sunday … 6 Saturday
-  return addDays(today, (8 - weekday) % 7 || 7);
+export const AT_SUPPLIER_NEEDS_PAID = 'Only a paid order can go to the supplier.';
+
+/**
+ * Mirrors public.mark_shop_order_at_supplier: the people who run the shop have checked a paid order with
+ * the supplier (the quality check) and it is now with them.
+ */
+export function atSupplierProblem(me: Member | null, id: string, data: ClubData): string | null {
+  const found = orderFor(me, id, data);
+  if ('problem' in found) return found.problem;
+  if (!runsShop(me, data)) return RUNS_SHOP_ONLY;
+  return found.order.status === 'paid' ? null : AT_SUPPLIER_NEEDS_PAID;
 }
 
 /** Where the order stands, in a line, for the person who ordered it. */
-export function memberStatusLine(order: ShopOrder, today: string): string {
+export function memberStatusLine(order: ShopOrder): string {
   switch (order.status) {
     case 'held': return 'Kept in the app. The shop will send it on.';
     case 'sent': return 'Invoice emailed. Waiting for your payment.';
-    case 'paid': return `Paid. Goes to the supplier on Monday ${formatAuDate(nextMonday(today))}.`;
+    case 'paid': return 'Paid. Waiting to go to the supplier.';
     case 'at_supplier': return 'At the supplier. Being made up.';
     case 'posted': return 'Posted.';
     case 'collected': return 'Collected.';
     case 'cancelled': return 'Cancelled.';
   }
 }
-
-export const handedOverStatus = (order: ShopOrder): ShopOrderStatus => (order.delivery === 'ship' ? 'posted' : 'collected');
-
 /** Mirrors public.cancel_shop_order. */
 export function cancelShopOrderProblem(me: Member | null, id: string, data: ClubData): string | null {
   const found = orderFor(me, id, data);
