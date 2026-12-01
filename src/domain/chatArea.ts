@@ -2,7 +2,7 @@
 // colour of the area it's about, so West chats look like West rides and North like North. Whole-club
 // chats (and Rustnuts ride chats) are grey, and anything to do with the NEC is gold (Jeff, 1 Dec 2026).
 
-import { chatAreaColors } from '../brand';
+import { chatAreaColors, colors } from '../brand';
 import { canRunGroups, myGroupProblem, type Conversation } from './chat';
 import { RIDE_CATEGORIES, RIDE_CATEGORY_LABEL } from './labels';
 import type { ClubData, Member, Ride, RideCategory } from './types';
@@ -17,6 +17,11 @@ export const CHAT_AREA_LABEL: Record<ChatArea, string> = { ...RIDE_CATEGORY_LABE
 
 export function chatAreaColor(area: ChatArea): { bg: string; fg: string } {
   return chatAreaColors[area];
+}
+
+/** The chat's send and voice button: its area's colour (Jeff, 2 Dec 2026), or the club red in a private chat. */
+export function sendButtonColor(area: ChatArea | null): { bg: string; fg: string } {
+  return area ? chatAreaColor(area) : { bg: colors.redBright, fg: colors.bone };
 }
 
 /** The area a chapter's chats belong to: its ride colour, or the whole club for a chapter without one. */
