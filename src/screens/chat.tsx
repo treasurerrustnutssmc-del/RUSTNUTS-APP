@@ -599,7 +599,8 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     const firstLink = m.body ? findLinks(m.body).find((p) => p.url)?.url : undefined;
     const replied = m.replyToId ? messages.find((x) => x.id === m.replyToId) : undefined;
     const removable = removeProblem(me, conv, m, data) === null;
-    const editable = chat.editsOn && !editing && editProblem(me, conv, m, new Date(clock).toISOString(), data, chat.blocks) === null;
+    // Not while a message is still going or a voice note is being recorded: the box is in use.
+    const editable = chat.editsOn && !editing && !sending && !recording && editProblem(me, conv, m, new Date(clock).toISOString(), data, chat.blocks) === null;
     const toggle = () => {
       setClock(Date.now());
       setSelected(isSelected ? null : m.id);

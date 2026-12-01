@@ -399,7 +399,8 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       // The phone's clock can be a little out: only refuse here for what the clock doesn't decide.
       if (cant && cant !== EDIT_TOO_LATE) throw new NotAllowedError(cant);
       await rpc('edit_message', { p_message: messageId, p_body: body });
-      await after(chatId);
+      // The edited message itself, wherever it is in the chat (the newest page may not reach it).
+      if (chatId) await Promise.all([loadOne(chatId, messageId), loadList()]);
     },
     react: async (messageId, emoji) => {
       await rpc('toggle_reaction', { p_message: messageId, p_emoji: emoji });

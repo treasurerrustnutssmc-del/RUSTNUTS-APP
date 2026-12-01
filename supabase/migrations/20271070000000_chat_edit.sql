@@ -21,7 +21,8 @@ declare
 begin
   if me is null then raise exception 'Sign in first.'; end if;
   if not private.is_chat_user() then raise exception 'Only approved members can do that.'; end if;
-  select * into m from public.messages where id = p_message;
+  -- Locked, so a removal can't slip in between these checks and the update and get its words back.
+  select * into m from public.messages where id = p_message for update;
   if not found then raise exception 'No such message.'; end if;
   perform private.raise_chat_problem(m.conversation_id);
   if m.removed_at is not null then raise exception 'That message was removed.'; end if;
