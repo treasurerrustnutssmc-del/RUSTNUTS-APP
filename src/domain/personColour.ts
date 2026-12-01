@@ -22,7 +22,6 @@ export const PERSON_PALETTE: readonly PersonColour[] = [
   { bg: '#A98BE0', fg: INK, text: '#A98BE0' }, // lilac
   { bg: '#E879B9', fg: INK, text: '#E879B9' }, // pink
   { bg: '#A3C94A', fg: INK, text: '#A3C94A' }, // lime
-  { bg: '#D9B98C', fg: INK, text: '#D9B98C' }, // sand
   { bg: '#6CCB8F', fg: INK, text: '#6CCB8F' }, // mint
   { bg: '#C98B6B', fg: INK, text: '#D9A184' }, // rust
 ];

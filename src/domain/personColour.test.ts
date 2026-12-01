@@ -45,6 +45,6 @@ test('everyone else gets a steady colour of their own, never gold, West red or N
 test('every colour reads: initials on the circle, and the name on the chat background', () => {
   for (const c of [...PERSON_PALETTE, personColour(member('jefe'), data), personColour(member('rockhard'), data), personColour(member('jiggles', 'ch-north'), data)]) {
     assert.ok(contrastRatio(c.fg, c.bg) >= 4.5, `${c.fg} on ${c.bg}`);
-    assert.ok(contrastRatio(c.text, colors.steel) >= 4.5, `${c.text} name on a bubble`);
+    assert.ok(contrastRatio(c.text, colors.ink2) >= 4.5, `${c.text} name on a bubble`);
   }
 });
