@@ -20,6 +20,7 @@ import {
   setBlock,
   toggleReaction,
   closeTopic,
+  editMessage,
   renameTopic,
   reopenTopic,
   startTopic,
@@ -219,4 +220,17 @@ test('Seen by: everyone else who reads the chat, with their last look or own pos
   assert.ok(!('dylan' in byId), 'not someone still pending');
   assert.ok(!('benched' in byId), 'not someone suspended');
   assert.throws(() => seenReads(ctxAs('crank'), 'chapter:west'), /That chat is for West chapter members\./);
+});
+
+test('editing your own message within 5 minutes changes its words and marks it edited', () => {
+  const ctx = ctxAs('spanner');
+  const { chat, id } = sendMessage(ctx, 'club', 'Meet at 9', []);
+  const later = { ...ctx, chat, now: '2026-10-24T01:04:00.000Z' };
+  const edited = editMessage(later, id, '  Meet at 9:30  ').messages.find((m) => m.id === id)!;
+  assert.equal(edited.body, 'Meet at 9:30');
+  assert.equal(edited.editedAt, '2026-10-24T01:04:00.000Z');
+  // The same words again change nothing.
+  assert.equal(editMessage(later, id, 'Meet at 9').messages.find((m) => m.id === id)!.editedAt, null);
+  assert.throws(() => editMessage({ ...later, now: '2026-10-24T01:05:01.000Z' }, id, 'Too late'), /Messages can only be edited for 5 minutes after sending\./);
+  assert.throws(() => editMessage({ ...ctxAs('torque'), chat, now: later.now }, id, 'Tidied'), /You can only edit your own messages\./);
 });

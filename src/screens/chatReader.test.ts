@@ -28,7 +28,7 @@ const messageButton = () => {
 test('on iPhone the message’s button keeps every tap but stops being one VoiceOver item', () => {
   const msg = message();
   assert.match(msg, /const ios = Platform\.OS === 'ios';/);
-  assert.match(msg, /const toggle = \(\) => \{\s*setSelected\(isSelected \? null : m\.id\);\s*setReporting\(null\);\s*\};/);
+  assert.match(msg, /const toggle = \(\) => \{\s*setClock\(Date\.now\(\)\);\s*setSelected\(isSelected \? null : m\.id\);\s*setReporting\(null\);\s*\};/);
   const tag = messageButton().slice(0, messageButton().indexOf('>\n'));
   assert.match(tag, /onPress=\{toggle\}/);
   assert.match(tag, /accessible=\{ios \? false : undefined\}/, 'Android and the web keep the default');
@@ -64,7 +64,10 @@ test('the reader says what is on screen, in the same words the bubble shows', ()
   assert.match(spoken, /body: m\.body/);
   assert.match(spoken, /time: last \|\| isSelected \? melbourneTime\(m\.createdAt\) : undefined/, 'the time only when it shows');
   // The time on screen shows under the same rule.
-  assert.match(msg, /\{last \|\| isSelected \? <Text accessibilityElementsHidden=\{ios\}/);
+  assert.match(msg, /\{last \|\| isSelected \|\| m\.editedAt \? \(\s*<Text accessibilityElementsHidden=\{ios\}/);
+  // An edited message says so, on screen and to the reader (2026-12-01-chat-edit-design.md).
+  assert.match(spoken, /edited: !!m\.editedAt/);
+  assert.match(msg, /m\.editedAt \? 'edited' : null/);
 });
 
 test('the plain words inside a message are hidden from VoiceOver on iPhone, so nothing is read twice', () => {

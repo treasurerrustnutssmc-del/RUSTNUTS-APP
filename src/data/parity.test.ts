@@ -128,7 +128,7 @@ test('a refusal a case names goes in `refusal`: on a case that isn’t about a c
   const lapsed = fixture.cases.find((c) => c.name === 'A lapsed acting VP gets no board ballot')!;
   assert.throws(() => demoAnswer({ ...lapsed, message: demoAnswer(lapsed) }), /`refusal`/);
   // The chat cases keep `message` for the message they act on.
-  for (const action of ['chatRemove', 'chatReact', 'chatPin', 'chatReport']) {
+  for (const action of ['chatRemove', 'chatEdit', 'chatReact', 'chatPin', 'chatReport']) {
     const chat = fixture.cases.find((c) => c.action === action && c.message !== undefined);
     assert.ok(chat, `a ${action} case names its message`);
     assert.doesNotThrow(() => demoAnswer(chat));

@@ -78,6 +78,9 @@ export interface Message {
   reactions: Reaction[];
   /** A poll (src/domain/chatPolls.ts): its question and locked answers, and the votes. */
   poll?: Poll | null;
+  /** When its author last edited it (2026-12-01-chat-edit-design.md), or null. Undefined while the club's
+   *  database doesn't have edits yet, so the app doesn't offer Edit. */
+  editedAt?: string | null;
 }
 
 /** A photo or video picked on the phone, before it's uploaded. */
@@ -251,6 +254,44 @@ export function removeProblem(
   if (cant || !me || !conv || !message) return cant;
   if (message.authorId === me.id || canModerate(me, conv, data)) return null;
   return 'You can only remove your own messages.';
+}
+
+/** How long after sending a message its author can edit it. */
+export const EDIT_MINUTES = 5;
+export const EDIT_TOO_LATE = `Messages can only be edited for ${EDIT_MINUTES} minutes after sending.`;
+
+/** The last moment a message can be edited. */
+export function editableUntil(message: Pick<Message, 'createdAt'>): string {
+  return new Date(Date.parse(message.createdAt) + EDIT_MINUTES * 60_000).toISOString();
+}
+
+/** Why `me` can't edit this message (at `now`, an ISO instant), or null. With `body`, the new words are
+ *  checked too. Mirrors public.edit_message (2026-12-01-chat-edit-design.md): the database's clock decides. */
+export function editProblem(
+  me: Member | null,
+  conv: Conversation | undefined,
+  message: Message | undefined,
+  now: string,
+  data: ClubData,
+  blocks: Block[] = [],
+  body?: string,
+): string | null {
+  const cant = messageProblem(me, conv, message, data);
+  if (cant || !me || !conv || !message) return cant;
+  if (message.authorId !== me.id) return 'You can only edit your own messages.';
+  if (message.poll) return 'A poll can’t be edited.';
+  if (message.media.some((x) => x.kind === 'voice')) return 'A voice note can’t be edited.';
+  if (Date.parse(now) > Date.parse(editableUntil(message))) return EDIT_TOO_LATE;
+  if (conv.kind === 'direct') {
+    const other = conv.memberIds.find((id) => id !== me.id);
+    if (other && blockedBetween(me.id, other, blocks)) return 'You can’t message them.';
+  }
+  if (conv.kind === 'topic' && conv.closedAt) return TOPIC_CLOSED;
+  if (body === undefined) return null;
+  const words = trimWords(body);
+  if (!words && message.media.length === 0) return 'Write something or add a photo.';
+  if (charCount(words) > MAX_BODY) return 'Keep it under 4,000 characters.';
+  return null;
 }
 
 /** Why `me` can't react to this message with this emoji, or null. Mirrors public.toggle_reaction. */
@@ -456,6 +497,7 @@ export function messageSpoken(parts: {
   media: Pick<MessageMedia, 'kind'>[];
   body: string | null;
   time?: string;
+  edited?: boolean;
 }): string {
   const said = [
     parts.author,
@@ -463,6 +505,7 @@ export function messageSpoken(parts: {
     mediaSpoken(parts.media),
     parts.body ?? undefined,
     parts.time,
+    parts.edited ? 'edited' : undefined,
   ].filter((x): x is string => !!x);
   return said.length ? said.join(', ') : 'Message';
 }
