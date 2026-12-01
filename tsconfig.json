@@ -22,6 +22,7 @@
     "supabase/functions/site-api",
     "supabase/functions/calendar-feed",
     "supabase/functions/shop-order",
+    "supabase/functions/shop-supplier",
     "supabase/functions/seed-shop-pictures"
   ]
 }
