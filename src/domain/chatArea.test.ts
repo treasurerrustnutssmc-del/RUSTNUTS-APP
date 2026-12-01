@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatArea, chatAreaColor, CHAT_AREA_LABEL, GROUP_AREAS, setGroupAreaProblem } from './chatArea';
+import { chatArea, chatAreaColor, CHAT_AREA_LABEL, GROUP_AREAS, sendButtonColor, setGroupAreaProblem } from './chatArea';
 import type { Conversation } from './chat';
-import { chatAreaColors, rideColors } from '../brand';
+import { chatAreaColors, colors, rideColors } from '../brand';
 import type { ClubData, Member, Position, Ride } from './types';
 
 const member = (id: string, over: Partial<Member> = {}): Member => ({
@@ -93,4 +93,11 @@ test('only board members and the NEC in the group pick its colour', () => {
   assert.equal(setGroupAreaProblem(me('westie'), g, 'north', data), 'Only board members and the NEC can change a group’s colour.');
   assert.equal(setGroupAreaProblem(me('secretary'), g, 'nec' as never, data), 'Pick one of the ride colours.');
   assert.equal(setGroupAreaProblem(me('secretary'), chat({ kind: 'club' }), 'north', data), 'That’s not a group chat.');
+});
+
+test('the send button wears the chat’s colour; private chats keep the club red', () => {
+  assert.deepEqual(sendButtonColor('west'), chatAreaColors.west);
+  assert.deepEqual(sendButtonColor('nec'), chatAreaColors.nec);
+  assert.deepEqual(sendButtonColor('club'), chatAreaColors.club);
+  assert.deepEqual(sendButtonColor(null), { bg: colors.redBright, fg: colors.bone });
 });

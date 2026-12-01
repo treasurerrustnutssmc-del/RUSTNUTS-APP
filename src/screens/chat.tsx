@@ -14,7 +14,7 @@ import { AI_PROVIDER_LINE } from '../domain/aiConsent';
 import { catchUpCount } from '../domain/catchUp';
 import { firstNewMessage } from '../domain/chatResume';
 import { personColour } from '../domain/personColour';
-import { CHAT_AREA_LABEL, chatArea, chatAreaColor, GROUP_AREAS, groupArea } from '../domain/chatArea';
+import { CHAT_AREA_LABEL, chatArea, chatAreaColor, GROUP_AREAS, groupArea, sendButtonColor } from '../domain/chatArea';
 import { lastOwnMessage, readTags, seenBy, seenLine, withOwnPosts, type SeenRead } from '../domain/chatSeen';
 import { composerBottomRoom } from '../domain/keyboard';
 import { useChat } from '../data/chat/ChatProvider';
@@ -262,6 +262,8 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   const summary = chat.list.find((s) => s.conversation.id === chatId);
   const conv = chat.conversation(chatId);
   const messages = chat.messages(chatId);
+  // The send and voice button wears the chat's area colour; private chats keep the club red.
+  const sendTint = sendButtonColor(conv ? chatArea(conv, data) : null);
   const [selected, setSelected] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   // Lane E: share in. Something shared from another app starts in the message box.
@@ -979,9 +981,9 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                   accessibilityRole="button"
                   accessibilityLabel="Send"
                   accessibilityState={{ disabled: !canSend, busy: sending }}
-                  style={({ pressed }) => [styles.send, pressed && { backgroundColor: colors.red }, !canSend && { opacity: 0.45 }]}
+                  style={({ pressed }) => [styles.send, { backgroundColor: sendTint.bg }, pressed && { opacity: 0.8 }, !canSend && { opacity: 0.45 }]}
                 >
-                  <Ionicons name="send" size={18} color={colors.bone} />
+                  <Ionicons name="send" size={18} color={sendTint.fg} />
                 </Pressable>
               ) : (
                 <Pressable
@@ -991,9 +993,9 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                   accessibilityLabel="Record a voice note"
                   accessibilityHint={voiceOff ?? 'Starts recording straight away. Up to 2 minutes.'}
                   accessibilityState={{ disabled: sending || !!voiceOff }}
-                  style={({ pressed }) => [styles.send, pressed && { backgroundColor: colors.red }, (sending || !!voiceOff) && { opacity: 0.45 }]}
+                  style={({ pressed }) => [styles.send, { backgroundColor: sendTint.bg }, pressed && { opacity: 0.8 }, (sending || !!voiceOff) && { opacity: 0.45 }]}
                 >
-                  <Ionicons name="mic" size={20} color={colors.bone} />
+                  <Ionicons name="mic" size={20} color={sendTint.fg} />
                 </Pressable>
               )}
             </View>
