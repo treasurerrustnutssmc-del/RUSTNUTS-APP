@@ -91,9 +91,9 @@ test('the business story', () => {
     assert.deepEqual(spanner.myActions.map((a) => a.id), ['ai-1'], now);
     const torque = businessFor(memberOf(data, 'm-torque'), data, now);
     assert.deepEqual(torque.needsMe.map((v) => v.id), ['v-2'], now);
-    assert.deepEqual(torque.upcoming.map((m) => m.id), ['mt-1'], now);
+    assert.deepEqual(torque.upcoming.map((m) => m.id), ['mt-1', 'mt-5'], now);
     const rusty = businessFor(memberOf(data, 'm-rusty'), data, now);
-    assert.deepEqual(rusty.upcoming.map((m) => m.id), ['mt-1', 'mt-4'], now);
+    assert.deepEqual(rusty.upcoming.map((m) => m.id), ['mt-1', 'mt-4', 'mt-5'], now);
     const pastState = (id: string) => rusty.past.find((p) => p.meeting.id === id)?.state;
     assert.equal(pastState('mt-2'), 'overdue', now);
     assert.equal(pastState('mt-3'), 'approved', now);

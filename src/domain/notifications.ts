@@ -125,7 +125,8 @@ export type NotificationTarget =
   | { screen: 'WebsitePhotos'; params: undefined }
   | { screen: 'WebsiteApp'; params: undefined }
   | { screen: 'Vote'; params: { voteId: string } }
-  | { screen: 'ShopOrder'; params: { orderId: string } };
+  | { screen: 'ShopOrder'; params: { orderId: string } }
+  | { screen: 'Meeting'; params: { meetingId: string } };
 
 export function notificationTarget(data: Record<string, unknown> | null | undefined): NotificationTarget | null {
   const id = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
@@ -134,6 +135,7 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
   const sessionId = id(data?.sessionId);
   const voteId = id(data?.voteId);
   const orderId = id(data?.orderId);
+  const meetingId = id(data?.meetingId);
   switch (data?.kind) {
     case 'chat':
     case 'tag':
@@ -161,6 +163,9 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
     case 'shop-order':
       // "New shop order", for the shop runner: the order, to see what to get and send.
       return orderId ? { screen: 'ShopOrder', params: { orderId } } : null;
+    case 'agenda':
+      // Ask for an agenda item: a new request for the Secretary, or the board's answer for the member.
+      return meetingId ? { screen: 'Meeting', params: { meetingId } } : null;
     default:
       return null;
   }

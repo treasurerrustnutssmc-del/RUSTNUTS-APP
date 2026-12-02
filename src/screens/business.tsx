@@ -5,6 +5,15 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
+import { useAgendaRequests, waitingOnMeeting } from '../data/agendaRequests';
+import {
+  AGENDA_DETAILS_MAX,
+  AGENDA_NOTE_MAX,
+  AGENDA_STATUS_LABEL,
+  AGENDA_TITLE_MAX,
+  canAskForAgendaItem,
+  type AgendaRequest,
+} from '../domain/agendaRequests';
 import { businessFor, melbourneHhmm, melbourneInstant, parseTime, shortDay } from '../domain/business';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
 import {
@@ -139,10 +148,13 @@ const MINUTES_CHIP = {
 
 function MeetingRow({ meeting, last, onPress }: { meeting: Meeting; last: boolean; onPress: () => void }) {
   const { me, data } = useClub();
+  const { requests } = useAgendaRequests();
   const state = minutesState(meeting, nowIso());
   // Minutes due or overdue is a job for whoever runs the meeting, not news for members.
   const owed = state === 'due' || state === 'overdue';
   const chip = owed && !runsScope(me, meeting.chapterId, data.positions) ? null : MINUTES_CHIP[state];
+  // Agenda items members asked for, waiting on whoever runs the meeting.
+  const asked = meeting.cancelledAt ? 0 : waitingOnMeeting(requests, meeting.id, meeting.chapterId, me, data.positions);
   const date = melbourneDate(meeting.startsAt);
   const label = [
     meeting.title,
@@ -151,6 +163,7 @@ function MeetingRow({ meeting, last, onPress }: { meeting: Meeting; last: boolea
     meeting.location,
     meetingKindLabel(meeting.kind, meeting.chapterId),
     chip?.label,
+    asked ? `${asked} agenda ${asked === 1 ? 'item' : 'items'} asked for` : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -178,6 +191,7 @@ function MeetingRow({ meeting, last, onPress }: { meeting: Meeting; last: boolea
         <Row style={{ gap: 6, marginTop: 2 }}>
           <Chip label={meetingKindLabel(meeting.kind, meeting.chapterId)} tone="bone" />
           {chip ? <Chip label={chip.label} tone={chip.tone} /> : null}
+          {asked ? <Chip label={`${asked} asked`} tone="warn" accessibilityLabel={`${asked} agenda ${asked === 1 ? 'item' : 'items'} asked for`} /> : null}
         </Row>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.boneMute} />
@@ -455,6 +469,8 @@ export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
         </Card>
       </Stack>
 
+      <AgendaRequests meeting={meeting} />
+
       <Stack gap={space.sm}>
         <SectionTitle
           title="Minutes"
@@ -562,6 +578,205 @@ export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
         </Stack>
       ) : null}
     </Screen>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ask for an agenda item (src/domain/agendaRequests.ts)
+// ---------------------------------------------------------------------------
+
+const REQUEST_TONE = { waiting: 'warn', added: 'ok', declined: 'steel' } as const;
+
+/**
+ * Under the agenda. A member sees their own requests for this meeting and can ask for another while
+ * it's still to come; whoever runs the meeting sees every request, and adds or declines the waiting ones.
+ */
+function AgendaRequests({ meeting }: { meeting: Meeting }) {
+  const { me, data } = useClub();
+  const { requests, loadError, ready } = useAgendaRequests();
+  const [asking, setAsking] = useState(false);
+  if (!me) return null;
+  const now = nowIso();
+  const runs = runsScope(me, meeting.chapterId, data.positions);
+  const here = requests.filter((r) => r.meetingId === meeting.id);
+  const mine = here.filter((r) => r.memberId === me.id);
+  const canAsk = canAskForAgendaItem(me, meeting, data.positions, now);
+
+  if (runs) {
+    if (!here.length) return null;
+    const waiting = here.filter((r) => r.status === 'waiting').length;
+    return (
+      <Stack gap={space.sm}>
+        <SectionTitle title="Asked for by members" action={waiting ? <Text style={styles.count}>{waiting}</Text> : undefined} />
+        <Card style={{ gap: 0, padding: 0 }}>
+          {here.map((r, i) => (
+            <RequestToAnswer key={r.id} request={r} meeting={meeting} last={i === here.length - 1} />
+          ))}
+        </Card>
+      </Stack>
+    );
+  }
+
+  if (!mine.length && !canAsk) return null;
+  return (
+    <Stack gap={space.sm}>
+      {mine.length ? (
+        <>
+          <SectionTitle title="Your agenda requests" />
+          <Card style={{ gap: 0, padding: 0 }}>
+            {mine.map((r, i) => (
+              <MyRequest key={r.id} request={r} last={i === mine.length - 1} />
+            ))}
+          </Card>
+        </>
+      ) : null}
+      {loadError ? <Notice tone="warn">{loadError}</Notice> : null}
+      {canAsk && ready && !loadError ? (
+        asking ? (
+          <AskForItem meeting={meeting} onDone={() => setAsking(false)} />
+        ) : (
+          <Button label="Ask for an agenda item" icon="add" kind="secondary" onPress={() => setAsking(true)} />
+        )
+      ) : null}
+    </Stack>
+  );
+}
+
+function RequestHead({ request, showWho }: { request: AgendaRequest; showWho: boolean }) {
+  const asked = formatAuDate(melbourneDate(request.createdAt));
+  return (
+    <View style={{ gap: 4 }}>
+      <Row style={{ gap: space.sm, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+        <Text style={[type.name, { flex: 1 }]}>{request.title}</Text>
+        <Chip label={AGENDA_STATUS_LABEL[request.status]} tone={REQUEST_TONE[request.status]} />
+      </Row>
+      <Text style={styles.metaTime}>{showWho ? `${request.memberName} · ${asked}` : `Asked ${asked}`}</Text>
+      {request.details ? <Small selectable>{request.details}</Small> : null}
+      {request.status === 'declined' && request.note ? <Small selectable>{`Board: ${request.note}`}</Small> : null}
+    </View>
+  );
+}
+
+function MyRequest({ request, last }: { request: AgendaRequest; last: boolean }) {
+  const { withdraw } = useAgendaRequests();
+  const action = useAction();
+  return (
+    <View style={[styles.requestRow, last && { borderBottomWidth: 0 }]}>
+      <RequestHead request={request} showWho={false} />
+      {request.status === 'waiting' ? (
+        <>
+          <ErrorNotice error={action.error} />
+          <ConfirmButton
+            label="Take it back"
+            confirmLabel="Yes, take it back"
+            kind="quiet"
+            size="small"
+            accessibilityLabel={`Take back ${request.title}`}
+            onConfirm={() => action.run(() => withdraw(request.id))}
+          />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function RequestToAnswer({ request, meeting, last }: { request: AgendaRequest; meeting: Meeting; last: boolean }) {
+  const { answer } = useAgendaRequests();
+  const action = useAction();
+  const [declining, setDeclining] = useState(false);
+  const [note, setNote] = useState('');
+  const started = new Date(meeting.startsAt).getTime() <= new Date(nowIso()).getTime();
+  const open = request.status === 'waiting' && !meeting.cancelledAt;
+  return (
+    <View style={[styles.requestRow, last && { borderBottomWidth: 0 }]}>
+      <RequestHead request={request} showWho />
+      {open && declining ? (
+        <>
+          <Field
+            label="Why not (optional)"
+            value={note}
+            onChangeText={setNote}
+            maxLength={AGENDA_NOTE_MAX}
+            multiline
+            placeholder="Next month’s meeting, the treasurer is away."
+          />
+          <ErrorNotice error={action.error} />
+          <Row style={{ gap: space.sm, flexWrap: 'nowrap' }}>
+            <Button
+              label="Decline"
+              kind="secondary"
+              busy={action.busy}
+              style={{ flex: 1 }}
+              accessibilityLabel={`Decline ${request.title}`}
+              onPress={() => action.run(() => answer(request.id, false, note))}
+            />
+            <Button label="Cancel" kind="quiet" onPress={() => setDeclining(false)} />
+          </Row>
+        </>
+      ) : open ? (
+        <>
+          <ErrorNotice error={action.error} />
+          <Row style={{ gap: space.sm, flexWrap: 'nowrap' }}>
+            {started ? null : (
+              <Button
+                label="Add to agenda"
+                icon="add"
+                busy={action.busy}
+                style={{ flex: 1 }}
+                accessibilityLabel={`Add ${request.title} to the agenda`}
+                onPress={() => action.run(() => answer(request.id, true, ''))}
+              />
+            )}
+            <Button label="Decline" kind="quiet" accessibilityLabel={`Decline ${request.title}`} onPress={() => setDeclining(true)} />
+          </Row>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function AskForItem({ meeting, onDone }: { meeting: Meeting; onDone: () => void }) {
+  const { ask } = useAgendaRequests();
+  const [title, setTitle] = useState('');
+  const [details, setDetails] = useState('');
+  const action = useAction();
+  return (
+    <Card>
+      <Field
+        label="What you’d like discussed"
+        value={title}
+        onChangeText={setTitle}
+        maxLength={AGENDA_TITLE_MAX}
+        placeholder="A new club banner"
+      />
+      <Field
+        label="Details (optional)"
+        value={details}
+        onChangeText={setDetails}
+        maxLength={AGENDA_DETAILS_MAX}
+        multiline
+        placeholder="Why it matters, what you’d like decided."
+        style={{ minHeight: 96 }}
+      />
+      <Small>The board adds it to the agenda or tells you why not. You’ll get a notification either way.</Small>
+      <ErrorNotice error={action.error} />
+      <Row style={{ gap: space.sm, flexWrap: 'nowrap' }}>
+        <Button
+          label="Send to the board"
+          icon="send"
+          busy={action.busy}
+          disabled={!title.trim()}
+          style={{ flex: 1 }}
+          onPress={() =>
+            action.run(async () => {
+              await ask(meeting.id, { title, details });
+              onDone();
+            })
+          }
+        />
+        <Button label="Cancel" kind="quiet" onPress={onDone} />
+      </Row>
+    </Card>
   );
 }
 
@@ -1253,6 +1468,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
+  requestRow: { gap: space.sm, padding: space.md, borderBottomWidth: 1, borderBottomColor: colors.line },
   agendaNumber: { fontFamily: fonts.stencil, fontSize: 20, lineHeight: 22, color: colors.redText, minWidth: 22, fontVariant: ['tabular-nums'] },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   bar: { height: 8, backgroundColor: colors.steel, borderRadius: 4, overflow: 'hidden' },
