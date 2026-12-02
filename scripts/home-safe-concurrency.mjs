@@ -85,7 +85,9 @@ const ok = result => {assert.deepEqual(Object.keys(result),['value']);return res
 function fail(result,message) {assert.deepEqual(result,{error:message,code:'P0001'});}
 let cases=0;
 const pass = name => {cases++;console.log('PASS '+name);};
-assert.equal(sql("select current_database() || ':' || current_setting('server_version_num')::int/10000"),db+':17');
+// GitHub's Ubuntu runner uses PostgreSQL 16; the local release checks also use 17.
+// Keep the exact disposable database identity and reject other server majors.
+assert.match(sql("select current_database() || ':' || current_setting('server_version_num')::int/10000"),new RegExp('^'+db+':(?:16|17)$'));
 try {
   sql(`
     insert into auth.users(id,email,email_confirmed_at)
