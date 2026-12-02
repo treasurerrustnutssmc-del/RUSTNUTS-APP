@@ -97,6 +97,8 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
   "${PSQL[@]}" -d rustnuts_briefings -f "$f" >/dev/null
 done
 "${PSQL[@]}" -d rustnuts_briefings -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_briefings -f "$ROOT/supabase/tests/ride_incidents_test.sql"
+"${PSQL[@]}" -d rustnuts_briefings -f "$ROOT/supabase/tests/ride_participation_test.sql"
 "${PSQL[@]}" -d rustnuts_briefings -f "$ROOT/supabase/tests/ride_briefings_test.sql"
 # Road Rules, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_road_rules" >/dev/null

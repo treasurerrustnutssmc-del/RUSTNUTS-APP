@@ -410,8 +410,9 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
-      aria-disabled={!!disabled}
+      disabled={!!disabled || !!busy}
+      accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
+      aria-disabled={!!disabled || !!busy}
       aria-busy={!!busy}
       onPress={disabled || busy ? undefined : onPress}
       hitSlop={size === 'small' ? 4 : undefined}

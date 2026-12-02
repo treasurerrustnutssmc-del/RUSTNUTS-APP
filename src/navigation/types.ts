@@ -71,6 +71,10 @@ export type RootParams = {
   RideLegs: { rideId: string };
   // Charity ride sign-ups
   Charity: { rideId: string };
+  GuestCharity: { rideId?: string } | undefined;
+  RideParticipation: { rideId: string };
+  ParticipationDesk: { rideId: string };
+  RideIncidents: { rideId: string };
   EditCharity: { rideId: string };
   AskSwap: { rideId: string };
   // Road Rules sign-off. An older version number opens that version read-only.

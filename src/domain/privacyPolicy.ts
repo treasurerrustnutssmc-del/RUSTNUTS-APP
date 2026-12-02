@@ -15,7 +15,7 @@ export const PRIVACY_URL = 'https://www.rustnutssmc.com.au/app/privacy.html';
 export const PRIVACY_EMAIL = 'apps@rustnutssmc.com.au';
 
 /** ISO date the policy last changed. */
-export const PRIVACY_UPDATED_ON = '2026-11-25';
+export const PRIVACY_UPDATED_ON = '2026-12-02';
 
 /** A paragraph, or a list of points. */
 export type PrivacyBlock = string | { points: string[] };
@@ -48,6 +48,8 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           'Your account: your email address, used to sign you in with a one-time code. There are no passwords.',
           'Your membership: your name, road name, chapter, membership status and dates (introduced, FNG, patched), who introduced you, your application note, positions you hold and your membership card.',
           'Your contact details: your mobile number and your emergency contacts (their name, relationship and phone number).',
+          'Charity ride sign-in: the participant’s name, age group, role and seat, the adult signer’s name and any guardian relationship, the ride and instructions, the statements accepted and the time. An adult can also provide a phone number, rider’s bike registration and an emergency contact’s name and phone. A guest bike reservation records the booking name, email and number of places.',
+          'Ride incidents: when an authorised officer files a report, it records the officer, time, place, observations, action and follow-up. It can include people involved in the incident.',
           'Your profile, if you add them: a short bio, your birthday (day and month only, no year), your bikes, and each bike’s registration and expiry.',
           'Rider details, if you add them: your licence class and expiry, and your first aid expiry.',
           'Club life: ride RSVPs and sign-ups, check-ins and attendance, meeting apologies and notices, votes and ballots, Road Rules sign-offs, Rusty Bus bookings and logs, ride routes and route files you upload, merch orders, swap and sell listings, build threads, nominations and awards, skills you offer and mechanic reviews.',
@@ -93,6 +95,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           'Approved members see each other’s names, road names, chapter, status, bio, birthday (day and month), bikes and photos, and the chats they are part of.',
           'Your mobile number is seen by your chapter’s board and the club’s national office-bearers, and by other members only if you turn on “Share my mobile with members”. During a live ride, the riders sharing on it can see the ride leaders’ numbers.',
           'Your email, licence and first aid details, bike registrations and emergency contacts are seen by you, your chapter’s board and the club’s national office-bearers. If you raise an emergency or “I’m out” alert on a live ride, the ride leaders also see your mobile and emergency contacts so they can help.',
+          'For a charity ride, the people authorised to run its sign-in desk can read the declarations and optional contact details. A shared device may keep a pending request reference so the signer can check whether it arrived. The reference retrieves only a receipt and time. Reports are private to the authorised officer who filed them and, where their role permits, the responsible Road Captain. An officer who steps in under the escalation rules can read their own report.',
           'Your club shop orders are seen by you and the people who run the shop: the NEC Chair and Secretary, the Presidents and Treasurers, and anyone they name to help run it. A delivery address saved on your profile is seen by you, your chapter’s board and the club’s national office-bearers.',
           'Your fees and payments are seen by you, your chapter’s board (including its treasurer), the club’s national office-bearers and the club’s Auditor.',
           'Conduct records are seen by you, the board and, if you appeal, the appeal panel. They are deleted on the schedule the constitution sets.',
@@ -167,11 +170,12 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       {
         points: [
           'Live ride locations: deleted when you stop sharing, and anything left from the ride (including alerts) once its live window closes.',
+          'Guest bookings, ride declarations and incident reports are separate event records. Deleting a club account does not automatically erase them. The app has no automatic expiry for these records. Ask the club at apps@rustnutssmc.com.au about access, correction or removal, including for a child or guest.',
           'Notification queue: deleted after 90 days.',
           'Ask the club: the club doesn’t keep your questions or the answers. They stay on your phone for that chat only. The club keeps a count of how many questions each member asks a day (cleared after two days) and what each month costs. Catch me up: the summary isn’t kept, and each one counts as one of the day’s questions. Draft from Otter: the club doesn’t keep the transcript, only the minutes the board saves, and a count of how many times each meeting was drafted.',
           'Conduct records: deleted on the dates the constitution sets.',
           'Financial records, receipts, meeting minutes and votes: kept for at least 7 years, and longer while the club still needs them. That meets the record-keeping rules for Victorian incorporated associations (7 years) and the tax office (5 years).',
-          'Your account and profile: until you delete your account. That removes your sign-in, profile, contact details, emergency contacts, bikes, messages, ride sign-ups and listings straight away. The club keeps its books, minutes, votes, attendance, conduct records, past board seats, Rusty Bus bookings and logs, routes you uploaded and past merch orders, showing you as “Former member”, and clears your photo files. Anything someone has reported (a message, a post or your profile) is kept as it was when reported, for the board to deal with. If you’re on the website photo crew, photos you put on the club website straight from your phone stay up until someone takes them down. If the club loaded your place from its member roster, the roster keeps your name, email, membership level and dates, so your membership history stands and a deleted account can’t be used to take that place back without the board. Copies of your club shop orders in the order system (Make.com, Google Sheets, Docs and Drive, and Resend) stay as club financial records.',
+          'Your account and profile: until you delete your account. That removes your sign-in, profile, contact details, emergency contacts, bikes, messages, member ride bookings and listings straight away. The club keeps its books, minutes, votes, attendance, conduct records, past board seats, Rusty Bus bookings and logs, routes you uploaded and past merch orders, showing you as “Former member”, and clears your photo files. Anything someone has reported (a message, a post or your profile) is kept as it was when reported, for the board to deal with. If you’re on the website photo crew, photos you put on the club website straight from your phone stay up until someone takes them down. If the club loaded your place from its member roster, the roster keeps your name, email, membership level and dates, so your membership history stands and a deleted account can’t be used to take that place back without the board. Copies of your club shop orders in the order system (Make.com, Google Sheets, Docs and Drive, and Resend) stay as club financial records.',
         ],
       },
     ],
@@ -194,7 +198,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     id: 'children',
     heading: 'Children',
     blocks: [
-      'The app is for adults, Family accounts included. The app’s join form asks everyone to confirm they’re 18 or over. It isn’t meant for anyone under 18, and we don’t knowingly collect information from children.',
+      'Club accounts are for adults, Family accounts included. The app’s join form asks everyone to confirm they’re 18 or over. A parent or guardian may use the charity ride form to give permission for a named child to travel as a passenger. The adult supplies the child’s name, age group and seat. The child does not need an account.',
     ],
   },
   {

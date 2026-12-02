@@ -27,6 +27,9 @@ export function forFamily(data: ClubData, me: Member): ClubData {
     registrations: data.registrations.filter((r) => bikes.some((b) => b.id === r.bikeId)),
     emergencyContacts: data.emergencyContacts.filter((c) => c.memberId === me.id),
     rides: data.rides,
+    publicCharityRideIds: (data.charityRides ?? []).filter(c => c.website
+      && data.rides.some(r => r.id === c.rideId && !r.cancelledAt && (r.source === 'feed' || r.website))
+      && !data.rideCalls?.some(call => call.rideId === c.rideId && call.state !== 'on')).map(c => c.rideId),
     ridesSyncedAt: data.ridesSyncedAt,
     // Live: family_chat_people. Demo: anyone approved could have posted there.
     chatPeople:

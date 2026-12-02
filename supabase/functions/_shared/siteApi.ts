@@ -187,6 +187,8 @@ export interface SiteApiDeps {
   enquire: (enquiry: CleanEnquiry) => Promise<string | null>;
   /** public.public_charity_rides() as anon. */
   listCharityRides: () => Promise<PublicCharityRide[]>;
+  /** Currently open participation forms from public.participation_events() as anon. */
+  listParticipationEvents: () => Promise<{ rideId: string; guestsAllowed: boolean }[]>;
   /** public.website_signup(...) with the service role: the database's refusal, or null when kept. */
   websiteSignup: (signup: CleanSignup) => Promise<string | null>;
   /** public.public_documents() as anon. */
@@ -216,8 +218,13 @@ export interface SiteResponse {
   headers: Record<string, string>;
 }
 
-function corsFor(origin: string | null): Record<string, string> {
-  if (!origin || !ALLOWED_ORIGINS.includes(origin)) return {};
+const webAppOrigin = 'https://treasurerrustnutssmc-del.github.io';
+// Kept in step with src/domain/participationLinks.ts by the site API tests.
+const webSignIn = webAppOrigin + '/RUSTNUTS-APP/ride-68e58a114b/?charity=';
+const canBookFrom = (origin: string) => ALLOWED_ORIGINS.includes(origin) || origin === webAppOrigin;
+
+function corsFor(origin: string | null, booking = false): Record<string, string> {
+  if (!origin || !(booking ? canBookFrom(origin) : ALLOWED_ORIGINS.includes(origin))) return {};
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-headers': 'content-type',
@@ -277,12 +284,11 @@ export function signupProblem(f: SignupForm): string | null {
 }
 
 export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promise<SiteResponse> {
-  const cors = corsFor(req.origin);
+  const path = req.path.replace(/\/+$/, '') || '/';
+  const cors = corsFor(req.origin, path === '/charity-signup');
   const reply = (status: number, body: unknown, extra: Record<string, string> = {}): SiteResponse => ({
     status, body, headers: { ...cors, ...extra },
   });
-  const path = req.path.replace(/\/+$/, '') || '/';
-
   if (req.method === 'OPTIONS') return reply(204, null);
 
   if (path === '/sponsors') {
@@ -345,7 +351,13 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
   if (path === '/charity-rides') {
     if (req.method !== 'GET') return reply(405, { error: 'GET the charity rides.' });
     try {
-      return reply(200, { rides: await deps.listCharityRides() }, { 'cache-control': CHARITY_CACHE });
+      const [rides, forms] = await Promise.all([
+        deps.listCharityRides(), deps.listParticipationEvents().catch(() => []),
+      ]);
+      const guestRides = new Set(forms.filter((form) => form?.guestsAllowed === true).map((form) => form.rideId));
+      const listings = rides.map((ride) => guestRides.has(ride.ride_id) && UUID.test(ride.ride_id)
+        ? { ...ride, sign_in_url: webSignIn + ride.ride_id } : ride);
+      return reply(200, { rides: listings }, { 'cache-control': guestRides.size ? 'no-store' : CHARITY_CACHE });
     } catch {
       return reply(503, { error: 'The charity ride list is not available just now.' }, { 'cache-control': 'no-store' });
     }
@@ -405,7 +417,7 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
 
   if (path === '/charity-signup') {
     if (req.method !== 'POST') return reply(405, { error: 'POST a sign-up.' });
-    if (req.origin && !ALLOWED_ORIGINS.includes(req.origin)) return reply(403, { error: 'Sign-ups come from the club website.' });
+    if (req.origin && !canBookFrom(req.origin)) return reply(403, { error: 'Sign-ups come from the club website or app.' });
     const b = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     if (str(b.website).trim()) return reply(200, { ok: true });
     const form: SignupForm = {
