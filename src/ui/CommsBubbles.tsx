@@ -39,15 +39,16 @@ type Sos =
   /** The club refused it for good (the ride ended, or you can't be on it): the button can be pressed again. */
   | { state: 'refused'; reason: string };
 
-/** Which screen is showing: the live ride screen's ride, or the photo viewer (no bubbles there). */
+/** Which screen is showing: the live ride screen's ride, and screens that need the whole display. */
 function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
   const read = useCallback(() => {
     const route = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
     return {
+      ridePlanning: route?.name === 'RideDetail' || route?.name === 'RideInTogether',
       ready: !!route,
       rideId: route?.name === 'LiveRide' ? ((route.params as { rideId?: string } | undefined)?.rideId ?? null) : null,
-      viewer: route?.name === 'MediaViewer',
-      ridePlanning: route?.name === 'RideDetail' || route?.name === 'RideInTogether',
+      clearScreen: route?.name === 'MediaViewer' || route?.name === 'RideIncidents' ||
+        route?.name === 'RideParticipation' || route?.name === 'ParticipationDesk' || route?.name === 'GuestCharity',
     };
   }, [navigation]);
   const [screen, setScreen] = useState(read);
@@ -188,7 +189,7 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
     Animated.timing(pop, { toValue: 1, duration: 240, easing: Easing.out(Easing.exp), useNativeDriver: true }).start();
   }, [ids, calm, pop]);
 
-  if (!screen.ready || screen.viewer || typing || bubbles.length === 0) return null;
+  if (!screen.ready || screen.clearScreen || typing || bubbles.length === 0) return null;
 
   const openRide = open ? bubbles.find((b) => b.ride.id === open) ?? null : null;
 
