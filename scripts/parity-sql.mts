@@ -5,6 +5,7 @@
 // Stage 4
 import { createHash } from 'node:crypto';
 import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
+import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
 import { fyOf } from '../src/domain/fees';
@@ -648,6 +649,8 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('maintenance'))
     return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
+  if (String(c.action).startsWith('lending'))
+    return `pg_temp.lending_case(${q(JSON.stringify(c))}::jsonb,${id('lp','action')},${q(today)}::date)`;
   if (String(c.action).startsWith('informalPlan')) {
     const day = addDays(today, c.ended ? -1 : 1);
     const input = `jsonb_build_object('title','Coffee','details','','place',${q(c.newPlace ?? 'Town cafe')},'starts_at',${q(day+'T01:00:00.000Z')},'ends_at',${q(day+'T03:00:00.000Z')},'audience_chapter_id',${chapter((c.newAudience ?? c.audience) === 'club' ? null : c.newAudience ?? c.audience ?? 'west')})`;
@@ -1462,6 +1465,7 @@ begin
 end $$;`);
 sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
 sql(maintenanceParityFunctions);
+sql(lendingParityFunctions);
 for (const c of fx.cases) {
   const name = q(c.name);
   const expected = await demoAnswerAsync(c);
@@ -1469,6 +1473,7 @@ for (const c of fx.cases) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  if (String(c.action).startsWith('lending')) lendingCaseSetup(c,{id,q,today}).forEach(sql);
   if (String(c.action).startsWith('maintenance')) {
     const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
     maintenanceCaseSetup(c,{id,q,today,ownerApproval}).forEach(sql);

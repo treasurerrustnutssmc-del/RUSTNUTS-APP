@@ -6,6 +6,8 @@ import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
+import { LendingHubProvider } from './src/data/lending/LendingHub';
+import { LendingProvider } from './src/data/lending/LendingProvider';
 import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 // Stage 7: social extras
 import { SocialProvider } from './src/data/social/SocialProvider';
@@ -25,17 +27,19 @@ import { shareWaitStage } from './src/domain/shareIn';
 import { ShareWaitingStrip } from './src/ui/ShareWaitingStrip';
 import { WillyWeatherLoadingCredit } from './src/ui/WillyWeatherCredit';
 import { useAppFonts } from './src/useAppFonts';
+import { DeviceCleanupNotice, useDeviceCleanupPending } from './src/ui/DeviceCleanupNotice';
 
 function Shell() {
   const { isDemo, loading, refreshError, level, needsApplication, loadError, me } = useClub();
   const insets = useSafeAreaInsets();
+  const cleanupPending=useDeviceCleanupPending();
   // A downloaded update waiting for a restart: one tap on the strip loads it.
   const updateReady = useUpdateReady();
   // Lane E: share in. Shared in by someone without "Share to the club": say why nothing opened.
   const share = useWaitingShare(
     loading ? null : shareWaitStage({ level, needsApplication, loadError: loadError !== null, status: me?.status ?? null }),
   );
-  if (loading) {
+  if (loading&&!cleanupPending) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator color={colors.redText} />
@@ -49,9 +53,10 @@ function Shell() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.ink }}>
         <RefreshBanner />
-        {share ? <ShareWaitingStrip {...share} padTop={!refreshError} /> : null}
-        {updateReady ? <UpdateReadyStrip padTop={!refreshError && !share} /> : null}
-        <SafeAreaInsetsContext.Provider value={refreshError || share || updateReady ? { ...insets, top: 0 } : insets}>
+        <DeviceCleanupNotice padTop={!refreshError}/>
+        {share ? <ShareWaitingStrip {...share} padTop={!refreshError&&!cleanupPending} /> : null}
+        {updateReady ? <UpdateReadyStrip padTop={!refreshError && !cleanupPending && !share} /> : null}
+        <SafeAreaInsetsContext.Provider value={refreshError || cleanupPending || share || updateReady ? { ...insets, top: 0 } : insets}>
           <View style={{ flex: 1 }}>
             <RootNavigator />
           </View>
@@ -94,6 +99,7 @@ export default function App() {
         <RideVoiceProvider>
           {/* Stage 7: social extras */}
           <SocialProvider>
+            <LendingProvider>
             <MemberBookmarksProvider>
               <BikeMaintenanceProvider>
                 <ToastProvider>
@@ -101,6 +107,7 @@ export default function App() {
                 </ToastProvider>
               </BikeMaintenanceProvider>
             </MemberBookmarksProvider>
+            </LendingProvider>
           </SocialProvider>
         </RideVoiceProvider>
       </ChatProvider>
@@ -108,7 +115,7 @@ export default function App() {
     </ClubProvider>
   ) : null;
   return (
-    <SafeAreaProvider style={{ backgroundColor: colors.ink }}>
+    <LendingHubProvider><SafeAreaProvider style={{ backgroundColor: colors.ink }}>
       <StatusBar style="light" />
       {content && IN_PREVIEW_PAGE ? (
         <SafeAreaInsetsContext.Provider value={NO_INSETS}>{content}</SafeAreaInsetsContext.Provider>
@@ -119,6 +126,6 @@ export default function App() {
           <ActivityIndicator color={colors.redText} />
         </View>
       )}
-    </SafeAreaProvider>
+    </SafeAreaProvider></LendingHubProvider>
   );
 }

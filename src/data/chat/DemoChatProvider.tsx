@@ -22,6 +22,7 @@ import { sourceMedia } from '../memberBookmarksContent';
 import { createDemoGalleryReceipts } from './gallerySubmissionDemo';
 import { useGallerySessions } from './useGallerySessions';
 import { newClientRef } from '../../domain/shopCart';
+import { useLendingHub } from '../lending/LendingHub';
 
 const toNewMedia = (a: Attachment): Omit<MessageMedia, 'id' | 'messageId' | 'position'> =>
   a.kind === 'gif'
@@ -36,11 +37,17 @@ const voiceOf = (m: { media: MessageMedia[] }) => {
 };
 
 export function DemoChatProvider({ children }: { children: React.ReactNode }) {
+  const lending = useLendingHub();
   const { data, me, today } = useClub();
   // The chats and the past ride are built for the demo session's instant, like the club itself.
   const [pastRides] = useState(() => demoPastRides(demoSession.now()));
   const club: ClubData = useMemo(() => ({ ...data, rides: [...pastRides, ...data.rides] }), [data, pastRides]);
-  const [chat, setChat] = useState<act.ChatData>(() => demoChatData(demoSession.now(), data.rides));
+  const [chat, setChatState] = useState<act.ChatData>(() => {
+    const seed=demoChatData(demoSession.now(),data.rides);return {...seed,blocks:lending.demoBlocks(seed.blocks)};
+  });
+  const setChat=useCallback((update:React.SetStateAction<act.ChatData>)=>setChatState(previous=>{
+    const next=typeof update==='function'?update(previous):update;return {...next,blocks:lending.demoBlocks(next.blocks)};
+  }),[lending]);
   // The website photo crew, as the demo's Website photos screen has it (who may take gallery items down or approve them).
   const [demoCrew] = useState(() => demoSitePhotoCrew(demoSession.now()));
   const ctx = (): act.ChatCtx => ({ chat, club, me, now: new Date().toISOString() });
@@ -64,7 +71,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       });
       return () => {};
     },
-    [club, me],
+    [club, me, setChat],
   );
 
   const [galleryReceipts] = useState(createDemoGalleryReceipts);
@@ -144,7 +151,9 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     endPoll: async (messageId) => setChat(act.endPoll(ctx(), messageId)),
     pin: async (chatId, messageId) => setChat(act.pinMessage(ctx(), chatId, messageId)),
     report: async (messageId, reason) => setChat(act.reportMessage(ctx(), messageId, reason).chat),
-    setBlock: async (memberId, blocked) => setChat(act.setBlock(ctx(), memberId, blocked)),
+    setBlock: async (memberId, blocked) => {
+      const next=act.setBlock({...ctx(),chat:{...chat,blocks:lending.demoBlocks(chat.blocks)}},memberId,blocked);lending.saveDemoBlocks(next.blocks);setChat(next);
+    },
     openDirect: async (memberId) => {
       const result = act.openDirect(ctx(), memberId);
       setChat(result.chat);

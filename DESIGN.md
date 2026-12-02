@@ -399,6 +399,14 @@ Work, task and odometer forms are short dedicated screens with DD/MM/YYYY labels
 
 Reserve navigator space below gallery, Catch-ups, My plans and service-history screens for the existing floating live controls. Use the existing measured, capped layout and scroll an oversized control stack. Keep its deliberate drag behaviour, keyboard hiding, safe areas and Emergency action. Verify the lower form actions at 390px and 320px; browser layout checks do not establish native keyboard or screen-reader behaviour.
 
+## Borrow gear in Help
+
+Borrow gear sits beside Requests and offers and Catch-ups. Available and My items are simple choices; My borrowing & lending separates Current from History. Reuse Screen, Card, Field, Choices and full-width Button/ConfirmButton, with stencil headings and plain condition text. Catalogue rows wrap the complete item title and written availability; a long name must not hide the state or return date at 320px.
+
+A private loan names the next responsible person. Accept request, Agree to collect, Handed over, I've returned it and Confirm received back must stay distinct. Condition observations are labelled by their author and event. Settlement views use Other participant, hide contact and the other person's notes, and say collection cannot proceed. A damaged or disputed return is not an automatic judgement or an availability signal.
+
+Loading, refresh failure, foreground re-entry and changed access hide old private facts. Saving and uncertain actions lock changes; Check this action reconciles the original receipt, including after navigation away. Confirmed actions show Open saved record, using pop-to navigation so Back cannot loop through completed forms. History removal states what is removed; unresolved removal never claims an owner-confirmed return. No badges implying safety, ratings, progress scores or public listing controls.
+
 ## Charity ride sign-ups
 
 - **Ride screen, Charity ride section** (after Registrations), approved members only: one card with a steel heart badge, "Raising money for" in the label style over the cause in the name stencil, the counts line in small stencil ("3 riding · 1 pillion · 3 guests · 3 helping", zeros past riding left out), chips (You're riding / You're on BBQ in ok, Closes in warn, Closed or places left in steel, Full in warn), then **Sign up** while you're not in and it's open, else **Open sign-ups**, both secondary because the ride's answers (or Read and sign) are the screen's red. People who run sign-ups see a quiet **Take charity sign-ups** button on a ride without them, so a breakfast run doesn't get a card.

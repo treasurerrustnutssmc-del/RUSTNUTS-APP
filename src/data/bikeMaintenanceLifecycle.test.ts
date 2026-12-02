@@ -16,10 +16,10 @@ test('actual demo account-deletion hook purges private data only after validatio
  const text=source();assert.ok(text.includes('maintenance.eraseOwner'),'account deletion has a private-store erase hook');
  const body=text.match(/deleteMyAccount: async \(\) => \{([\s\S]*?)\n    \},/)?.[1];assert.ok(body);
  const js=ts.transpileModule(`async function run(){${body}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
- const execute=new Function('act','fresh','maintenance','keep','value',`${js};return run();`);const calls:string[]=[];
- await execute({deleteMyAccount:()=>{calls.push('validated');return{};}},()=>({me:{id:'owner'}}),{eraseOwner:(id:string)=>calls.push(`erased:${id}`)},()=>calls.push('published'),{signOut:async()=>calls.push('signed-out')});
- assert.deepEqual(calls,['validated','erased:owner','published','signed-out']);calls.length=0;
- await assert.rejects(execute({deleteMyAccount:()=>{throw new Error('Step down first');}},()=>({me:{id:'owner'}}),{eraseOwner:()=>calls.push('erased')},()=>calls.push('published'),{signOut:async()=>calls.push('signed-out')}),/Step down/);assert.deepEqual(calls,[]);
+ const execute=new Function('act','fresh','maintenance','lending','keep','value',`${js};return run();`);const calls:string[]=[];
+ await execute({deleteMyAccount:()=>{calls.push('validated');return{};}},()=>({me:{id:'owner'}}),{eraseOwner:(id:string)=>calls.push(`erased:${id}`)},{eraseAccount:(id:string)=>calls.push(`lending:${id}`)},()=>calls.push('published'),{signOut:async()=>calls.push('signed-out')});
+ assert.deepEqual(calls,['validated','erased:owner','lending:owner','published','signed-out']);calls.length=0;
+ await assert.rejects(execute({deleteMyAccount:()=>{throw new Error('Step down first');}},()=>({me:{id:'owner'}}),{eraseOwner:()=>calls.push('erased')},{eraseAccount:()=>calls.push('lending')},()=>calls.push('published'),{signOut:async()=>calls.push('signed-out')}),/Step down/);assert.deepEqual(calls,[]);
 });
 test('actual demo bike removal captures the last current bike only after validation',async()=>{
  const text=source();assert.ok(text.includes('maintenance.archiveBike'),'bike removal has a private archive hook');const body=text.match(/removeBike: async \(bikeId\) => \{([\s\S]*?)\n    \},/)?.[1];assert.ok(body);

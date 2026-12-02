@@ -585,11 +585,13 @@ export function Choices<T extends string>({
   options,
   value,
   onChange,
+  minChoiceHeight,
 }: {
   label?: string;
   options: { value: T; label: string }[];
   value: T | null;
   onChange: (v: T) => void;
+  minChoiceHeight?: 48;
 }) {
   return (
     <View style={styles.field}>
@@ -606,6 +608,7 @@ export function Choices<T extends string>({
               onPress={() => onChange(o.value)}
               style={({ pressed }) => [
                 styles.choice,
+                minChoiceHeight && { minHeight: minChoiceHeight },
                 selected && styles.choiceSelected,
                 pressed && !selected && { backgroundColor: colors.steelHi },
               ]}

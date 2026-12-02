@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Crypto from 'expo-crypto';
 import { createMaintenanceDemoStore } from './bikeMaintenanceDemo';
 import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
+import { useLendingHub } from './lending/LendingHub';
 import { melbourneDate } from '../domain/rides';
 import { accessLevel } from '../domain/access';
 import { settleActing } from '../domain/acting'; // Acting roles
@@ -36,6 +37,7 @@ import { useClubToday } from './useClubToday';
 import { listGuestCharityEvents } from './guestCharityApi';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
+  const lending = useLendingHub();
   const [maintenance] = useState(() => createMaintenanceDemoStore({
     sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
     newId: Crypto.randomUUID, now: () => demoSession.now().toISOString(),
@@ -106,6 +108,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       const current = fresh();
       const next = act.deleteMyAccount(current);
       maintenance.eraseOwner(current.me!.id);
+      lending.eraseAccount(current.me!.id);
       keep(next);
       await value.signOut();
     },

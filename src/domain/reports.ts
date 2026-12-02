@@ -9,10 +9,11 @@ import { charCount, MAX_REASON } from './chat';
 import { isAnyBoard } from './social/help';
 import type { Member, Position } from './types';
 
-export const REPORT_KINDS = ['listing', 'build_update', 'nomination', 'mechanic', 'profile', 'help_post', 'informal_plan'] as const;
+export const REPORT_KINDS = ['listing', 'build_update', 'nomination', 'mechanic', 'profile', 'help_post', 'informal_plan', 'lending_item'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_KIND_LABEL: Record<ReportKind, string> = {
+  lending_item: 'Lending item',
   listing: 'Listing',
   build_update: 'Build update',
   nomination: 'Nomination',
@@ -62,6 +63,7 @@ export const NOT_MEMBER_BOARD = 'Only that member’s chapter board can do that.
 export const REASON_TOO_LONG = 'Keep the reason under 500 characters.';
 
 const MISSING: Record<ReportKind, string> = {
+  lending_item: 'This item or loan is unavailable.',
   informal_plan: 'That catch-up is unavailable.',
   help_post: 'That post is no longer available.',
   listing: 'No such listing.',
@@ -71,6 +73,7 @@ const MISSING: Record<ReportKind, string> = {
   profile: 'That member no longer exists.',
 };
 const GONE: Record<ReportKind, string> = {
+  lending_item: 'This item or loan is unavailable.',
   informal_plan: 'That catch-up is unavailable.',
   help_post: 'That post has been taken down.',
   listing: 'That listing has been taken down.',
@@ -80,6 +83,7 @@ const GONE: Record<ReportKind, string> = {
   profile: 'They’re not an approved member.',
 };
 const OWN: Record<ReportKind, string> = {
+  lending_item: 'You cannot report your own item.',
   informal_plan: 'You can’t report your own catch-up.',
   help_post: 'You can’t report your own post.',
   listing: 'You can’t report your own listing.',

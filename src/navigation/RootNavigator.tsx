@@ -95,6 +95,8 @@ import { BirthdayScreen, OnThisDayScreen } from '../screens/social';
 import { EditMechanicScreen, MechanicScreen, MySkillsScreen, WhoCanHelpScreen } from '../screens/help';
 import { EditListingScreen, ListingScreen, SwapSellScreen } from '../screens/swap';
 import { HelpPostsScreen, HelpPostDetailScreen, HelpPostEditScreen } from '../screens/helpPosts';
+import { LendingLibraryScreen, LendingItemScreen, MyLoansScreen, LendingLoanScreen } from '../screens/lending';
+import { EditLendingItemScreen } from '../screens/lendingItemForm';
 import { InformalPlansScreen, InformalPlanScreen, InformalPlanEditScreen } from '../screens/informalPlans';
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
 import { EditHistoryEntryScreen, EditHonourScreen, HistoryScreen } from '../screens/history';
@@ -624,6 +626,11 @@ export function RootNavigator() {
             <Stack.Screen name="DocumentSignoffs" component={DocumentSignoffsScreen} options={{ title: 'Who’s signed' }} />
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
             <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
+            <Stack.Screen name="LendingLibrary" component={LendingLibraryScreen} options={{ title: 'Borrow gear' }} />
+            <Stack.Screen name="LendingItem" component={LendingItemScreen} options={{ title: 'Lending item' }} />
+            <Stack.Screen name="EditLendingItem" component={EditLendingItemScreen} options={({ route }) => ({ title: route.params.id ? 'Edit item' : 'Offer an item' })} />
+            <Stack.Screen name="MyLoans" component={MyLoansScreen} options={{ title: 'My borrowing & lending' }} />
+            <Stack.Screen name="LendingLoan" component={LendingLoanScreen} options={{ title: 'Loan record' }} />
             <Stack.Screen name="InformalPlans" component={InformalPlansScreen} options={{ title: 'Catch-ups' }} />
             <Stack.Screen name="InformalPlan" component={InformalPlanScreen} options={{ title: 'Catch-up' }} />
             <Stack.Screen name="InformalPlanEdit" component={InformalPlanEditScreen} options={({ route }) => ({ title: route.params.id ? 'Edit catch-up' : 'New catch-up' })} />

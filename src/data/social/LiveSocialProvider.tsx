@@ -109,6 +109,9 @@ import { SocialContext, type SocialContextValue } from './socialContext';
 import { reportContentProblem, type ContentReport, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
 import { findReportTarget } from './demoSocialActions';
 import { helpPostFromRow, helpPostPageFromJson, helpPostQueryArgs, helpPostSaveArgs, helpPostStatusArgs } from './helpPostsApi';
+import { reportLendingLive } from '../lending/lendingReports';
+import { lendingTransport } from '../lending/lendingLive';
+import { useLendingHub } from '../lending/LendingHub';
 
 /** A content report as content_reports() hands it over. */
 interface ContentReportJson {
@@ -143,6 +146,7 @@ async function call(fn: string, args: Record<string, unknown>): Promise<unknown>
 }
 
 export function LiveSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
+  const lending = useLendingHub();
   const { me, data: club, today } = useClub();
   const [ready, setReady] = useState(false);
   const [helpPostsRevision, setHelpPostsRevision] = useState(0);
@@ -521,6 +525,19 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
     // Member content rules
     myOpenReports,
     reportContent: async (kind, targetId, reason) => {
+      if(kind==='lending_item') {
+        refuse(memberProblem(me));const current=planOwner();
+        const guard=()=>{if(!current())throw new Error('Your account changed. Open Borrow gear again.');};
+        await reportLendingLive({auth:db().auth,transport:(token,g)=>lendingTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,g)},me!,guard,targetId,reason);guard();
+        setMyOpenReports(prior=>prior.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?prior:[...prior,{kind:'lending_item',targetId}]);lending.changed();
+        // The report is confirmed. A queue refresh failure cannot undo the local hide or present submission as failed.
+        try {
+          const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];guard();
+          const fresh=mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id}));
+          setMyOpenReports(fresh.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?fresh:[...fresh,{kind:'lending_item',targetId}]);
+        }catch{/* Keep the confirmed target hidden until a later successful refresh. */}
+        return;
+      }
       if(kind==='informal_plan'){
         refuse(memberProblem(me));const current=planOwner();
         await reportPlanContent(planDb(),me!,current,targetId,reason);
@@ -538,7 +555,9 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
       return (((await call('content_reports', {})) ?? []) as ContentReportJson[]).map(toContentReport);
     },
     resolveContentReport: async (id, remove) => {
-      await call('resolve_content_report', { p_report: id, p_remove: remove });
+      const current=planOwner();await planCall('resolve_content_report', { p_report: id, p_remove: remove },current);
+      if(!current())throw new Error('Your account changed. Open the reports again.');
+      lending.changed();
       setHelpPostsRevision(v => v + 1);
       setPlansRevision(v => v + 1);
       await load();

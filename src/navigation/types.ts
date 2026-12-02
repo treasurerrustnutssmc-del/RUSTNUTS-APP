@@ -157,6 +157,11 @@ export type RootParams = {
   OnThisDay: undefined;
   WhoCanHelp: undefined;
   HelpPosts: undefined;
+  LendingLibrary: undefined;
+  LendingItem: { id: string };
+  EditLendingItem: { id?: string };
+  MyLoans: undefined;
+  LendingLoan: { id: string };
   InformalPlans: undefined;
   InformalPlan: { id: string };
   InformalPlanEdit: { id?: string };

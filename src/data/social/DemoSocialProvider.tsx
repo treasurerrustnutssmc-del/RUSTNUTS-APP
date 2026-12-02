@@ -1,7 +1,7 @@
 // Demo build: made-up social data held in memory. Every action goes through demoSocialActions,
 // which applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
-import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { newClientRef } from '../../domain/shopCart';
 import { planPage, planView, type PlanAccess } from '../../domain/social/informalPlans';
 import { createPlan, editPlan, answerPlan, cancelPlan, emptyPlanStore } from './informalPlansDemo';
@@ -16,17 +16,32 @@ import * as act from './demoSocialActions';
 import { demoSocialData } from './demoSocialData';
 import { SocialContext, type SocialContextValue } from './socialContext';
 import { DemoBlockContext } from '../chat/demoBlockContext';
+import { DemoLendingReportsContext, useLendingHub } from '../lending/LendingHub';
+import { reportLendingDemo, resolveLendingDemo } from '../lending/lendingReports';
+import { createLendingLifecycle } from '../lending/lendingLifecycle';
 
 export function DemoSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
   const { data, me, today, demoClearBio } = useClub();
+  const lending = useLendingHub();
   // Seeded for the demo session's day, the same instant the club and the chats are built for.
-  const [social, setSocial] = useState<act.SocialData>(() => demoSocialData(melbourneDate(demoSession.now().toISOString())));
+  const [social, setSocialState] = useState<act.SocialData>(() => demoSocialData(melbourneDate(demoSession.now().toISOString())));
+  const gearReports=useSyncExternalStore(lending.subscribe,lending.demoReports,lending.demoReports);
   const [helpPostsRevision, setHelpPostsRevision] = useState(0);
   const [plansRevision, setPlansRevision] = useState(0);
   const currentMember = useRef(me);
   const socialRef = useRef(social);
+  const setSocial=(next:act.SocialData)=>{
+    socialRef.current=next;setSocialState(next);
+  };
   useLayoutEffect(()=>{currentMember.current=me;socialRef.current=social;},[me,social]);
   const allDemoBlocks = useContext(DemoBlockContext);
+  const [lendingAuthority]=useState(createLendingLifecycle);
+  useEffect(()=>()=>lendingAuthority.invalidate(),[lendingAuthority]);
+  const lendingSource=JSON.stringify([me?.chapterId,data.members.map(m=>[m.id,m.approval,m.status,m.chapterId]),data.positions,allDemoBlocks]);
+  lendingAuthority.update({actor:me?.id??null,allowed:!memberProblem(me),mode:'demo',source:lendingSource});
+  let reportGuard:()=>void;try{reportGuard=lendingAuthority.capture();}catch(error){reportGuard=()=>{throw error;};}
+  const lendingCurrent=useRef({me,data,today,blocks:allDemoBlocks});
+  useLayoutEffect(()=>{lendingCurrent.current={me,data,today,blocks:allDemoBlocks};},[me,data,today,allDemoBlocks]);
   const ctx = (): act.SocialCtx => ({ social, club: data, me, today, blocks: allDemoBlocks, now: demoSession.now().toISOString() });
   const planAccess = (): PlanAccess => ({ me, members:data.members,blocks:allDemoBlocks,reports:social.contentReports.filter(r=>r.reporterId===me?.id&&!r.resolvedAt) });
   const updatePlans = (store: ReturnType<typeof emptyPlanStore>) => { const next = {...socialRef.current,informalPlans:store}; socialRef.current=next;setSocial(next);setPlansRevision(v=>v+1); };
@@ -159,10 +174,22 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
     answerInvite: async (input) => setSocial(act.answerInvite(ctx(), input)),
     archiveInvite: async (id) => setSocial(act.archiveInvite(ctx(), id)),
     // Member content rules
-    myOpenReports: act.myOpenContentReports(me?.id, social),
-    reportContent: async (kind, targetId, reason) => setSocial(act.reportContent(ctx(), kind, targetId, reason).social),
-    contentReports: async () => act.contentReportsFor(me, social, data),
+    myOpenReports: act.myOpenContentReports(me?.id, {...social,contentReports:[...social.contentReports,...gearReports]}),
+    reportContent: async (kind, targetId, reason) => {
+      if(kind==='lending_item') {
+        reportGuard();const current=lendingCurrent.current;
+        const contentReports=reportLendingDemo({me:current.me,members:current.data.members,authIds:current.data.members.map(m=>m.id),blocks:current.blocks,reports:[],today:current.today},lending.state,lending.demoReports(),targetId,reason,demoSession.now().toISOString(),newClientRef());
+        lending.saveDemoReports(contentReports);return;
+      }
+      setSocial(act.reportContent(ctx(), kind, targetId, reason).social);
+    },
+    contentReports: async () => act.contentReportsFor(me,{...social,contentReports:[...social.contentReports,...lending.demoReports()]},data).map(lending.boardReport),
     resolveContentReport: async (id, remove) => {
+      if(lending.demoReports().some(r=>r.id===id)) {
+        reportGuard();const current=lendingCurrent.current;
+        const contentReports=resolveLendingDemo(current.me,current.data,lending.demoReports(),lending.state,id,remove,demoSession.now().toISOString());
+        lending.saveDemoReports(contentReports);return;
+      }
       const result = act.resolveContentReport(ctx(), id, remove);
       setSocial(result.social);
       setHelpPostsRevision(v => v + 1);
@@ -176,5 +203,6 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
     bragPhotoUrl: listingPhotoUrl,
     refresh: async () => {},
   };
-  return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
+  const lendingReports=gearReports.filter(r=>!r.resolvedAt).map(r=>({targetId:r.targetId,reporterId:r.reporterId}));
+  return <DemoLendingReportsContext.Provider value={lendingReports}><SocialContext.Provider value={value}>{children}</SocialContext.Provider></DemoLendingReportsContext.Provider>;
 }

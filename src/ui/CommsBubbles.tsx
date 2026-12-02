@@ -49,7 +49,9 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
         route?.name === 'InformalPlan' || route?.name === 'InformalPlanEdit' || route?.name === 'MyPlans' ||
         route?.name === 'BikeMaintenance' || route?.name === 'BikeMaintenanceBook' ||
         route?.name === 'BikeMaintenanceEntry' || route?.name === 'BikeMaintenanceTask' ||
-        route?.name === 'BikeMaintenanceOdometer',
+        route?.name === 'BikeMaintenanceOdometer' || route?.name === 'LendingLibrary' ||
+        route?.name === 'MyLoans' || route?.name === 'LendingItem' ||
+        route?.name === 'LendingLoan' || route?.name === 'EditLendingItem',
       ready: !!route,
       rideId: route?.name === 'LiveRide' ? ((route.params as { rideId?: string } | undefined)?.rideId ?? null) : null,
       clearScreen: route?.name === 'MediaViewer' || route?.name === 'RideIncidents' ||

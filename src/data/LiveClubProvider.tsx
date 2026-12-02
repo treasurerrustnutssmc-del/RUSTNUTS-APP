@@ -3,6 +3,8 @@
 // checks the same rules first only so members get a clear message without a round trip.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLendingHub } from './lending/LendingHub';
+import { deleteBoundAccount } from './accountDeletion';
 import {
   accessLevel, appointProblem, endTermProblem, renewAuditorProblem, restoreAccessProblem, setRoadNameProblem, suspendAccessProblem,
   // Acting roles
@@ -91,13 +93,13 @@ import { agmDateProblem, recordAgmProblem } from '../domain/clubYear';
 import { financesAsSeenBy } from '../domain/financePrivacy';
 import { forFamily } from './familyData'; // Family view
 import { refreshError, sessionView } from './session';
-import { friendlyError, supabase } from './supabase';
+import { accountAuthStorage, friendlyError, supabase } from './supabase';
 import { isReviewerCode, isReviewerEmail } from '../domain/reviewer'; // Store review demo
 import { appMode } from './reviewMode';
 // Lane E: offline
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { SUPABASE_URL } from './config';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config';
 import { authStorageKeys, createClubCache, isConnectionError, startupUser } from './offlineCache';
 // Lane E: notifications
 import { completePrefs } from '../domain/notifications'; // Lane E: notifications
@@ -141,6 +143,7 @@ const ok = <T extends { error: { message?: string; code?: string } | null }>(r: 
 };
 
 export function LiveClubProvider({ children }: { children: React.ReactNode }) {
+  const lending = useLendingHub();
   const [raw, setData] = useState<ClubData>(EMPTY_DATA);
   const [userId, setUserId] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
@@ -176,10 +179,10 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     setSavedAt(saved.savedAt);
   }, []);
   /** Signed out: nothing of theirs stays on the phone or on screen, and no load still running can save it back. */
-  const forget = useCallback(() => {
+  const forget = useCallback((clearCache=true) => {
     latest.current++;
     knownPrefs.current = undefined; // Lane E: notifications
-    clubCache.clear();
+    if(clearCache)clubCache.clear();
     setData(EMPTY_DATA);
     setLoadedFor(null);
     setSavedAt(null);
@@ -272,7 +275,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       setUserId(uid);
       setAuthEmail(session?.user.email ?? null);
       if (!uid) setJustApplied(false);
-      if (!uid) forget(); // Lane E: offline
+      if (!uid) forget(!accountAuthStorage().erasing()); // Confirmed deletion already cleared only its own cache.
       // Run outside the auth callback, as Supabase recommends.
       setTimeout(() => {
         reload(uid);
@@ -390,8 +393,14 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
 
     // Delete my account. The database deletes this phone's push registration with the rest.
     deleteMyAccount: async () => {
-      ok(await supabase().rpc('delete_my_account'));
-      await leave();
+      const actor = requireUser();
+      const generation=authGeneration.current;
+      const guard=()=>{if(currentUser.current!==actor||authGeneration.current!==generation)throw new Error('Your account changed. Open account settings again.');};
+      await deleteBoundAccount({actor,guard,auth:supabase().auth,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,storage:accountAuthStorage(),
+        erase:id=>lending.eraseAccount(id),clearCache:id=>clubCache.clearFor(id),onCleared:()=>{
+          guard();latest.current++;knownPrefs.current=undefined;setData(EMPTY_DATA);setLoadedFor(null);setSavedAt(null);showing.current=null;onSavedCopy.current=false;
+          authGeneration.current++;currentUser.current=null;setUserId(null);setAuthEmail(null);setJustApplied(false);
+        }});
     },
 
     refresh,
