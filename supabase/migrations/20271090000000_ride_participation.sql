@@ -251,6 +251,10 @@ create table private.participation_records (
 );
 create index participation_desk_page on private.participation_records(ride_id, sequence desc);
 create index participation_rate_window on private.participation_records(ride_id, accepted_at);
+-- Every foreign key gets a covering index (performance_test.sql).
+create index participation_forms_terms on private.participation_forms(terms_version);
+create index participation_forms_opener on private.participation_forms(opened_by);
+create index participation_records_form on private.participation_records(ride_id, version);
 alter table private.participation_terms enable row level security;
 alter table private.participation_forms enable row level security;
 alter table private.participation_records enable row level security;

@@ -77,7 +77,7 @@ test('public event visibility requires both a publishable ride and guest sign-up
 });
 
 test('archived database terms match every app declaration and acknowledgement verbatim', () => {
-  const sql = readFileSync('supabase/migrations/20271080000000_ride_participation.sql', 'utf8');
+  const sql = readFileSync('supabase/migrations/20271090000000_ride_participation.sql', 'utf8');
   const archive = JSON.parse(sql.split('$archive$')[1]);
   assert.equal(archive.version, TERMS_VERSION);
   for (const role of ['adult_rider', 'adult_pillion', 'guardian'] as const) {

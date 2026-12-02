@@ -11,6 +11,7 @@ create table private.ride_incidents (
   unique (reported_by, request_id)
 );
 create index ride_incidents_by_ride on private.ride_incidents(ride_id, recorded_at desc);
+create index ride_incidents_captain on private.ride_incidents(captain_principal);
 alter table private.ride_incidents enable row level security;
 revoke all on private.ride_incidents from public, anon, authenticated;
 
@@ -19,8 +20,8 @@ revoke all on private.ride_incidents from public, anon, authenticated;
 create function private.ride_incident_duty(p_ride uuid)
 returns table(authority text, principal uuid) language sql stable security definer set search_path = '' as $$
   with active as (
-    select * from public.positions where ended_on is null and started_on <= private.club_date()
-      and (acting_until is null or acting_until >= private.club_date())
+    -- Through the acting-roles view (acting_test.sql guards direct reads of positions).
+    select * from private.held_positions where started_on <= private.club_date()
   ), duty as (
     select p.* from active p where not exists (select 1 from active c where c.covers = p.id)
   ), chapter_presidents as (
@@ -122,8 +123,8 @@ begin
   -- Most members hold no relevant seat and have never captained a ride. Avoid inspecting
   -- the historical calendar in that case. The per-event duty check remains authoritative.
   if not exists (select 1 from public.ride_crew where member_id=auth.uid() and role='road_captain')
-    and not exists (select 1 from public.positions where member_id=auth.uid() and ended_on is null and started_on <= private.club_date()
-      and (acting_until is null or acting_until >= private.club_date()) and role in ('road_captain','sergeant_at_arms','vice_president','president','nec_chair')) then
+    and not exists (select 1 from private.held_positions where member_id=auth.uid() and started_on <= private.club_date()
+      and role in ('road_captain','sergeant_at_arms','vice_president','president','nec_chair')) then
     return jsonb_build_object('rides','[]'::jsonb,'earlier',null);
   end if;
   return (
