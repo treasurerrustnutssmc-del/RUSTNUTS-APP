@@ -30,17 +30,23 @@ test('the shop’s admin screen is for the people who run the shop and the books
   assert.equal(seesShopAdmin(null, d), false);
 });
 
-test('orders sort into held, waiting for payment, to hand over and done, oldest first while open', () => {
+test('orders sort into held, waiting for payment, waiting for Monday’s order, at the supplier and done, oldest first while open', () => {
   const orders = [
     order('a', 'sent', '2026-10-03T00:00:00Z'), order('b', 'held', '2026-10-02T00:00:00Z'), order('c', 'paid', '2026-10-01T00:00:00Z'),
     order('d', 'sent', '2026-10-01T00:00:00Z'), order('e', 'posted', '2026-09-01T00:00:00Z'), order('f', 'cancelled', '2026-10-05T00:00:00Z'),
-    order('g', 'collected', '2026-10-04T00:00:00Z'),
+    order('g', 'collected', '2026-10-04T00:00:00Z'), order('h', 'at_supplier', '2026-10-06T00:00:00Z'),
+    order('i', 'at_supplier', '2026-09-30T00:00:00Z'), order('j', 'paid', '2026-09-29T00:00:00Z'),
   ];
   const q = shopQueues(orders);
   assert.deepEqual(q.held.map((o) => o.id), ['b']);
   assert.deepEqual(q.awaitingPayment.map((o) => o.id), ['d', 'a']);
-  assert.deepEqual(q.toHandOver.map((o) => o.id), ['c']);
+  assert.deepEqual(q.awaitingSupplier.map((o) => o.id), ['j', 'c'], 'paid, waiting for the next Monday’s order');
+  assert.deepEqual(q.atSupplier.map((o) => o.id), ['i', 'h']);
   assert.deepEqual(q.done.map((o) => o.id), ['f', 'g', 'e']);
+  assert.equal('toHandOver' in q, false, 'replaced by the two supplier queues');
+  // Every status lands somewhere: nothing is lost between the queues.
+  const placed = [...q.held, ...q.awaitingPayment, ...q.awaitingSupplier, ...q.atSupplier, ...q.done];
+  assert.equal(placed.length, orders.length);
 });
 
 test('sizes and colours typed with commas, trimmed, blanks dropped', () => {

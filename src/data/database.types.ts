@@ -819,6 +819,7 @@ export type Database = {
       save_delivery_address: { Args: { p_street: string; p_suburb: string; p_state: string; p_postcode: string }; Returns: undefined };
       pay_shop_order: { Args: { p_order: string; p_paid_on: string; p_cents: number }; Returns: string };
       hand_over_shop_order: { Args: { p_order: string }; Returns: undefined };
+      mark_shop_order_at_supplier: { Args: { p_order: string }; Returns: undefined };
       set_shop_design: {
         Args: { p_id: string | null; p_name: string; p_eligibility: string; p_blurb: string; p_sort: number; p_on_sale: boolean };
         Returns: string;

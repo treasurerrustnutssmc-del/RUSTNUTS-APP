@@ -340,6 +340,8 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       return r.id;
     },
     handOverShopOrder: async (id) => keep(shop.handOverShopOrder(fresh(), id)),
+    markShopOrderAtSupplier: async (id) => keep(shop.markShopOrderAtSupplier(fresh(), id)),
+
     resendShopOrder: async (id) => {
       keep(shop.resendShopOrder(fresh(), id));
       return 'sent';
