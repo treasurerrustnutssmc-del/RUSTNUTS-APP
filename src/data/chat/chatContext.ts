@@ -7,6 +7,8 @@ import type { Album, GalleryItem } from '../../domain/gallery';
 import type { SeenRead } from '../../domain/chatSeen';
 import type { Ride, RideCategory } from '../../domain/types';
 import type { PhotoBefore, PhotoCursor } from './photoCursor';
+import type { AlbumCursor, AlbumSearch, GallerySearch } from '../../domain/gallerySearch';
+import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from './gallerySearch';
 
 export interface ChatSummary {
   conversation: Conversation;
@@ -111,6 +113,8 @@ export interface ChatContextValue {
   conversation: (chatId: string) => Conversation | undefined;
   /** What's loaded of a chat, oldest first, without anyone I've blocked or anything I've reported. */
   messages: (chatId: string) => Message[];
+  /** Reads one current message without inserting it into a paginated chat history. */
+  lookupMessage: (messageId: string) => Promise<Message | null>;
   hasOlder: (chatId: string) => boolean;
   /** True once a chat's newest page has arrived since it was last opened. */
   pageLoaded: (chatId: string) => boolean;
@@ -155,6 +159,9 @@ export interface ChatContextValue {
   reports: () => Promise<ReportView[]>;
   resolveReport: (reportId: string, remove: boolean) => Promise<void>;
   photos: (before?: PhotoBefore) => Promise<FeedItem[]>;
+  searchPhotos: (search: Partial<GallerySearch>, before?: PhotoCursor) => Promise<GalleryPhotoPage>;
+  searchAlbums: (search: Partial<AlbumSearch>, before?: AlbumCursor) => Promise<RideAlbumPage>;
+  searchOptions: () => Promise<GallerySearchOptions>;
   rideWalls: () => Promise<RideWall[]>;
   rideWall: (rideId: string) => Promise<{ ride: Ride; chatId: string | null; media: FeedItem[] }>;
   /** The gallery: adds photos and videos straight to Photos; gives how many went in. */

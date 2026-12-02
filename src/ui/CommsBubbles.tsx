@@ -153,7 +153,9 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
     ? rideInCommsLayout(usableHeight, ROW, bubbles.length, insets.bottom, space.sm)
     : { reserved: 0, scrollHeight: null };
   const bottomLimit = usableHeight - insets.bottom - (screen.ridePlanning ? space.sm : 96) - ROW * Math.max(1, bubbles.length);
-  const defaultY = Math.max(top, screen.ridePlanning ? usableHeight - reserved : Math.round(height * 0.42) - ROW);
+  // Park low by default so the first heading, form fields and primary actions stay clear.
+  // The per-ride controls remain visible and draggable above the tab bar.
+  const defaultY = Math.max(top, screen.ridePlanning ? usableHeight - reserved : bottomLimit);
   const minY = top - defaultY;
   const maxY = Math.max(minY, bottomLimit - defaultY);
   const pan = useMemo(() => {

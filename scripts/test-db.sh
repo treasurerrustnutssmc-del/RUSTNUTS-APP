@@ -626,6 +626,30 @@ done
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_test.sql"
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_cursor_test.sql"
+# Search and older ride albums use isolated gallery fixtures.
+"${PSQL[@]}" -c "create database rustnuts_gallery_search" >/dev/null
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_gallery_search -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/gallery_search_test.sql"
+# Private Saved references have their own permission and lifecycle fixtures.
+"${PSQL[@]}" -c "create database rustnuts_member_bookmarks" >/dev/null
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_member_bookmarks -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/member_bookmarks_test.sql"
+# Public charity discovery and booking remain separate from membership/declarations.
+"${PSQL[@]}" -c "create database rustnuts_guest_charity" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_guest_charity -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/guest_charity_events_test.sql"
 # Website visitor counts (site-api), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_site_visits" >/dev/null
 "${PSQL[@]}" -d rustnuts_site_visits -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null

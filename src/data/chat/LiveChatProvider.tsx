@@ -20,6 +20,7 @@ import {
 } from './chatContext';
 import { sortSummaries, withoutBlocked } from './chatList';
 import { photoPageRequest } from './photoCursor';
+import { createGallerySearchApi } from './gallerySearchApi';
 import {
   goneMedia,
   mergeMessages,
@@ -378,6 +379,15 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     reportedMessageIds,
     conversation,
     messages: (chatId) => withoutBlocked(pages[chatId] ?? [], blocks, meId).filter((m) => !reportedMessageIds.includes(m.id)),
+    lookupMessage: async (messageId) => {
+      // Read independently: merging a lone old message would make loadOlder skip the gap before it.
+      const { data, error } = await db().from('messages').select(POLL_FIELDS).eq('id', messageId).maybeSingle();
+      if (error) throw friendlyError(error);
+      if (!data) return null;
+      const message = toMessage(data as unknown as MessageRow);
+      return message.removedAt || reportedMessageIds.includes(messageId) ||
+        blocks.some(block => block.blockerId === meId && block.blockedId === message.authorId) ? null : message;
+    },
     hasOlder: (chatId) => older[chatId] ?? false,
     pageLoaded: (chatId) => fresh[chatId] === true,
     seenReads: (chatId) => seen[chatId],
@@ -505,6 +515,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       const request = photoPageRequest(before);
       return ((await rpc<FeedJson[]>(request.name, request.args)) ?? []).map(toFeedItem);
     },
+    ...createGallerySearchApi(rpc),
     rideWalls: async () => {
       const walls = await rpc<{ ride: RideJson; chat_id: string | null; count: number; cover: FeedJson | null }[]>('ride_walls');
       return (walls ?? []).map((w) => ({ ride: toRide(w.ride), chatId: w.chat_id, count: w.count, cover: w.cover && toFeedItem(w.cover) }));

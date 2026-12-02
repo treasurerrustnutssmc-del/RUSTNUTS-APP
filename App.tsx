@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
+import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 // Stage 7: social extras
 import { SocialProvider } from './src/data/social/SocialProvider';
 // Lane E: ride comms
@@ -90,9 +91,11 @@ export default function App() {
         <RideVoiceProvider>
           {/* Stage 7: social extras */}
           <SocialProvider>
-            <ToastProvider>
-              <Shell />
-            </ToastProvider>
+            <MemberBookmarksProvider>
+              <ToastProvider>
+                <Shell />
+              </ToastProvider>
+            </MemberBookmarksProvider>
           </SocialProvider>
         </RideVoiceProvider>
       </ChatProvider>

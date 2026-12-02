@@ -5,7 +5,7 @@
 import {
   cleanJob, cleanJobs, saveCharityProblem, signupProblem, withdrawCharityProblem, type CharityInput, type SignupInput,
 } from '../domain/charity';
-import { ALREADY_SIGNED_UP, cleanWebsiteSignup, removeWebsiteSignupProblem, websiteSignupProblem, type WebsiteSignupInput } from '../domain/websiteSignups';
+import { ALREADY_SIGNED_UP, NOT_ON_WEBSITE, cleanWebsiteSignup, removeWebsiteSignupProblem, websiteSignupProblem, type WebsiteSignupInput } from '../domain/websiteSignups';
 import type { ClubData } from '../domain/types';
 import { NotAllowedError } from './clubContext';
 import type { DemoCtx } from './demoActions';
@@ -34,6 +34,8 @@ export function saveCharity(ctx: DemoCtx, rideId: string, input: CharityInput): 
 export function bookGuestPlace(ctx: DemoCtx, rideId: string, input: WebsiteSignupInput): ClubData {
   const ride = ctx.data.rides.find(r => r.id === rideId);
   const charity = ctx.data.charityRides?.find(r => r.rideId === rideId);
+  if (!ride || !(ride.source === 'feed' || ride.website === true)
+      || ctx.data.rideCalls?.some(call => call.rideId === rideId && call.state !== 'on')) refuse(NOT_ON_WEBSITE);
   const now = nowOf(ctx);
   const clean = cleanWebsiteSignup(input);
   refuse(websiteSignupProblem(ride, charity, clean, ctx.data, now, ctx.today));

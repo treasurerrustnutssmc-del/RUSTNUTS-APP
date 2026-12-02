@@ -8,7 +8,7 @@ const chat = fs.readFileSync(path.resolve(import.meta.dirname, 'chat.tsx'), 'utf
 const bits = fs.readFileSync(path.resolve(import.meta.dirname, '../ui/ChatBits.tsx'), 'utf8');
 
 test('the Chat list header icons say what they do', () => {
-  assert.match(chat, /label="Photos and ride walls" caption="Photos"/);
+  assert.match(chat, /label="Photos and ride albums" caption="Photos"/);
   assert.match(chat, /label="New group" caption="New group"/);
   assert.match(chat, /label="New private chat" caption="Message"/);
   assert.match(bits, /caption\?: string/);

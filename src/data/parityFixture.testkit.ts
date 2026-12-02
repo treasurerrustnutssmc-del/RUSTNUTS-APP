@@ -18,6 +18,7 @@ import type {
 } from '../domain/types';
 import { runDemoAction, type DemoAction } from './demoActions';
 import { rideInDetailsProblem } from '../domain/rideInTogether';
+import { bookmarkProblem, type BookmarkKind } from '../domain/memberBookmarks';
 import { settleActing } from '../domain/acting'; // Acting roles
 // Stage 4
 import { addDays } from '../domain/dates';
@@ -772,6 +773,11 @@ function demoAnswerOf(c: ParityCase): string | null {
   const data = c.noRoadRules ? { ...fixed, roadRules: [], roadRulesSignoffs: [] } : fixed;
   const me = data.members.find((m) => m.id === c.as) ?? null;
   try {
+    if (c.action === 'setBookmark') {
+      const chat = fixtureChat();
+      return bookmarkProblem(me, { kind: c.kind as BookmarkKind, targetId: String(c.target) }, c.saved === true,
+        { club: data, conversations: chat.conversations, messages: chat.messages, blocks: chat.blocks, reportedMessageIds: [] });
+    }
     if (c.action === 'offerRideIn') {
       const ride = data.rides.find(r => r.id === c.ride)!;
       const depart = new Date(Date.parse(ride.startsAt) - Number(c.minutesBefore) * 60000);

@@ -28,6 +28,7 @@ import * as audit from './auditActions'; // National Auditor
 import * as shop from './shopActions'; // The club shop
 import * as acting from './actingActions'; // Acting roles
 import { useClubToday } from './useClubToday';
+import { listGuestCharityEvents } from './guestCharityApi';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   // Lane E: live ride. The demo gains a ride that's on right now, so live mode can be tried.
@@ -247,6 +248,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     signUpCharity: async (rideId, input) => keep(charity.signUpCharity(fresh(), rideId, input)),
     withdrawCharity: async (rideId) => keep(charity.withdrawCharity(fresh(), rideId)),
     bookGuestPlace: async (rideId, input) => keep(charity.bookGuestPlace(fresh(), rideId, input)),
+    listGuestCharityEvents: (rideId) => listGuestCharityEvents(rideId, fresh()),
     removeWebsiteSignup: async (id) => keep(charity.removeWebsiteSignup(fresh(), id)),
     askSwap: async (rideId, toId, note) => {
       const result = planning.askSwap(fresh(), rideId, toId, note);

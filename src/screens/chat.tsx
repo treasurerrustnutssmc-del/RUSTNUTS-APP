@@ -81,6 +81,7 @@ import {
 import { AiConsentCard } from '../ui/AiConsentCard';
 import { MemberRow } from '../ui/MemberBits';
 import { MemberAvatar } from '../ui/MemberAvatar';
+import { SaveItemButton } from '../ui/SaveItemButton';
 import {
   Body,
   Button,
@@ -161,7 +162,7 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
     navigation.setOptions({
       headerRight: () => (
         <Row style={{ gap: 2, marginRight: space.sm }}>
-          {family ? null : <IconButton icon="images-outline" label="Photos and ride walls" caption="Photos" onPress={() => navigation.navigate('Photos')} />}
+          {family ? null : <IconButton icon="images-outline" label="Photos and ride albums" caption="Photos" onPress={() => navigation.navigate('Photos')} />}
           {mayGroup ? <IconButton icon="people-outline" label="New group" caption="New group" onPress={() => navigation.navigate('NewGroup')} /> : null}
           {mayMessage ? <IconButton icon="create-outline" label="New private chat" caption="Message" onPress={() => navigation.navigate('NewChat')} /> : null}
         </Row>
@@ -727,6 +728,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
               })}
             />
             <View style={styles.actionRow}>
+              <SaveItemButton item={{ kind: 'message', targetId: m.id }} />
               <ActionChip label="Reply" icon="arrow-undo-outline" onPress={() => { if (editing) stopEdit(); setReplyTo(m); setSelected(null); input.current?.focus(); }} />
               {editable ? <ActionChip label="Edit" icon="create-outline" onPress={() => startEdit(m)} /> : null}
               {moderator ? (
@@ -1761,7 +1763,7 @@ export function RideChatRows({ rideId, onOpenChat, onOpenWall }: { rideId: strin
             chat.rideChat(rideId).then(onOpenChat, (e: Error) => setError(e.message))
           }
         />
-        <ListRow last left={<IconBadge icon="images-outline" />} title="Ride wall" subtitle="Photos from this ride’s chat." onPress={onOpenWall} />
+        <ListRow last left={<IconBadge icon="images-outline" />} title="Ride album" subtitle="Photos from this ride’s chat." onPress={onOpenWall} />
       </Card>
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </Stack>

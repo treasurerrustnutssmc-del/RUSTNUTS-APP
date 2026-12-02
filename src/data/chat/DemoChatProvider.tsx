@@ -2,7 +2,7 @@
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { canSeeReport, withParent, type MessageMedia } from '../../domain/chat';
+import { canSeeReport, readProblem, withParent, type MessageMedia } from '../../domain/chat';
 import { cleanAnswers } from '../../domain/chatPolls';
 import type { ClubData } from '../../domain/types';
 import { NotAllowedError, useClub } from '../clubContext';
@@ -11,6 +11,7 @@ import { cleanCaption, isSitePhotoEditor } from '../../domain/sitePhotos';
 import { demoSitePhotoCrew } from '../sitePhotosData';
 import { ChatContext, type Attachment, type ChatContextValue, type ReportView } from './chatContext';
 import { feedFrom, listFor, rideWallFrom, rideWallsFrom, withoutBlocked } from './chatList';
+import { gallerySearchFrom, galleryOptionsFrom, rideAlbumsFrom } from './gallerySearch';
 import * as act from './demoChatActions';
 import { demoSession } from '../reviewMode';
 import { DEMO_PREVIEWS, demoChatData, demoPastRides } from './demoChatData';
@@ -69,6 +70,12 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     conversation: (chatId) => withParent(chat.conversations.find((c) => c.id === chatId), chat.conversations),
     messages: (chatId) =>
       withoutBlocked(chat.messages.filter((m) => m.conversationId === chatId), chat.blocks, me?.id ?? null).filter((m) => !reportedMessageIds.includes(m.id)),
+    lookupMessage: async (messageId) => {
+      const message = chat.messages.find(item => item.id === messageId);
+      const conversation = withParent(chat.conversations.find(item => item.id === message?.conversationId), chat.conversations);
+      return !message || message.removedAt || readProblem(me, conversation, club) || reportedMessageIds.includes(messageId) ||
+        myBlocks.some(block => block.blockedId === message.authorId) ? null : message;
+    },
     hasOlder: () => false,
     pageLoaded: () => true,
     seenReads: (chatId) => {
@@ -139,6 +146,9 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       }),
     resolveReport: async (reportId, remove) => setChat(act.resolveReport(ctx(), reportId, remove)),
     photos: async (before) => feedFrom(chat, club, me, before),
+    searchPhotos: async (search, before) => gallerySearchFrom(chat, club, me, search, before),
+    searchAlbums: async (search, before) => rideAlbumsFrom(chat, club, me, search, today, before),
+    searchOptions: async () => galleryOptionsFrom(chat, club, me, today),
     rideWalls: async () => rideWallsFrom(chat, club, me),
     rideWall: async (rideId) => rideWallFrom(chat, club, me, rideId),
     addToGallery: async (add) => {

@@ -23,6 +23,7 @@ import { NewPollScreen, PollVotesScreen } from '../screens/chatPolls';
 import { MediaViewerScreen, PhotosScreen, RideWallScreen } from '../screens/photos';
 import { PickWebsitePhotoScreen, WebsitePhotosScreen } from '../screens/sitePhotos'; // club photos on the website
 import { EditBikeScreen, EditContactScreen, EditProfileScreen, MeScreen } from '../screens/me';
+import { SavedItemsScreen, SavedMessageScreen } from '../screens/savedItems';
 import { DeleteAccountScreen } from '../screens/deleteAccount'; // Delete my account
 import { AskClubScreen } from '../screens/askClub'; // Ask the club
 import { OtterMinutesScreen } from '../screens/otterMinutes'; // Draft from Otter
@@ -402,6 +403,8 @@ export function RootNavigator() {
           <>
             {/* Family view: its own small set of screens, like Pending */}
             <Stack.Screen name="Tabs" component={FamilyTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
+            <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="RideDetail" component={FamilyRideScreen} options={{ title: 'Ride' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
@@ -432,6 +435,8 @@ export function RootNavigator() {
         ) : (
           <>
             <Stack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
+            <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
             <Stack.Screen name="Chapters" component={ChaptersScreen} options={{ title: 'Chapters' }} />
             <Stack.Screen name="ChapterDetail" component={ChapterDetailScreen} options={{ title: 'Chapter' }} />
@@ -530,7 +535,7 @@ export function RootNavigator() {
             <Stack.Screen name="ChatReports" component={ChatReportsScreen} options={{ title: 'Reports' }} />
             <Stack.Screen name="Photos" component={PhotosScreen} options={{ title: 'Photos' }} />
             <Stack.Screen name="AddToGallery" component={AddToGalleryScreen} options={{ title: 'Add to the gallery' }} />
-            <Stack.Screen name="RideWall" component={RideWallScreen} options={{ title: 'Ride wall', ...twoLineHeader }} />
+            <Stack.Screen name="RideWall" component={RideWallScreen} options={{ title: 'Ride album', ...twoLineHeader }} />
             <Stack.Screen name="WebsitePhotos" component={WebsitePhotosScreen} options={{ title: 'Website photos' }} />
             <Stack.Screen name="PickWebsitePhoto" component={PickWebsitePhotoScreen} options={{ title: 'Pick a photo' }} />
             {/* Lane E: share in */}

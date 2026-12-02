@@ -12,9 +12,13 @@ This checkpoint contains multi-select ride labels, reversible cancelled-order ar
 - Standard database runner now registers both new mention and gallery cursor tests.
 - Browser checks verified the actual Rusty component and white initials, combined ride-label persistence, West visibility of a North-hosted whole-club demo ride, and demo cancelled-order archiving. Final 320px wrapping, restore interaction and photo-to-chat back-stack checks remain.
 
-## Full database suite discrepancy to resolve
+## Full database suite discrepancy resolved locally
 
 The Linux-oriented runner was adapted in temporary files only for Windows PostgreSQL (loopback connection, Windows null output and fixture path copies). It passed the initial access/parity/seed/roster/ride/crew sections, then stopped at the existing route test asserting that two leading byte-order marks are refused. The unchanged save_route function removes one BOM; this Windows XML parser accepts the remaining BOM. A direct query confirmed that parser behaviour. This is not yet proof of the full suite passing, nor proof of behaviour in the canonical Linux runner. Run the unchanged project suite in CI and investigate any actual failure; do not weaken the assertion to claim success.
+
+Follow-up: additive migration `20271101090000_route_gpx_bom.sql` now explicitly rejects a remaining BOM after dropping the single permitted leading BOM. The existing failing assertion was retained. Four positional `rides` fixtures in `live_ride_test.sql` were changed to named fields to tolerate the new ride metadata; their assertions were retained. Independent review passed. The frozen first-batch schema plus this fix completed the full runner on local PostgreSQL 17.12: **ALL DATABASE CHECKS PASSED**, exit 0. Temporary runner adaptations and the resumed segments are recorded under `.codex/tmp/rustnuts-pg-checks/full-run-02`; canonical Linux CI is still pending a pull request.
+
+Root also verified the actual photo-to-chat-to-Back interaction: it returns to Photos without reopening the photo viewer. Remaining first-batch phone checks are the archive Restore control and the final 320px long ride-label wrapping.
 
 ## Release boundaries
 

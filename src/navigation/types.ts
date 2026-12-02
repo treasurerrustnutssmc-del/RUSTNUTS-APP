@@ -36,6 +36,8 @@ export type RootParams = {
   RideDetail: { rideId: string };
   RideInTogether: { rideId: string };
   EditProfile: undefined;
+  Saved: undefined;
+  SavedMessage: { messageId: string };
   DeleteAccount: undefined; // Delete my account
   AskClub: undefined; // Ask the club, the club assistant
   EditBike: { bikeId?: string };

@@ -300,6 +300,15 @@
     }
   ],
   "cases": [
+    { "name": "Saved route is private for an approved member", "as": "gravel", "action": "setBookmark", "kind": "route", "target": "west-loop", "saved": true, "allowed": true },
+    { "name": "Saved archived route remains readable", "as": "gravel", "action": "setBookmark", "kind": "route", "target": "old-west", "saved": true, "allowed": true },
+    { "name": "Saved refuses a pending member", "as": "dylan", "action": "setBookmark", "kind": "route", "target": "west-loop", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved removal remains available after suspension", "as": "benched", "action": "setBookmark", "kind": "route", "target": "west-loop", "saved": false, "allowed": true },
+    { "name": "Saved readable club message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "club-hello", "saved": true, "allowed": true },
+    { "name": "Saved hides a blocked author's message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "west-hello", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved hides a removed message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "club-gone", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved direct message for its participant", "as": "rusty", "action": "setBookmark", "kind": "message", "target": "dm-hello", "saved": true, "allowed": true },
+    { "name": "Saved cannot grant access to another private chat", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "dm-hello", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
     { "name": "An FNG offers to ride in with other members", "as": "finn", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": true },
     { "name": "A pending applicant cannot offer a ride-in", "as": "dylan", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": false, "refusal": "Only approved members can do that." },
     { "name": "A ride-in must leave before the official start", "as": "rusty", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 0, "allowed": false, "refusal": "Leave before the ride starts or its first day ends." },

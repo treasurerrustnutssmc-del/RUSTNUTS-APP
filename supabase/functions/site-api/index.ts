@@ -52,6 +52,18 @@ Deno.serve(async (req) => {
         if (r.error) throw new Error(r.error.message);
         return (r.data ?? []) as PublicCharityRide[];
       },
+      listGuestCharityEvents: async () => {
+        const r = await asAnon.rpc('guest_charity_events', { p_ride: null });
+        if (r.error) throw new Error(r.error.message);
+        return r.data ?? [];
+      },
+      guestCharitySignup: async (s) => {
+        const r = await admin.rpc('guest_charity_signup', {
+          p_ride: s.ride, p_name: s.name, p_email: s.email, p_phone: s.phone, p_riding: s.riding, p_pillion: s.pillion,
+          p_guests: s.guests, p_guest_names: s.guest_names, p_job: s.job, p_notes: s.notes,
+        });
+        return r.error ? r.error.message : null;
+      },
       listParticipationEvents: async () => {
         const r = await asAnon.rpc('participation_events').abortSignal(AbortSignal.timeout(3000));
         if (r.error) throw new Error(r.error.message);

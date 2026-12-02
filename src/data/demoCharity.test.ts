@@ -26,3 +26,19 @@ test('a guest can reserve a bike and passenger once, without signing for either 
   assert.equal(saved.charitySignups, ctx.data.charitySignups);
   assert.throws(() => bookGuestPlace({ ...ctx, data: saved }, 'r-6', booking), /already on the list/);
 });
+
+test('guest booking refuses unpublished, called-off and postponed rides even when the old website signup switch is on', async () => {
+  const { bookGuestPlace } = await import('./charityActions');
+  const { STORY_NOW, STORY_TODAY } = await import('./demoStory.testkit');
+  const booking = { name: 'Guest helper', email: 'helper@example.invalid', phone: '', riding: false,
+    pillion: false, guests: 0, guestNames: '', job: 'BBQ', notes: '' };
+  const ctx = { me: null, data: DEMO_DATA, now: STORY_NOW.toISOString(), today: STORY_TODAY };
+  const privateRide = { ...DEMO_DATA, rides: DEMO_DATA.rides.map(r => r.id === 'r-6' ? { ...r, source: 'app' as const, website: false } : r) };
+  assert.throws(() => bookGuestPlace({ ...ctx, data: privateRide }, 'r-6', booking), /isn’t taking sign-ups/);
+  for (const state of ['off', 'postponed'] as const) {
+    const data = { ...DEMO_DATA, rideCalls: [{ rideId: 'r-6', state, reason: 'Private organiser reason', newDay: null, calledBy: 'm-torque', calledAt: STORY_NOW.toISOString() }] };
+    assert.throws(() => bookGuestPlace({ ...ctx, data }, 'r-6', booking), /isn’t taking sign-ups/);
+  }
+  const saved = bookGuestPlace(ctx, 'r-6', booking);
+  assert.equal(placesLeft('r-6', saved), placesLeft('r-6', DEMO_DATA), 'a helper does not consume bike places');
+});

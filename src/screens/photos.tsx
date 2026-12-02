@@ -10,8 +10,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
 import { createGalleryRefresh } from '../data/galleryRefresh';
 import { useChat } from '../data/chat/ChatProvider';
-import type { FeedItem, RideWall } from '../data/chat/chatContext';
-import { appendPhotoPage, photoCursorFor, photoItemKey } from '../data/chat/photoCursor';
+import type { FeedItem } from '../data/chat/chatContext';
+import { appendPhotoPage, photoItemKey } from '../data/chat/photoCursor';
+import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from '../data/chat/gallerySearch';
+import { cleanGallerySearch } from '../domain/gallerySearch';
 import { formatAuDate } from '../domain/dates';
 import { canAddToGallery, removeProblem as galleryRemoveProblem } from '../domain/gallery';
 import { rideLabelText } from '../domain/rideLabels';
@@ -24,12 +26,14 @@ import { saveToPhone, SaveProblem } from '../data/saveMedia';
 import { useSitePhotos } from '../data/sitePhotos';
 import { asImage, MediaTile, useMediaSource } from '../ui/ChatBits';
 import { ZoomablePhoto } from '../ui/ZoomablePhoto';
+import { GallerySearchForm } from '../ui/GallerySearchForm';
 import { Button, Card, Choices, ConfirmButton, Ionicons, ListRow, Notice, Row, Screen, Small } from '../ui/primitives';
 import { WebsitePhotosRow } from './sitePhotos';
 
 const COLUMNS = 3;
 const GAP = 3;
 type LoadedRideWall = { ride: Ride; chatId: string | null; media: FeedItem[] };
+type SearchResult = { kind: 'latest'; page: GalleryPhotoPage } | { kind: 'walls'; page: RideAlbumPage };
 
 function useGridCell() {
   const { width } = useWindowDimensions();
@@ -73,18 +77,22 @@ function WallCover({ item }: { item: FeedItem | null }) {
   return (
     <View style={styles.cover}>
       {shown !== null ? <Image source={asImage(shown, item && (item.kind === 'video' ? item.posterPath : item.path))} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      {!item ? <Ionicons name="images-outline" size={24} color={colors.boneMute} /> : null}
     </View>
   );
 }
 
 export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
   const chat = useChat();
-  const { me } = useClub();
+  const { me, data } = useClub();
   const added = route.params?.added;
   const [tab, setTab] = useState<'latest' | 'walls'>('latest');
-  const [items, setItems] = useState<FeedItem[] | null>(null);
-  const [walls, setWalls] = useState<RideWall[] | null>(null);
-  const [more, setMore] = useState(true);
+  const [result, setResult] = useState<SearchResult | null>(null);
+  const [options, setOptions] = useState<GallerySearchOptions | null>(null);
+  const [photoDraft, setPhotoDraft] = useState(() => cleanGallerySearch({}));
+  const [albumDraft, setAlbumDraft] = useState(() => cleanGallerySearch({}));
+  const [photoSearch, setPhotoSearch] = useState(() => cleanGallerySearch({}));
+  const [albumSearch, setAlbumSearch] = useState(() => cleanGallerySearch({}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,32 +100,62 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
   // restart the focus effect. Back from adding, taking down or chatting always gets a fresh page.
   const chatRef = useRef(chat);
   useEffect(() => { chatRef.current = chat; }, [chat]);
-  const [requests] = useState(() => createGalleryRefresh<[FeedItem[], RideWall[]]>(
+  const [requests] = useState(() => createGalleryRefresh<{ result: SearchResult; options: GallerySearchOptions }>(
     {
-      loaded: ([latest, w]) => {
-        setItems(latest);
-        setWalls(w);
-        setMore(latest.length >= 60);
+      loaded: (loaded) => {
+        setResult(loaded.result);
+        setOptions(loaded.options);
       },
       error: (e) => setError(e === null ? null : e instanceof Error ? e.message : 'Photos couldn’t be loaded. Try again.'),
       busy: setBusy,
     },
   ));
-  const load = useCallback(() => requests.refresh(
-    () => Promise.all([chatRef.current.photos(), chatRef.current.rideWalls()]),
-  ), [requests]);
+  const load = useCallback(() => requests.refresh(async () => {
+    const source = chatRef.current;
+    const searchOptions = source.searchOptions();
+    if (tab === 'latest') {
+      const [page, available] = await Promise.all([source.searchPhotos(photoSearch), searchOptions]);
+      return { result: { kind: 'latest' as const, page }, options: available };
+    }
+    const [page, available] = await Promise.all([source.searchAlbums(albumSearch), searchOptions]);
+    return { result: { kind: 'walls' as const, page }, options: available };
+  }), [requests, tab, photoSearch, albumSearch]);
   useFocusEffect(useCallback(() => {
+    setResult(null);
+    if (!me?.id) {
+      setOptions(null); setError('Sign in to view photos.'); setBusy(false);
+      return requests.cancel;
+    }
     void load();
-    return requests.cancel;
-  }, [load, requests]));
+    return () => { requests.cancel(); setResult(null); setOptions(null); };
+  }, [load, requests, me?.id]));
+
+  const apply = (clear = false) => {
+    requests.cancel();
+    setResult(null);
+    if (tab === 'latest') {
+      const next = cleanGallerySearch(clear ? {} : photoDraft);
+      setPhotoDraft(next); setPhotoSearch(next);
+    } else {
+      const next = cleanGallerySearch(clear ? {} : albumDraft);
+      setAlbumDraft(next); setAlbumSearch(next);
+    }
+  };
 
   const loadMore = async () => {
-    const oldest = items?.[items.length - 1];
-    if (!oldest || busy) return;
-    await requests.run(() => chatRef.current.photos(photoCursorFor(oldest)), (older) => {
-      setItems((now) => appendPhotoPage(now ?? [], older));
-      setMore(older.length >= 60);
-    });
+    if (!result || busy) return;
+    if (result.kind === 'latest' && result.page.nextCursor) {
+      const before = result.page.nextCursor;
+      await requests.run(() => chatRef.current.searchPhotos(photoSearch, before), (older) => {
+        setResult((now) => now?.kind === 'latest' ? { kind: 'latest', page: { ...older, items: appendPhotoPage(now.page.items, older.items) } } : now);
+      });
+    } else if (result.kind === 'walls' && result.page.nextCursor) {
+      const before = result.page.nextCursor;
+      await requests.run(() => chatRef.current.searchAlbums(albumSearch, before), (older) => {
+        setResult((now) => now?.kind === 'walls' ? { kind: 'walls', page: { ...older,
+          items: [...now.page.items, ...older.items.filter((album) => !now.page.items.some((existing) => existing.ride.id === album.ride.id))] } } : now);
+      });
+    }
   };
 
   return (
@@ -134,39 +172,34 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
       <Choices
         options={[
           { value: 'latest', label: 'Latest' },
-          { value: 'walls', label: 'Ride walls' },
+          { value: 'walls', label: 'Ride albums' },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => { if (next === tab) return; requests.cancel(); setResult(null); setTab(next); }}
       />
+      <GallerySearchForm key={tab} mode={tab === 'latest' ? 'photos' : 'albums'}
+        value={tab === 'latest' ? photoDraft : albumDraft} onChange={tab === 'latest' ? setPhotoDraft : setAlbumDraft}
+        onSearch={() => apply()} onClear={() => apply(true)} busy={busy} options={options} members={data.members} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
-      {tab === 'latest' ? (
-        items === null ? (
-          error ? null : <ActivityIndicator color={colors.boneMute} />
-        ) : items.length === 0 ? (
-          <Notice title="No photos yet">Photos and videos added here, or posted in the club, chapter and ride chats, show up here.</Notice>
-        ) : (
-          <>
-            <PhotoGrid items={items} onOpen={(index) => navigation.navigate('MediaViewer', { items, index })} />
-            {more ? <Button label="Show older" kind="secondary" busy={busy} onPress={loadMore} /> : null}
-          </>
-        )
-      ) : walls === null ? (
-        error ? null : <ActivityIndicator color={colors.boneMute} />
-      ) : walls.length === 0 ? (
-        <Notice title="No ride walls yet">Photos posted in a ride’s chat, or added to a ride’s album, make that ride’s wall.</Notice>
-      ) : (
+      {!result && !error ? <ActivityIndicator color={colors.boneMute} /> : null}
+      {result ? <Small aria-live="polite">{`Showing ${result.page.items.length} of ${result.page.total} ${result.kind === 'latest' ? 'photos and videos' : 'ride albums'}.`}</Small> : null}
+      {result?.kind === 'latest' ? (
+        result.page.items.length === 0 ? <Notice title="No matching photos">Try fewer words or clear the filters. Photos and videos from chats you can read also appear here.</Notice>
+          : <PhotoGrid items={result.page.items} onOpen={(index) => navigation.navigate('MediaViewer', { items: result.page.items, index })} />
+      ) : result?.kind === 'walls' && result.page.items.length === 0 ? (
+        <Notice title="No matching ride albums">Try another ride name or year, or clear the filters. Past rides can have an empty album ready for photos.</Notice>
+      ) : result?.kind === 'walls' ? (
         <Card style={{ padding: 0 }}>
-          {walls.map((w, i) => (
+          {result.page.items.map((w, i) => (
             <ListRow
               key={w.ride.id}
-              last={i === walls.length - 1}
+              last={i === result.page.items.length - 1}
               left={<WallCover item={w.cover} />}
               title={w.ride.title}
               subtitle={
                 <View style={{ gap: 6 }}>
-                  <Small>{formatAuDate(melbourneDate(w.ride.startsAt))} · {w.count} {w.count === 1 ? 'photo' : 'photos'}</Small>
+                  <Small>{formatAuDate(melbourneDate(w.ride.startsAt))} · {w.count ? `${w.count} ${w.count === 1 ? 'photo or video' : 'photos and videos'}` : 'No photos yet'}</Small>
                   <RideSwatch ride={w.ride} />
                 </View>
               }
@@ -174,7 +207,8 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
             />
           ))}
         </Card>
-      )}
+      ) : null}
+      {result?.page.nextCursor ? <Button label={tab === 'latest' ? 'Show older' : 'More ride albums'} kind="secondary" busy={busy} onPress={loadMore} /> : null}
     </Screen>
   );
 }
@@ -404,7 +438,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   swatch: { alignSelf: 'flex-start', maxWidth: '100%', flexShrink: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 2 },
   swatchText: { fontFamily: fonts.stencil, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase' },
-  cover: { width: 56, height: 56, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.steel },
+  cover: { width: 56, height: 56, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },
   viewer: { flex: 1, backgroundColor: '#000' },
   viewerTop: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, height: 64 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

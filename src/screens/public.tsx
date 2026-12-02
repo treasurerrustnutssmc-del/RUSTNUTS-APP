@@ -51,13 +51,13 @@ export function WelcomeScreen({ navigation }: RootScreen<'Welcome'>) {
       <Stack gap={space.sm}>
         <Display>Rust Till Dust</Display>
         <Body>
-          The Rustnuts members’ app. Rides, chat, members and club business in one place, built by the club for
-          the club.
+          Ride with us for a good cause, or sign in for club rides, chat and members’ business.
         </Body>
       </Stack>
       <Stack gap={space.sm}>
-        <Button label="Sign in" icon="log-in-outline" onPress={() => navigation.navigate('SignIn')} />
-        <Button label="Charity ride sign-in" kind="secondary" icon="bicycle-outline" onPress={() => navigation.navigate('GuestCharity')} />
+        <Button label="Charity rides & events" icon="bicycle-outline" onPress={() => navigation.navigate('GuestCharity')} />
+        <Small>No club account needed to browse, book or help.</Small>
+        <Button label="Member sign in" kind="secondary" icon="log-in-outline" onPress={() => navigation.navigate('SignIn')} />
         <Button
           label="Ask to join"
           kind="secondary"
@@ -111,7 +111,7 @@ export function WelcomeScreen({ navigation }: RootScreen<'Welcome'>) {
   );
 }
 
-export function SignInScreen({ route }: RootScreen<'SignIn'>) {
+export function SignInScreen({ route, navigation }: RootScreen<'SignIn'>) {
   const { isDemo, signInAs, data, sendCode, verifyCode } = useClub();
   const toast = useToast();
   const joining = route.params?.joining ?? false;
@@ -158,7 +158,7 @@ export function SignInScreen({ route }: RootScreen<'SignIn'>) {
   return (
     <Screen>
       <Stack gap={space.sm}>
-        <H1 level={1}>{joining ? 'First, your email' : 'Sign in'}</H1>
+        <H1 level={1}>{joining ? 'First, your email' : 'Member sign in'}</H1>
         <Body>
           {step === 'code' && isReviewerEmail(email)
             ? 'Enter the code from the store review notes.'
@@ -170,6 +170,7 @@ export function SignInScreen({ route }: RootScreen<'SignIn'>) {
         </Body>
       </Stack>
 
+      <Button label="Just here for a charity event?" kind="secondary" onPress={() => navigation.navigate('GuestCharity')} />
       {step === 'email' ? (
         <>
           <Field
@@ -333,6 +334,7 @@ export function JoinScreen() {
         </Body>
       </Stack>
 
+      <Button label="Charity events · no membership needed" kind="secondary" onPress={() => navigation.navigate('GuestCharity')} />
       <View accessibilityLiveRegion="polite">
         <Small>
           Step {step + 1} of {JOIN_STEPS.length}: {JOIN_STEPS[step].title}
@@ -499,6 +501,7 @@ export function PendingScreen({ navigation }: RootScreen<'Pending'>) {
         </Stack>
       )}
 
+      <Button label="Browse public charity events" kind="secondary" onPress={() => navigation.navigate('GuestCharity')} />
       {!declined && !suspended && me.status === 'introduced' ? (
         <>
           <IntroProgressCard member={me} self />
