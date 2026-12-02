@@ -17342,6 +17342,275 @@
       "name": "Guest meet-up: private event cannot be approved",
       "action": "guestMeetupApprove", "as": "rusty", "unpublished": true, "allowed": false,
       "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Home safe: member sends two separate private messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: FNG can use their existing private chat access",
+      "action": "homeSafeSend",
+      "as": "finn",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: approved supporter can send",
+      "action": "homeSafeSend",
+      "as": "sue",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: signed-out person cannot send",
+      "action": "homeSafeSend",
+      "as": null,
+      "allowed": false,
+      "refusal": "Sign in first."
+    },
+    {
+      "name": "Home safe: pending sender cannot send",
+      "action": "homeSafeSend",
+      "as": "dylan",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Home safe: suspended sender cannot send",
+      "action": "homeSafeSend",
+      "as": "benched",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Home safe: approved Family keeps existing private chat boundary",
+      "action": "homeSafeSend",
+      "as": "josh",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Home safe: Introduced keeps existing private chat boundary",
+      "action": "homeSafeSend",
+      "as": "nick",
+      "allowed": false,
+      "refusal": "Private chats open up once you’re an FNG."
+    },
+    {
+      "name": "Home safe: posting rules required for a fresh send",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "rulesNotAgreed": true,
+      "allowed": false,
+      "refusal": "Agree to the club rules for chats and posts first."
+    },
+    {
+      "name": "Home safe: empty audience refuses without messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [],
+      "allowed": false,
+      "refusal": "Choose 1 to 5 members."
+    },
+    {
+      "name": "Home safe: repeated recipient refuses without messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "torque"
+      ],
+      "allowed": false,
+      "refusal": "Choose each member only once."
+    },
+    {
+      "name": "Home safe: six recipients refuse without messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "gravel",
+        "jet",
+        "crank",
+        "smokey",
+        "ash"
+      ],
+      "allowed": false,
+      "refusal": "Choose 1 to 5 members."
+    },
+    {
+      "name": "Home safe: five explicit recipients succeed",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "gravel",
+        "jet",
+        "crank",
+        "smokey"
+      ],
+      "allowed": true
+    },
+    {
+      "name": "Home safe: self recipient refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "spanner"
+      ],
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: recipient pending refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipientApproval": "pending",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: Family recipient refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipientStatus": "family",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: Introduced recipient refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipientStatus": "introduced",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: sender block refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "block": "sender",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: reverse block refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "block": "recipient",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: erased recipient cannot receive through a retained roster row",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "eraseRecipient": true,
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: expired new statement refuses",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "offsetSeconds": -1801,
+      "allowed": false,
+      "refusal": "This check-in is too old to send. Check your chats before starting again."
+    },
+    {
+      "name": "Home safe: future new statement refuses",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "offsetSeconds": 300,
+      "allowed": false,
+      "refusal": "The check-in time is ahead of the server. Check your phone’s clock."
+    },
+    {
+      "name": "Home safe: exact retry consumes one request once",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: changed timestamp under consumed key refuses",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "changedIntent": true,
+      "allowed": false,
+      "refusal": "This check-in request was already used for different details."
+    },
+    {
+      "name": "Home safe: successful receipt remains checkable after recipient erasure",
+      "action": "homeSafeCheck",
+      "as": "spanner",
+      "eraseRecipient": true,
+      "expectedOutcome": "unavailable",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: blocked recipient identities are hidden on receipt",
+      "action": "homeSafeCheck",
+      "as": "spanner",
+      "block": "recipient",
+      "expectedOutcome": "unavailable",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: another member cannot read the sender receipt",
+      "action": "homeSafeCheck",
+      "as": "gravel",
+      "expectMissing": true,
+      "allowed": true
+    },
+    {
+      "name": "Home safe: removed message never reappears on exact retry",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "removeSource": "message",
+      "expectedOutcome": "removed",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: deleted conversation never reappears on exact retry",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "removeSource": "conversation",
+      "expectedOutcome": "removed",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: reopened conversation cannot reattach the historical source",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "removeSource": "reopen",
+      "expectedOutcome": "removed",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: missing private-chat recipient refuses without partial batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "badChat": "missing",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: substituted private-chat recipient refuses without partial batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "badChat": "substituted",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: extra private-chat recipient refuses without partial batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "badChat": "extra",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
     }
   ],
   "chapters": [

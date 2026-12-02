@@ -4,7 +4,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLendingHub } from './lending/LendingHub';
+import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
 import { deleteBoundAccount } from './accountDeletion';
+import { liveVoteSnooze } from './liveVoteSnooze';
 import {
   accessLevel, appointProblem, endTermProblem, renewAuditorProblem, restoreAccessProblem, setRoadNameProblem, suspendAccessProblem,
   // Acting roles
@@ -144,7 +146,8 @@ const ok = <T extends { error: { message?: string; code?: string } | null }>(r: 
 
 export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
-  const [raw, setData] = useState<ClubData>(EMPTY_DATA);
+  const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
+  const [homeSafe] = useState(createLiveHomeSafeLifetime);
   const [userId, setUserId] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
@@ -164,6 +167,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Whose data is on screen, the signed-in person, and whether it's the saved copy (read in callbacks). */
   const showing = useRef<string | null>(null);
   const currentUser = useRef<string | null>(null);
+  // Publish owner and recipient access before React can batch accepted directory changes.
+  // The two functional updates below affect only document bodies or notification preferences.
+  const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
+    if (typeof next !== 'function') homeSafe.publishDirectory(next.members, uid);
+    setRaw(next);
+  }, [homeSafe]);
   const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
@@ -172,12 +181,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     const prefs = completePrefs(saved.data.notificationPrefs);
     knownPrefs.current = prefs;
     loadedOn.current = melbourneDate(saved.savedAt);
-    setData({ ...saved.data, notificationPrefs: prefs });
+    setData({ ...saved.data, notificationPrefs: prefs }, uid);
     setLoadedFor(uid);
     showing.current = uid;
     onSavedCopy.current = true;
     setSavedAt(saved.savedAt);
-  }, []);
+  }, [setData]);
   /** Signed out: nothing of theirs stays on the phone or on screen, and no load still running can save it back. */
   const forget = useCallback((clearCache=true) => {
     latest.current++;
@@ -188,7 +197,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     setSavedAt(null);
     showing.current = null;
     onSavedCopy.current = false;
-  }, []);
+  }, [setData]);
 
   /**
    * Loads what this person may see. Only the newest request wins, so a slow old load can't overwrite a
@@ -217,7 +226,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
         v.body === null && loadedBodies[v.id] !== undefined ? { ...v, body: loadedBodies[v.id] } : v,
       );
       loadedOn.current = loadedDay;
-      setData(fresh);
+      setData(fresh, uid);
       setLoadedFor(uid ?? '');
       setLoadError(null);
       showing.current = uid ?? '';
@@ -236,37 +245,58 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       setLoadError(friendlyError(e as { message?: string }).message);
       return false;
     }
-  }, [showSaved]);
+  }, [showSaved, setData]);
 
   // Follow the sign-in state, and load whatever this person is allowed to see.
   useEffect(() => {
     const db = supabase();
     let cancelled = false;
+    let authEvents = 0;
+    const startupGeneration = authGeneration.current;
+    const startupCurrent = (generation: number) =>
+      !cancelled && authEvents === 0 && authGeneration.current === generation;
+
+    async function openSession(uid: string | null, isCurrent: () => boolean) {
+      if (!isCurrent()) return;
+      // Both startup and a recovered-session event can win. Show its own saved copy before fetching.
+      if (uid && showing.current === null) {
+        const saved = await clubCache.load(uid);
+        if (!isCurrent()) return;
+        if (saved && currentUser.current === uid && showing.current === null) {
+          showSaved(uid, saved);
+          setStarted(true);
+        }
+      }
+      await reload(uid);
+      if (isCurrent()) setStarted(true);
+    }
+
     db.auth.getSession().then(async ({ data: s, error }) => {
-      if (cancelled) return;
+      if (!startupCurrent(startupGeneration)) return;
       // Lane E: offline. With no signal and a login that has run out, open as the person whose copy
       // is on the phone, on that copy, until signal comes back.
       const uid = startupUser(s.session?.user.id ?? null, error, await clubCache.lastUser());
-      if (cancelled) return;
+      if (!startupCurrent(startupGeneration)) return;
+      // A cache miss and an auth error do not establish sign-out.
+      if (uid !== null || !error) void liveVoteSnooze.setOwner(uid);
       setUserId(uid);
       if (uid !== currentUser.current) authGeneration.current++;
       currentUser.current = uid;
+      const generation = authGeneration.current;
       setAuthEmail(s.session?.user.email ?? null);
-      // Open on the copy saved on the phone while the fresh load comes in.
-      const saved = uid ? await clubCache.load(uid) : null;
-      if (cancelled) return;
-      if (uid && saved && currentUser.current === uid && showing.current === null) {
-        showSaved(uid, saved);
-        setStarted(true);
-      }
-      await reload(uid);
-      if (!cancelled) setStarted(true);
+      await openSession(uid, () => startupCurrent(generation));
     });
     const { data: sub } = db.auth.onAuthStateChange((event, session) => {
+      if (cancelled) return;
+      homeSafe.session(session?.user.id ?? null);
       if (event === 'INITIAL_SESSION') return;
       // Lane E: offline. A renewed login matters only when signal is back after opening on the saved copy.
       if (event === 'TOKEN_REFRESHED' && !onSavedCopy.current) return;
+      // Supersede startup even when the first real event is signed out and the local owner is null.
+      const eventTicket = ++authEvents;
       const uid = session?.user.id ?? null;
+      if (uid) latest.current++;
+      void liveVoteSnooze.setOwner(uid);
       if (uid !== currentUser.current) {
         authGeneration.current++;
         setSavedAt(null);
@@ -277,9 +307,10 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       if (!uid) setJustApplied(false);
       if (!uid) forget(!accountAuthStorage().erasing()); // Confirmed deletion already cleared only its own cache.
       // Run outside the auth callback, as Supabase recommends.
-      setTimeout(() => {
-        reload(uid);
-      }, 0);
+      const generation = authGeneration.current;
+      const eventCurrent = () =>
+        !cancelled && eventTicket === authEvents && authGeneration.current === generation;
+      setTimeout(() => { void openSession(uid, eventCurrent); }, 0);
     });
     return () => {
       cancelled = true;
@@ -287,7 +318,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       authGeneration.current++;
       sub.subscription.unsubscribe();
     };
-  }, [reload, showSaved, forget]);
+  }, [reload, showSaved, forget, homeSafe]);
 
   // Acting roles: a stint of the viewer's that has ended since the rows on screen were loaded (at
   // midnight with the app open, or before a copy saved on the phone was opened) changes what they may
@@ -331,6 +362,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     forget(); // Lane E: offline
     authGeneration.current++;
     currentUser.current = null;
+    const voteSnoozeCleanup = liveVoteSnooze.setOwner(null);
     setUserId(null); // Lane E: offline
     setJustApplied(false);
     const { error } = await supabase().auth.signOut();
@@ -343,7 +375,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       else await AsyncStorage.multiRemove(keys).catch(() => {});
     }
     reload(null);
-    await clubCache.clear(); // Lane E: offline. Again, after anything that finished meanwhile.
+    // Lane E: offline. Clear again after anything that finished meanwhile.
+    await Promise.all([clubCache.clear(), voteSnoozeCleanup]);
   };
 
   const value: ClubContextValue = {
@@ -396,11 +429,19 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       const actor = requireUser();
       const generation=authGeneration.current;
       const guard=()=>{if(currentUser.current!==actor||authGeneration.current!==generation)throw new Error('Your account changed. Open account settings again.');};
-      await deleteBoundAccount({actor,guard,auth:supabase().auth,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,storage:accountAuthStorage(),
-        erase:id=>lending.eraseAccount(id),clearCache:id=>clubCache.clearFor(id),onCleared:()=>{
-          guard();latest.current++;knownPrefs.current=undefined;setData(EMPTY_DATA);setLoadedFor(null);setSavedAt(null);showing.current=null;onSavedCopy.current=false;
-          authGeneration.current++;currentUser.current=null;setUserId(null);setAuthEmail(null);setJustApplied(false);
-        }});
+      let voteSnoozeCleanup: Promise<void> | undefined;
+      try {
+        await deleteBoundAccount({actor,guard,auth:supabase().auth,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,storage:accountAuthStorage(),
+          erase:id=>{
+            voteSnoozeCleanup = liveVoteSnooze.clearFor(id);
+            lending.eraseAccount(id);
+          },clearCache:id=>clubCache.clearFor(id),onCleared:()=>{
+            guard();latest.current++;knownPrefs.current=undefined;setData(EMPTY_DATA);setLoadedFor(null);setSavedAt(null);showing.current=null;onSavedCopy.current=false;
+            authGeneration.current++;currentUser.current=null;setUserId(null);setAuthEmail(null);setJustApplied(false);
+          }});
+      } finally {
+        await voteSnoozeCleanup;
+      }
     },
 
     refresh,
@@ -1723,5 +1764,5 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}>{children}</ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>{children}</LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }

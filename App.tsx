@@ -1,9 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
+import React, { useLayoutEffect, useReducer } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
+import { HomeSafeProvider } from './src/data/HomeSafeProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
 import { LendingHubProvider } from './src/data/lending/LendingHub';
@@ -90,11 +91,15 @@ void appMode.load();
 export default function App() {
   const fontsReady = useAppFonts();
   const mode = useAppMode();
+  // React can batch a switch away and back into one render. Each real switch still ends the old source.
+  const [modeRevision, switched] = useReducer((revision: number) => revision + 1, 0);
+  useLayoutEffect(() => appMode.onSwitch(switched), []);
   // A new mode gets a fresh set of providers, so nothing of the live club lingers in the review demo.
   const content = fontsReady && mode !== 'loading' ? (
-    <ClubProvider key={mode}>
+    <ClubProvider key={`${mode}:${modeRevision}`}>
       <GuestEventPassProvider>
       <ChatProvider>
+        <HomeSafeProvider>
         {/* Lane E: ride comms */}
         <RideVoiceProvider>
           {/* Stage 7: social extras */}
@@ -110,6 +115,7 @@ export default function App() {
             </LendingProvider>
           </SocialProvider>
         </RideVoiceProvider>
+        </HomeSafeProvider>
       </ChatProvider>
       </GuestEventPassProvider>
     </ClubProvider>

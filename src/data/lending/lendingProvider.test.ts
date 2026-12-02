@@ -11,6 +11,7 @@ import { createLendingDemoStore, emptyLendingDemoState } from './lendingDemo';
 import { createLendingSessions } from './lendingSession';
 import { createLendingRead } from './lendingLifecycle';
 import { deleteBoundAccount } from '../accountDeletion';
+import { createVoteSnooze } from '../voteSnooze';
 
 const now='2026-12-03T01:00:00Z';
 const member=(id:string):Member=>({id,fullName:id,roadName:null,chapterId:'west',status:'full',approval:'approved',joinedOn:null,patchedOn:null,fngStartedOn:null,bio:null,sharePhone:false,appliedOn:null,onHiatus:false});
@@ -78,18 +79,99 @@ test('actual demo deletion erases lending only after successful account validati
   const invoke=(fail:boolean)=>execute({deleteMyAccount:()=>{if(fail)throw new Error('Step down first');calls.push('validated');return{};}},()=>({me:{id:'owner'}}),{eraseOwner:()=>calls.push('maintenance')},{eraseAccount:(id:string)=>calls.push(`lending:${id}`)},()=>calls.push('published'),{signOut:async()=>calls.push('signout')});
   await assert.rejects(invoke(true),/Step down/);assert.deepEqual(calls,[]);await invoke(false);assert.deepEqual(calls,['validated','maintenance','lending:owner','published','signout']);
 });
-test('actual live deletion releases only the confirmed initiating actor before sign-out, preserving uncertain failures',async()=>{
-  const source=readFileSync(new URL('../LiveClubProvider.tsx',import.meta.url),'utf8');const body=source.match(/deleteMyAccount: async \(\) => \{([\s\S]*?)\n    \},/)![1];
-  const compiled=ts.transpileModule(`async function run(){${body}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const calls:string[]=[];const currentUser={current:'owner' as string|null};const authGeneration={current:0};
-  const invoke=(fail:boolean)=>{
-    const values={requireUser:()=> 'owner',currentUser,authGeneration,deleteBoundAccount:(io:any)=>deleteBoundAccount({...io,fetcher:async()=>{calls.push('rpc');return new Response(fail?JSON.stringify({message:'connection lost'}):'null',{status:fail?400:200,headers:{'content-type':'application/json'}});}}),
-      supabase:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'owner'},access_token:'token-owner'}},error:null})}}),SUPABASE_URL:'https://synthetic.invalid',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic',
-      accountAuthStorage:()=>({capture:()=>()=>{},captureActor:async()=>()=>{},trackAuthCleanup:(_actor:string,run:()=>Promise<any>)=>run(),trackCacheCleanup:(_actor:string,clear:()=>Promise<boolean>)=>clear(),markErased:()=>calls.push('confirmed'),signOutErased:async(_actor:string,g:()=>void,_auth:unknown,done:()=>void)=>{g();done();return'cleared';}}),
-      lending:{eraseAccount:(id:string)=>calls.push(`erased:${id}`)},clubCache:{clearFor:async(id:string)=>{calls.push(`cache:${id}`);return true;}},latest:{current:0},knownPrefs:{current:null},showing:{current:'owner'},onSavedCopy:{current:false},
-      setData:()=>{},EMPTY_DATA:{},setLoadedFor:()=>{},setSavedAt:()=>{},setUserId:()=>calls.push('left-owner'),setAuthEmail:()=>{},setJustApplied:()=>{}};
-    return new Function(...Object.keys(values),`${compiled};return run();`)(...Object.values(values));
+function liveDeletionFixture() {
+  const source = readFileSync(new URL('../LiveClubProvider.tsx', import.meta.url), 'utf8');
+  const body = source.match(/deleteMyAccount: async \(\) => \{([\s\S]*?)\n    \},/)![1];
+  const compiled = ts.transpileModule(`async function run(){${body}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const calls: string[] = [];
+  const currentUser = { current: 'owner' as string | null };
+  const authGeneration = { current: 0 };
+  let saved: string | null = null;
+  const io = {
+    getItem: async () => saved,
+    setItem: async (_key: string, value: string) => { saved = value; },
+    removeItem: async () => { saved = null; },
   };
-  await assert.rejects(invoke(true),/connection lost/);assert.deepEqual(calls,['rpc']);assert.equal(currentUser.current,'owner');calls.length=0;
-  await invoke(false);assert.deepEqual(calls,['rpc','confirmed','erased:owner','cache:owner','left-owner']);assert.equal(currentUser.current,null);
+  const liveVoteSnooze = createVoteSnooze(io);
+  const invoke = (fail: boolean, beforeReply?: () => Promise<void>) => {
+    const values = {
+      requireUser: () => 'owner', currentUser, authGeneration, liveVoteSnooze,
+      deleteBoundAccount: (options: Parameters<typeof deleteBoundAccount>[0]) => deleteBoundAccount({ ...options, fetcher: async () => {
+        calls.push('rpc');
+        await beforeReply?.();
+        return new Response(fail ? JSON.stringify({ message: 'connection lost' }) : 'null',
+          { status: fail ? 400 : 200, headers: { 'content-type': 'application/json' } });
+      } }),
+      supabase: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: 'owner' }, access_token: 'token-owner' } }, error: null }) } }),
+      SUPABASE_URL: 'https://synthetic.invalid', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_synthetic',
+      accountAuthStorage: () => ({
+        capture: () => () => {}, captureActor: async (id: string) => currentUser.current === id ? () => {} : null,
+        trackAuthCleanup: (_actor: string, run: () => Promise<unknown>) => run(),
+        trackCacheCleanup: (_actor: string, clear: () => Promise<boolean>) => clear(), markErased: () => calls.push('confirmed'),
+        signOutErased: async (_actor: string, guard: () => void, _auth: unknown, done: () => void) => { guard(); done(); return 'cleared'; },
+      }),
+      lending: { eraseAccount: (id: string) => calls.push(`erased:${id}`) },
+      clubCache: { clearFor: async (id: string) => { calls.push(`cache:${id}`); return true; } },
+      latest: { current: 0 }, knownPrefs: { current: null }, showing: { current: 'owner' }, onSavedCopy: { current: false },
+      setData: () => {}, EMPTY_DATA: {}, setLoadedFor: () => {}, setSavedAt: () => {}, setUserId: () => calls.push('left-owner'),
+      setAuthEmail: () => {}, setJustApplied: () => {},
+    };
+    return new Function(...Object.keys(values), `${compiled};return run();`)(...Object.values(values)) as Promise<void>;
+  };
+  const snoozeFor = async (id: string) => {
+    await liveVoteSnooze.setOwner(id);
+    await liveVoteSnooze.dismiss(liveVoteSnooze.snapshot().owner, '2026-12-03', ['vote-' + id]);
+  };
+  return { calls, currentUser, authGeneration, invoke, snoozeFor, io, liveVoteSnooze };
+}
+
+test('actual live deletion waits for confirmed owner snooze cleanup and preserves uncertain failures', async () => {
+  const h = liveDeletionFixture();
+  await h.snoozeFor('owner');
+  const journal = await h.io.getItem();
+  assert.ok(journal);
+  await assert.rejects(h.invoke(true), /connection lost/);
+  assert.deepEqual(h.calls, ['rpc']);
+  assert.equal(h.currentUser.current, 'owner');
+  assert.equal(await h.io.getItem(), journal);
+  h.calls.length = 0;
+
+  let enter!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const remove = h.io.removeItem;
+  h.io.removeItem = async () => { enter(); await delayed; await remove(); };
+  let completed = false;
+  const deletion = h.invoke(false).then(() => { completed = true; });
+  try {
+    await entered;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(completed, false, 'deletion is pending until the confirmed journal cleanup finishes');
+    assert.equal(await h.io.getItem(), journal);
+  } finally {
+    release();
+    await deletion;
+  }
+  assert.deepEqual(h.calls, ['rpc', 'confirmed', 'erased:owner', 'cache:owner', 'left-owner']);
+  assert.equal(h.currentUser.current, null);
+  assert.equal(h.liveVoteSnooze.snapshot().owner, null);
+  assert.equal(await h.io.getItem(), null);
+});
+
+test('a delayed confirmed deletion preserves the replacement account’s persisted snooze', async () => {
+  const h = liveDeletionFixture();
+  await h.snoozeFor('owner');
+  let replacement: string | null = null;
+  await h.invoke(false, async () => {
+    h.currentUser.current = 'replacement';
+    h.authGeneration.current++;
+    await h.snoozeFor('replacement');
+    replacement = await h.io.getItem();
+  });
+  assert.ok(replacement);
+  assert.deepEqual(h.calls, ['rpc', 'confirmed', 'erased:owner', 'cache:owner']);
+  assert.equal(h.currentUser.current, 'replacement');
+  assert.equal(h.liveVoteSnooze.snapshot().owner?.id, 'replacement');
+  assert.equal(await h.io.getItem(), replacement);
 });

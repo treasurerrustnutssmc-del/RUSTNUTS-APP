@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
 import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
+import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } from './home-safe-parity.mts';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
 import { fyOf } from '../src/domain/fees';
@@ -651,6 +652,8 @@ const call = (c: ParityCase & Record<string, any>): string => {
     return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
   if (String(c.action).startsWith('lending'))
     return `pg_temp.lending_case(${q(JSON.stringify(c))}::jsonb,${id('lp','action')},${q(today)}::date)`;
+  if (String(c.action).startsWith('homeSafe'))
+    return `pg_temp.home_safe_case(${q(JSON.stringify(c))}::jsonb)`;
   if (String(c.action).startsWith('informalPlan')) {
     const day = addDays(today, c.ended ? -1 : 1);
     const input = `jsonb_build_object('title','Coffee','details','','place',${q(c.newPlace ?? 'Town cafe')},'starts_at',${q(day+'T01:00:00.000Z')},'ends_at',${q(day+'T03:00:00.000Z')},'audience_chapter_id',${chapter((c.newAudience ?? c.audience) === 'club' ? null : c.newAudience ?? c.audience ?? 'west')})`;
@@ -1466,6 +1469,7 @@ end $$;`);
 sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
 sql(maintenanceParityFunctions);
 sql(lendingParityFunctions);
+sql(homeSafeParityFunctions);
 for (const c of fx.cases) {
   const name = q(c.name);
   const expected = await demoAnswerAsync(c);
@@ -1473,6 +1477,13 @@ for (const c of fx.cases) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  const homeSafe = String(c.action).startsWith('homeSafe');
+  if (homeSafe) {
+    sql('set local plpgsql.check_asserts = on;');
+    // The erasure scenario needs a recipient who can delete their account. Keep Torque's past seat.
+    if (c.eraseRecipient) sql(`delete from public.positions where id = ${id('p', 'torque-secretary')};`);
+    homeSafeCaseSetup(c, { id, q }).forEach(sql);
+  }
   if (String(c.action).startsWith('lending')) lendingCaseSetup(c,{id,q,today}).forEach(sql);
   if (String(c.action).startsWith('maintenance')) {
     const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
@@ -1512,7 +1523,7 @@ for (const c of fx.cases) {
     sql('delete from public.road_rules_signoffs;');
     sql('delete from public.road_rules_versions;');
   }
-  if (c.rulesNotAgreed && c.as) {
+  if (!homeSafe && c.rulesNotAgreed && c.as) {
     // Hasn't agreed to the club rules for chats and posts, for this case only (rolled back with it).
     sql(`update public.members set posting_rules_accepted_on = null where id = ${id('m', c.as)};`);
   }
@@ -1552,6 +1563,10 @@ for (const c of fx.cases) {
     sql(`  raise exception 'PARITY: "%" should be refused (as in the demo) but the database allowed it', ${name};`);
   }
   sql('end $parity$;');
+  if (homeSafe) {
+    sql('reset role;');
+    homeSafeCaseAssertions(c, { id, q }).forEach(sql);
+  }
   sql('rollback;');
 }
 sql(`\\echo '  ${fx.cases.length} cases agree, with the same refusal messages'`);

@@ -34,6 +34,7 @@ import { OtterMinutesScreen } from '../screens/otterMinutes'; // Draft from Otte
 import { OtterGuideScreen } from '../screens/otterGuide';
 import { ChapterDetailScreen, ChaptersScreen, HomeScreen, MemberDetailScreen, MembersScreen } from '../screens/members';
 import { RideDetailScreen, RidesScreen } from '../screens/rides';
+import { HomeSafeScreen } from '../screens/homeSafe';
 import { RideInTogetherScreen } from '../screens/rideInTogether';
 import { PickCrewScreen } from '../screens/pickCrew';
 import { EditRouteScreen, PickRouteScreen, RouteScreen, RoutesScreen } from '../screens/routes';
@@ -462,6 +463,7 @@ export function RootNavigator() {
             <Stack.Screen name="ChapterDetail" component={ChapterDetailScreen} options={{ title: 'Chapter' }} />
             <Stack.Screen name="RideDetail" component={RideDetailScreen} options={{ title: 'Ride' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="RideInTogether" component={RideInTogetherScreen} options={{ title: 'Ride in together' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="HomeSafe" component={HomeSafeScreen} options={{ title: "I'm home safe" }} />
             <Stack.Screen name="GuestMeetupReview" component={GuestMeetupReviewScreen} options={{ title: 'Welcome event guests' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />

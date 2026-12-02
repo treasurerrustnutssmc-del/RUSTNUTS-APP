@@ -41,6 +41,7 @@ import { PLAN_GONE, planView, type InformalPlan, type PlanAnswer } from '../doma
 import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalPlansDemo';
 import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
 import { lendingParityAnswer } from './lendingParity.testkit';
+import { homeSafeParityAnswer } from './homeSafeParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -542,7 +543,8 @@ function withPlanning(data: ClubData): ClubData {
       rideId: r.ride, memberId: r.member, staying: r.staying, pillion: r.pillion, shareWith: '', notes: '', registeredAt: PLANNED_AT, withdrawnAt: null,
     })),
     charityRides: (fixture.charityRides ?? []).map((c) => ({
-      rideId: c.ride, cause: c.cause, about: '', closesOn: null, places: c.places, jobs: c.jobs, updatedBy: null, updatedAt: PLANNED_AT,
+      rideId: c.ride, cause: c.cause, about: '', closesOn: null, places: c.places, jobs: c.jobs, website: false,
+      updatedBy: null, updatedAt: PLANNED_AT,
     })),
     charitySignups: (fixture.charitySignups ?? []).map((s) => ({
       rideId: s.ride, memberId: s.member, riding: s.riding, pillion: s.pillion, guests: s.guests, guestNames: '', job: s.job, notes: '',
@@ -761,11 +763,16 @@ const MESSAGE_ACTIONS = new Set(['chatRemove', 'chatEdit', 'chatReact', 'chatPin
 
 /** Async fixture stores use their real API; established synchronous fixtures keep their contract. */
 export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
-  const lending=String(c.action).startsWith('lending');
-  if (!lending && !String(c.action).startsWith('maintenance')) return demoAnswer(c);
+  const action = String(c.action);
+  const adapter = [
+    { prefix: 'lending', answer: lendingParityAnswer },
+    { prefix: 'maintenance', answer: maintenanceParityAnswer },
+    { prefix: 'homeSafe', answer: homeSafeParityAnswer },
+  ].find(({ prefix }) => action.startsWith(prefix));
+  if (!adapter) return demoAnswer(c);
   const today = parityToday();
-  const data=fixtureData(c.without ?? [], today, c);
-  const answer = await (lending?lendingParityAnswer(c,data,today):maintenanceParityAnswer(c,data,today));
+  const data = fixtureData(c.without ?? [], today, c);
+  const answer = await adapter.answer(c, data, today);
   if (c.refusal !== undefined && answer !== c.refusal)
     throw new Error(`"${c.name}": the demo should refuse with "${c.refusal}", but ${answer === null ? 'allowed it' : `said "${answer}"`}.`);
   return answer;
@@ -803,7 +810,8 @@ function demoAnswerOf(c: ParityCase): string | null {
       const publication = { id: 'guest-publication', rideId: ride.id, offerId: offer.id, hostId: 'spanner', hostName: 'Host', place: 'Public station',
         departsAt: departure, contactText: '', approved: false, withdrawn: c.withdrawn === true };
       const context = { ...data, rides: [...data.rides, ride], charityRides: [...(data.charityRides ?? []),
-        { rideId: ride.id, cause: 'Public cause', about: '', jobs: [], places: null, closesOn: null, website: c.unpublished !== true }] };
+        { rideId: ride.id, cause: 'Public cause', about: '', jobs: [], places: null, closesOn: null, website: c.unpublished !== true,
+          updatedBy: null, updatedAt: now }] };
       const problem = guestMeetupManagerProblem('approve', me, ride, context, publication, offer, now);
       if (c.action === 'guestRecognitionApprove') return recognitionApprovalProblem(problem === null || problem === 'That guest meet-up is unavailable.', problem === null, !c.photoWithdrawn && !c.photoMissing);
       return problem;

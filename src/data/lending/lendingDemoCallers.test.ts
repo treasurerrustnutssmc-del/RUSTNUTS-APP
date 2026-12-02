@@ -6,11 +6,18 @@ import { test } from 'node:test';
 import ts from 'typescript';
 import { buildDemoData } from '../demoData';
 import { deleteMyAccount } from '../demoActions';
+import type { ChatContextValue } from '../chat/chatContext';
+import { createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from '../homeSafeLifetime';
 import type { ContentReport } from '../../domain/reports';
 import { createLendingHubState } from './lendingHubState';
 const now='2026-12-03T00:00:00Z';
 function fixture(){
   let data=buildDemoData(new Date(now));data={...data,members:data.members.map(m=>({...m,postingRulesAcceptedOn:'2026-12-03'}))};let me=data.members.find(m=>m.id==='m-spanner')!;let blocks:any[]=[];
+  const lifetime = createDemoHomeSafeLifetime(me, data.members);
+  const actor = (id: string) => {
+    me = data.members.find(member => member.id === id)!;
+    lifetime.select(id);
+  };
   const hub=createLendingHubState({now:()=>now,newId:()=> 'generated',sha256:async s=>createHash('sha256').update(s).digest('hex')});
   const source=readFileSync(new URL('../social/DemoSocialProvider.tsx',import.meta.url),'utf8');const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
   function mount(){let index=0;const slots:any[]=[];const cleanups:(()=>void)[]=[];let lastValue:any;const hooks={
@@ -35,26 +42,89 @@ function fixture(){
     function render(){index=0;lastValue=exports.DemoSocialProvider({children:null,submissions:{pending:()=>null}});return lastValue;}
     return Object.assign(render,{published:()=>lastValue,unmount:()=>{cleanups.forEach(fn=>fn());}});
   }
-  function mountChat(){
-    let index=0;const slots:any[]=[];const hooks:any={useState(initial:any){const i=index++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],(v:any)=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
-      useRef:(v:any)=>hooks.useState(()=>({current:v}))[0],useMemo:(fn:any)=>fn(),useCallback:(fn:any)=>fn,useLayoutEffect:(fn:any)=>fn(),
-      createElement:(_type:any,props:any,...children:any[])=>props?.value?.setBlock?props.value:children[0]};
-    const source=readFileSync(new URL('../chat/DemoChatProvider.tsx',import.meta.url),'utf8');const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
-    const real=createRequire(new URL('../chat/DemoChatProvider.tsx',import.meta.url));const exports:any={};new Function('require','exports',compiled)((name:string)=>
-      name==='react'?{...hooks,default:hooks}:name==='../clubContext'?{useClub:()=>({me,data,today:'2026-12-03'})}:name==='../reviewMode'?{demoSession:{now:()=>new Date(now)}}:
-      name==='./demoMedia'?{DEMO_MEDIA:{}}:name==='./chatContext'?{ChatContext:{Provider:'chat'}}:name==='./demoBlockContext'?{DemoBlockContext:{Provider:'blocks'}}:
-      name==='../lending/LendingHub'?{useLendingHub:()=>hub}:name==='./useGallerySessions'?{useGallerySessions:()=>({gallerySession:()=>null,galleryUnsettled:()=>[]})}:real(name),exports);
-    return()=>{index=0;const value=exports.DemoChatProvider({children:null});blocks=hub.demoBlocks([]);return value;};
+  function mountChat() {
+    let index = 0;
+    const slots: unknown[] = [];
+    const effects = new Map<number, { deps: readonly unknown[]; cleanup: void | (() => void) }>();
+    const hooks = {
+      useState<T>(initial: T | (() => T)) {
+        const slot = index++;
+        if (!(slot in slots)) slots[slot] = typeof initial === 'function' ? (initial as () => T)() : initial;
+        const set = (next: T | ((state: T) => T)) => {
+          slots[slot] = typeof next === 'function' ? (next as (state: T) => T)(slots[slot] as T) : next;
+        };
+        return [slots[slot] as T, set] as const;
+      },
+      useRef: <T>(current: T) => hooks.useState(() => ({ current }))[0],
+      useMemo: <T>(calculate: () => T) => calculate(),
+      useCallback: <T>(fn: T) => fn,
+      useContext(context: unknown) {
+        assert.equal(context, DemoHomeSafeLifetime);
+        return lifetime;
+      },
+      // These tests advance renders explicitly. Each render reads the real store snapshots.
+      useSyncExternalStore(_subscribe: (notify: () => void) => () => void, read: () => unknown) {
+        return read();
+      },
+      useLayoutEffect(effect: () => void | (() => void), deps: readonly unknown[]) {
+        const slot = index++;
+        const previous = effects.get(slot);
+        if (previous && deps.length === previous.deps.length && deps.every((dep, i) => Object.is(dep, previous.deps[i]))) return;
+        previous?.cleanup?.();
+        effects.set(slot, { deps, cleanup: effect() });
+      },
+      createElement(_type: unknown, props: { value?: ChatContextValue } | null, ...children: unknown[]) {
+        return props?.value?.setBlock ? props.value : children[0];
+      },
+    };
+    const crypto = {
+      CryptoDigestAlgorithm: { SHA256: 'sha256' },
+      digestStringAsync: async (algorithm: string, value: string) => createHash(algorithm).update(value).digest('hex'),
+    };
+    const path = new URL('../chat/DemoChatProvider.tsx', import.meta.url);
+    const source = readFileSync(path, 'utf8');
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+    }).outputText;
+    const real = createRequire(path);
+    const dependencies: Record<string, unknown> = {
+      react: { ...hooks, default: hooks },
+      'expo-crypto': crypto,
+      '../clubContext': { useClub: () => ({ me, data, today: '2026-12-03' }) },
+      '../reviewMode': { demoSession: { now: () => new Date(now) } },
+      './demoMedia': { DEMO_MEDIA: {} },
+      './chatContext': { ChatContext: { Provider: 'chat' } },
+      './demoBlockContext': { DemoBlockContext: { Provider: 'blocks' } },
+      '../lending/LendingHub': { useLendingHub: () => hub },
+      './useGallerySessions': { useGallerySessions: () => ({ gallerySession: () => null, galleryUnsettled: () => [] }) },
+    };
+    // The synthetic createElement returns the actual context value for the tests to call.
+    const exports = {} as { DemoChatProvider: (props: { children: null }) => ChatContextValue };
+    new Function('require', 'exports', compiled)(
+      (name: string) => Object.hasOwn(dependencies, name) ? dependencies[name] : real(name), exports,
+    );
+    const render = () => {
+      index = 0;
+      const value = exports.DemoChatProvider({ children: null });
+      blocks = hub.demoBlocks([]);
+      return value;
+    };
+    return Object.assign(render, { unmount() {
+      for (const { cleanup } of effects.values()) cleanup?.();
+      effects.clear();
+    } });
   }
   let n=0;const sync=()=>hub.setContext({me,members:data.members,authIds:data.members.map(m=>m.id),blocks:hub.demoBlocks(blocks),reports:hub.demoReports().filter(r=>!r.resolvedAt),today:'2026-12-03'});
-  const loan=async()=>{me=data.members.find(m=>m.id==='m-spanner')!;sync();const request=await hub.store.execute({requestId:`k${++n}`,operation:'request_loan',itemId:'lending-demo-camping',input:{dueOn:'2026-12-10',expectedItemRevision:1}},()=>{});const id=request.loanId!;
-    for(const [actor,operation,revision,input] of [['m-torque','accept',1,{conditionNote:'Owner private condition'}],['m-spanner','acknowledge',2,{}],['m-torque','handover',3,{}]] as const){me=data.members.find(m=>m.id===actor)!;sync();await hub.store.execute({requestId:`k${++n}`,operation,loanId:id,expectedRevision:revision,input},()=>{});}me=data.members.find(m=>m.id==='m-spanner')!;sync();return id;};
-  const erase=(actor:string)=>{
-    const member=data.members.find(m=>m.id===actor)!;
+  const loan=async()=>{actor('m-spanner');sync();const request=await hub.store.execute({requestId:`k${++n}`,operation:'request_loan',itemId:'lending-demo-camping',input:{dueOn:'2026-12-10',expectedItemRevision:1}},()=>{});const id=request.loanId!;
+    for(const [idOfActor,operation,revision,input] of [['m-torque','accept',1,{conditionNote:'Owner private condition'}],['m-spanner','acknowledge',2,{}],['m-torque','handover',3,{}]] as const){actor(idOfActor);sync();await hub.store.execute({requestId:`k${++n}`,operation,loanId:id,expectedRevision:revision,input},()=>{});}actor('m-spanner');sync();return id;};
+  const erase=(id:string)=>{
+    const member=data.members.find(m=>m.id===id)!;
     data=deleteMyAccount({me:member,data,today:'2026-12-03',now});
-    hub.eraseAccount(actor);
+    hub.eraseAccount(id);
+    lifetime.erase(id);
+    lifetime.updateMembers(data.members);
   };
-  return {mount,mountChat,hub,sync,loan,erase,me:()=>me,replaceMe:()=>{me={...me};},actor:(id:string)=>{me=data.members.find(m=>m.id===id)!;},block:()=>{blocks=[{blockerId:'m-torque',blockedId:'m-spanner'}];},revokeBoard:()=>{data={...data,positions:[]};}};
+  return {mount,mountChat,hub,sync,loan,erase,me:()=>me,replaceMe:()=>{me={...me};},actor,block:()=>{blocks=[{blockerId:'m-torque',blockedId:'m-spanner'}];},revokeBoard:()=>{data={...data,positions:[]};}};
 }
 test('owner deletion scrubs the retained board rows and both mounted and remounted demo queues',async()=>{
   const f=fixture();
@@ -107,15 +177,28 @@ test('actual social remount retains the lending report and its private visibilit
   f.sync();const restored=f.hub.store.getLoan(id)!;assert.equal(restored.visibility,'settlement');assert.equal(restored.acceptedCondition,'');assert.equal(restored.counterparty,null);
   f.actor('m-rusty');assert.equal((await second().contentReports()).filter((r:any)=>r.kind==='lending_item').length,1);
 });
-test('actual chat remount preserves the block that restricts an existing private loan',async()=>{
-  const f=fixture();const first=f.mountChat();first();const id=await f.loan();assert.equal(f.hub.store.getLoan(id)?.visibility,'participant');
-  await first().setBlock('m-torque',true);first();f.sync();assert.equal(f.hub.store.getLoan(id)?.visibility,'settlement');
-  const restored=f.mountChat();assert.equal(restored().blocks.some((b:any)=>b.blockerId==='m-spanner'&&b.blockedId==='m-torque'),true);f.sync();
-  assert.equal(f.hub.store.getLoan(id)?.visibility,'settlement');assert.equal(f.hub.store.getLoan(id)?.acceptedCondition,'');
+test('actual chat remount preserves the block that restricts an existing private loan', async () => {
+  const f = fixture();
+  const first = f.mountChat();
+  first();
+  const id = await f.loan();
+  assert.equal(f.hub.store.getLoan(id)?.visibility, 'participant');
+  const oldChat = first();
+  await oldChat.setBlock('m-torque', true);
+  first();
+  f.sync();
+  assert.equal(f.hub.store.getLoan(id)?.visibility, 'settlement');
+  first.unmount();
+  const restored = f.mountChat();
+  assert.equal(restored().blocks.some(b => b.blockerId === 'm-spanner' && b.blockedId === 'm-torque'), true);
+  await assert.rejects(() => oldChat.setBlock('m-torque', false), { kind: 'account_changed' });
+  f.sync();
+  assert.equal(f.hub.store.getLoan(id)?.visibility, 'settlement');
+  assert.equal(f.hub.store.getLoan(id)?.acceptedCondition, '');
 });
 test('successive block writes from the same render preserve the canonical visibility edges',async()=>{
   const f=fixture();const render=f.mountChat();const caller=render();await caller.setBlock('m-torque',true);await caller.setBlock('m-rusty',true);
-  const mine=render().blocks.filter((b:any)=>b.blockerId==='m-spanner').map((b:any)=>b.blockedId);assert.ok(mine.includes('m-torque'));assert.ok(mine.includes('m-rusty'));
+  const mine=render().blocks.filter(b=>b.blockerId==='m-spanner').map(b=>b.blockedId);assert.ok(mine.includes('m-torque'));assert.ok(mine.includes('m-rusty'));
 });
 test('retired demo report and moderation callbacks cannot mutate the hub after a new provider mounts',async()=>{
   const f=fixture();const first=f.mount();const oldReport=first().reportContent;first.unmount();f.actor('m-rusty');const second=f.mount();second();

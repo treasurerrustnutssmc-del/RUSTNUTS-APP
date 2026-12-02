@@ -12,6 +12,7 @@ import React, { useId, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { briefingOf, editBriefingProblem, hazardSummary, moreLabel, readCount, readCountLine, readState } from '../domain/briefings';
+import { homeSafeOwnerProblem } from '../domain/homeSafe';
 import { formatAuDate, weekday } from '../domain/dates';
 import { placeSearchUrl } from '../domain/rideMap';
 import { canVolunteer, crewChangeProblem, crewRows, leaveProblem, managesRide, showsCrewNeeded, spotOf } from '../domain/crew';
@@ -787,6 +788,10 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
       {!call ? <LiveRideCard ride={ride} onOpen={() => navigation.navigate('LiveRide', { rideId: ride.id })} /> : null}
       {/* Lane E: share */}
       <ShareRideButton ride={ride} />
+      {!homeSafeOwnerProblem(me) ? (
+        <Button label="I'm home safe" kind="quiet" icon="chatbubble-outline"
+          onPress={() => navigation.navigate('HomeSafe', { sourceRideId: ride.id })} />
+      ) : null}
 
       {/* Ride weather: before the answers, so riders see it before they say Going */}
       <RideWeatherSection ride={ride} />

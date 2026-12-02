@@ -1,7 +1,7 @@
 // Demo build: made-up members held in memory. Every action goes through demoActions, which
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import { createMaintenanceDemoStore } from './bikeMaintenanceDemo';
 import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
@@ -33,6 +33,7 @@ import { appMode, demoSession } from './reviewMode';
 import * as audit from './auditActions'; // National Auditor
 import * as shop from './shopActions'; // The club shop
 import * as acting from './actingActions'; // Acting roles
+import { assertHomeSafeCurrent, createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from './homeSafeLifetime';
 import { useClubToday } from './useClubToday';
 import { listGuestCharityEvents } from './guestCharityApi';
 
@@ -45,7 +46,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   }));
   // Lane E: live ride. The demo gains a ride that's on right now, so live mode can be tried.
   // The club is built for the demo session's instant, the same one every other demo seed reads.
-  const [raw, setData] = useState<ClubData>(() => {
+  const [raw, publishData] = useState<ClubData>(() => {
     // The session returns the same instant on every call, so both seeds see one moment.
     const club = buildDemoData(demoSession.now());
     // Ride comms bubbles: and a second one, so two rides' comms can be on at once.
@@ -54,6 +55,22 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   // Store review demo: the reviewers arrive signed in, as a Full member.
   const reviewing = appMode.reviewing();
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
+  const [homeSafe] = useState(() => createDemoHomeSafeLifetime(raw.members.find(m => m.id === meId) ?? null, raw.members));
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const offMode = appMode.onSwitch(homeSafe.end);
+    return () => { mounted.current = false; offMode(); };
+  }, [homeSafe]);
+  const selectPersona = (id: string | null) => {
+    homeSafe.select(id);
+    setMeId(id);
+  };
+  const setData = (next: React.SetStateAction<ClubData>) => {
+    // Functional updates here change only a bio or notification preferences.
+    if (typeof next !== 'function') homeSafe.updateMembers(next.members);
+    publishData(next);
+  };
   // The routes' GPX files, by route id, apart from the club data as the database keeps them.
   const routeFiles = useRef(new Map(Object.entries(DEMO_ROUTE_GPX)));
   const repeatCreation = useRef(createRepeatRideDemo());
@@ -74,8 +91,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     latest.current = data;
   }, [data]);
-  const fresh = (): act.DemoCtx => ({ ...ctx, data: latest.current });
-  const keep = (next: ClubData) => {
+  const ownsPersona = homeSafe.capturePersona(meId);
+  const fresh = (requireCurrentPersona = false): act.DemoCtx => {
+    if (requireCurrentPersona) assertHomeSafeCurrent(() => mounted.current && ownsPersona());
+    return { ...ctx, data: latest.current };
+  };
+  const keep = (next: ClubData, erasedOwner?: string) => {
+    if (erasedOwner) homeSafe.erase(erasedOwner);
     latest.current = next;
     setData(next);
   };
@@ -94,7 +116,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     loadError: null,
     refreshError: null,
 
-    signInAs: (memberId) => setMeId(memberId),
+    signInAs: selectPersona,
     sendCode: async () => {
       throw new Error('No emails go out in the demo. Pick someone below instead.');
     },
@@ -102,14 +124,14 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       throw new Error('No emails go out in the demo. Pick someone below instead.');
     },
     // Signing out of the review demo goes back to the real sign-in screen.
-    signOut: async () => (reviewing ? appMode.endReview() : setMeId(null)),
+    signOut: async () => (reviewing ? appMode.endReview() : selectPersona(null)),
     // Ends the way signing out does, so store review mode (which signs out to the real sign-in) works the same.
     deleteMyAccount: async () => {
-      const current = fresh();
+      const current = fresh(true);
       const next = act.deleteMyAccount(current);
       maintenance.eraseOwner(current.me!.id);
       lending.eraseAccount(current.me!.id);
-      keep(next);
+      keep(next, current.me!.id);
       await value.signOut();
     },
     refresh,
@@ -117,7 +139,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     submitApplication: async (input) => {
       const result = act.apply(ctx, input);
       setData(result.data);
-      setMeId(result.id);
+      selectPersona(result.id);
     },
     approveMember: async (memberId, status) => setData(act.approve(ctx, memberId, status)),
     // Member content rules
@@ -463,5 +485,5 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}>{children}</BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}>{children}</DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

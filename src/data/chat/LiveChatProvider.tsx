@@ -3,15 +3,20 @@
 // message without a round trip. New and changed messages arrive through Realtime.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { addProblem as galleryAddProblem, GALLERY_FOLDER } from '../../domain/gallery';
 import { chatTitle, EDIT_TOO_LATE, editProblem, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
 import { cleanAnswers, endPollProblem, startPollProblem, voteProblem } from '../../domain/chatPolls';
 import { NotAllowedError, useClub } from '../clubContext';
-import { friendlyError, supabase } from '../supabase';
+import { appMode } from '../reviewMode';
+import { createHomeSafeLiveApi } from '../homeSafeLive';
+import { assertHomeSafeCurrent, LiveHomeSafeLifetime, type HomeSafeCapability } from '../homeSafeLifetime';
+import type { HomeSafeGuard } from './homeSafeApi';
+import { accountAuthStorage, friendlyError, supabase } from '../supabase';
 import {
   ChatContext,
+  receiptChatMember,
   type Attachment,
   type ChatContextValue,
   type ChatSummary,
@@ -102,6 +107,18 @@ function uploadError(error: { message?: string; statusCode?: string }, contentTy
   return friendlyError(error);
 }
 
+type ReceiptChatRead<T> = {
+  started: number;
+  published: number;
+  evidence?: { current: HomeSafeGuard; value: T };
+};
+
+function publishReceiptChatRead<T>(read: ReceiptChatRead<T>, serial: number, current: HomeSafeGuard, value: T) {
+  if (serial <= read.published || !current()) return;
+  read.published = serial;
+  read.evidence = { current, value };
+}
+
 export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const { data: club, me } = useClub();
   const [rawList, setRawList] = useState<Omit<ChatSummary, 'title'>[]>([]);
@@ -119,41 +136,75 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const [reportedMessageIds, setReportedMessageIds] = useState<string[]>([]);
   // Chats opened from somewhere other than the list (a ride outside its week, a photo, a report).
   const [extra, setExtra] = useState<Record<string, Conversation>>({});
+  // Receipts require current list and block evidence. The auxiliary ordinary-chat cache may outlive a row.
+  const receiptListRead = useRef<ReceiptChatRead<Conversation[]>>({ started: 0, published: 0 });
+  const receiptBlockRead = useRef<ReceiptChatRead<Block[]>>({ started: 0, published: 0 });
   const openChats = useRef(new Map<string, number>());
   const listed = useRef(new Set<string>());
   const urls = useRef(new Map<string, { url: Promise<string>; until: number }>());
   const previews = useRef(new Map<string, { preview: LinkPreview | null; until: number }>());
   const meId = me?.id ?? null;
 
-  const loadList = useCallback(async () => {
+  const lifetime = useContext(LiveHomeSafeLifetime);
+  if (!lifetime) throw new Error('Live chat needs the live club lifetime.');
+  const sessionKey = useSyncExternalStore(lifetime.subscribe, lifetime.revision, lifetime.revision);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const offMode = appMode.onSwitch(lifetime.end);
+    return () => { mounted.current = false; offMode(); };
+  }, [lifetime]);
+  const [homeSafeLive] = useState(() => createHomeSafeLiveApi({
+    url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, auth: db().auth,
+    storage: accountAuthStorage(), scope: lifetime.scope,
+  }));
+  const captureHomeSafe = useCallback(() => {
+    const storageAndSession = homeSafeLive.capture();
+    return () => mounted.current && lifetime.matches(meId, sessionKey) && storageAndSession();
+  }, [homeSafeLive, lifetime, meId, sessionKey]);
+
+  const loadList = useCallback(async (current?: HomeSafeGuard) => {
+    const read = receiptListRead.current;
+    const serial = ++read.started;
+    const receiptCurrent = captureHomeSafe();
     const rows = (await rpc<ChatListJson[]>('chat_list')) ?? [];
+    if (current && !current()) return;
+    const summaries = rows.map(toSummaryParts);
+    publishReceiptChatRead(read, serial, receiptCurrent, summaries.map(summary => summary.conversation));
     listed.current = new Set(rows.map((r) => r.id));
-    setRawList(rows.map(toSummaryParts));
+    setRawList(summaries);
     setReady(true);
-  }, []);
+  }, [captureHomeSafe]);
 
   const loadMyReports = useCallback(async () => {
     const mine = (await rpc<{ kind: string; target_id: string }[]>('my_open_reports').catch(() => [])) ?? [];
     setReportedMessageIds(mine.filter((r) => r.kind === 'message').map((r) => r.target_id));
   }, []);
   const loadBlocks = useCallback(async () => {
+    const read = receiptBlockRead.current;
+    const serial = ++read.started;
+    const receiptCurrent = captureHomeSafe();
     const { data, error } = await db().from('member_blocks').select('blocker_id, blocked_id');
     if (error) throw friendlyError(error);
-    setBlocks((data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id })));
-  }, []);
+    const rows = (data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id }));
+    if (data) publishReceiptChatRead(read, serial, receiptCurrent, rows);
+    setBlocks(rows);
+  }, [captureHomeSafe]);
 
   // Whether the club's database has polls yet: unknown until a page has asked.
   const pollsLive = useRef<boolean | null>(null);
-  const loadPage = useCallback(async (chatId: string, before?: string) => {
+  const loadPage = useCallback(async (chatId: string, before?: string, current?: HomeSafeGuard) => {
     const ask = (fields: string) => {
       let query = db().from('messages').select(fields).eq('conversation_id', chatId);
       if (before) query = query.lt('created_at', before);
       return query.order('created_at', { ascending: false }).limit(PAGE);
     };
     let { data, error } = await ask(pollsLive.current === false ? MESSAGE_FIELDS : POLL_FIELDS);
+    if (current && !current()) return;
     if (error && pollsLive.current !== false && noPolls(error)) {
       // Before the polls paste the embed is refused: ask again without it.
       ({ data, error } = await ask(MESSAGE_FIELDS));
+      if (current && !current()) return;
       if (!error) pollsLive.current = false;
     } else if (!error && pollsLive.current === null) pollsLive.current = true;
     if (error) throw friendlyError(error);
@@ -421,7 +472,44 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     },
   });
 
+  const homeSafe = useMemo<HomeSafeCapability>(() => {
+    const operationGuard = (tap?: HomeSafeGuard) => {
+      const provider = captureHomeSafe();
+      return () => provider() && (!tap || tap());
+    };
+    return {
+      sessionKey, capture: captureHomeSafe,
+      async sendHomeSafe(intent, tap) {
+        const current = operationGuard(tap);
+        const receipt = await homeSafeLive.sendHomeSafe(intent, current);
+        assertHomeSafeCurrent(current);
+        // The transaction already returned its receipt. Updating ordinary views is best effort.
+        void loadList(current).catch(() => {});
+        for (const item of receipt.items) {
+          if (item.conversationId && openChats.current.has(item.conversationId)) {
+            void loadPage(item.conversationId, undefined, current).catch(() => {});
+          }
+        }
+        return receipt;
+      },
+      async checkHomeSafe(requestId, tap) {
+        const current = operationGuard(tap);
+        const receipt = await homeSafeLive.checkHomeSafe(requestId, current);
+        assertHomeSafeCurrent(current);
+        return receipt;
+      },
+    };
+  }, [sessionKey, homeSafeLive, captureHomeSafe, loadList, loadPage]);
+
   const value: ChatContextValue = {
+    homeSafe,
+    resolveReceiptChat: item => {
+      const list = receiptListRead.current.evidence;
+      const blocks = receiptBlockRead.current.evidence;
+      if (!captureHomeSafe()() || !list?.current() || !blocks?.current()) return null;
+      const recipient = lifetime.currentRecipient(club.members.find(member => member.id === item.recipientId));
+      return receiptChatMember(item, me, recipient, blocks.value, list.value.find(chat => chat.id === item.conversationId));
+    },
     gallerySession,
     galleryUnsettled,
     ready,
@@ -507,7 +595,14 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       await loadMyReports();
     },
     setBlock: async (memberId, blocked) => {
+      const current = captureHomeSafe();
       await rpc('set_block', { p_member: memberId, p_blocked: blocked });
+      if (current()) {
+        // Reads that began before the accepted mutation cannot re-authorize a receipt link.
+        const read = receiptBlockRead.current;
+        read.published = ++read.started;
+        read.evidence = undefined;
+      }
       await Promise.all([loadBlocks(), loadList()]);
     },
     openDirect: async (memberId) => {

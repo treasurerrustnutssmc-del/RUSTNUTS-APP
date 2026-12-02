@@ -24,24 +24,39 @@ function actionBody(src: string, name: string): string {
 }
 
 test('both providers settle on the ticking today', () => {
+  const storedRows = /^\s*const \[raw, ([A-Za-z_]\w*)\] = useState<ClubData>\(/m;
+  const settledRows = /^\s*const data = useMemo\(\(\) => settleActing\(raw, today\), \[raw, today\]\);$/m;
+  const demoLifetimeSeed = /^\s*const \[homeSafe\] = useState\(\(\) => createDemoHomeSafeLifetime\(raw\.members\.find\(m => m\.id === meId\) \?\? null, raw\.members\)\);$/;
+  const liveReloadCheck = /^\s*if \(!needsReloadAfterSettle\(raw, loadedOn\.current, today, userId\)\) return;$/;
+  const liveReloadDependencies = /^\s*}, \[raw, today, userId, reload\]\);$/;
   for (const file of ['DemoClubProvider.tsx', 'LiveClubProvider.tsx']) {
     const src = read(file);
-    assert.match(src, /const \[raw, setData\] = useState<ClubData>\(/, `${file} keeps the stored rows as raw`);
+    const stored = src.match(storedRows);
+    assert.ok(stored, `${file} keeps the stored rows as raw`);
+    const writer = src.match(/^  const setData = [^\n]*React\.SetStateAction<ClubData>[^\n]*\n([\s\S]*?)^  }/m);
+    assert.ok(writer, `${file} has a writer for the stored rows`);
+    assert.match(writer[1], new RegExp(`^\\s*${stored[1]}\\(next\\);$`, 'm'), `${file} publishes writes to the same raw state`);
     assert.match(src, /const today = useClubToday\(\);/, `${file} reads the ticking today`);
     assert.doesNotMatch(src, /const today = melbourneDate\(/, `${file} no longer reads the day once a render`);
-    assert.match(src, /const data = useMemo\(\(\) => settleActing\(raw, today\), \[raw, today\]\);/, `${file} settles them`);
-    // Every other read goes through the settled rows: raw shows only where it's kept, settled, or
-    // checked for the viewer's own rows ending.
-    for (const line of src.split('\n').filter((l) => /\braw\b/.test(l))) {
-      assert.match(line, /useState<ClubData>|settleActing\(raw, |needsReloadAfterSettle\(raw, |\[raw, today/, `${file} reads raw rows: ${line.trim()}`);
+    assert.match(src, settledRows, `${file} settles them`);
+    const demo = file === 'DemoClubProvider.tsx';
+    // Only the demo member directory seed and live reload check read raw outside settlement.
+    const rawUses = [storedRows, settledRows, ...(demo ? [demoLifetimeSeed] : [liveReloadCheck, liveReloadDependencies])];
+    for (const line of src.split(/\r?\n/).filter((l) => /\braw\b/.test(l))) {
+      assert.ok(rawUses.some(pattern => pattern.test(line)), `${file} reads raw rows: ${line.trim()}`);
     }
+    const viewer = demo ? 'me' : 'visibleMe';
+    assert.match(src, new RegExp(`const shown = useMemo\\(\\s*\\(\\) => financesAsSeenBy\\(level === 'family' && ${viewer} \\? forFamily\\(data, ${viewer}\\) : data, ${viewer}\\)`));
+    assert.match(src, /data: shown,/, `${file} provides the filtered, settled rows to screens`);
   }
   // The demo's actions, its live ride and the steps of a several-step press read the settled rows,
   // so writing them back is the demo's lazy close.
   const demo = read('DemoClubProvider.tsx');
   assert.match(demo, /const ctx: act\.DemoCtx = \{ data, me, today \};/);
-  assert.match(demo, /bindDemoLive\(\(\) => \(\{ data, me \}\)\)/);
-  assert.match(demo, /latest\.current = data;/);
+  assert.match(demo, /useEffect\(\(\) => bindDemoLive\(\(\) => \(\{ data, me \}\)\), \[data, me\]\);/);
+  assert.match(demo, /const latest = useRef\(data\);/);
+  assert.match(demo, /useEffect\(\(\) => \{\s*latest\.current = data;\s*}, \[data\]\);/);
+  assert.match(demo, /return \{ \.\.\.ctx, data: latest\.current \};/);
   // Live: the access level, the action guards and the Family view read them too.
   const live = read('LiveClubProvider.tsx');
   assert.match(live, /const level = accessLevel\(visibleMe, data\.positions\);/);

@@ -407,6 +407,20 @@ A private loan names the next responsible person. Accept request, Agree to colle
 
 Loading, refresh failure, foreground re-entry and changed access hide old private facts. Saving and uncertain actions lock changes; Check this action reconciles the original receipt, including after navigation away. Confirmed actions show Open saved record, using pop-to navigation so Back cannot loop through completed forms. History removal states what is removed; unresolved removal never claims an owner-confirmed return. No badges implying safety, ratings, progress scores or public listing controls.
 
+## I'm home safe
+
+Use one quiet member screen reached from Me or ride detail, with the explanation “Send a private message to the people you choose. This doesn't share your location.” Show searchable existing member rows, explicit selected state/count, the exact fixed message with Melbourne time, and a full-width Send home-safe message button. Nobody starts selected. Preserve approved Rusty avatars and road-name-first identity; names and status wrap at320/390px. Reserve room for live ride controls.
+
+After Send, freeze the displayed audience and actual timestamp. An uncertain result keeps Check request and Retry same request distinct; neither changes the request. Say Not confirmed yet when checking finds no receipt. A confirmed result says “Message saved in N private chats. It may not have been read.” Removed/unavailable references show their truthful outcome without restoring names or content. Never add a safety badge, countdown, map, alarm, preselected ride roster or automatic send. A stale view cannot initiate work or navigate for another account.
+
+## Officer handover signposts
+
+Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back; add no count, all-clear claim, successor selector or automatic transfer.
+
+## Daily Later on the patch-vote popup
+
+Preserve the existing vote-needed modal, Rustnuts typography, governance explanation, secrecy statement and ordinary Vote now action. Later explains that the app will remind tomorrow if the vote is still needed; Android Back has the same snooze behavior. Same-day foregrounding must not flash a previously snoozed vote while the local preference hydrates. Do not add a push-permission prompt, new schedule or ballot-choice information.
+
 ## Charity ride sign-ups
 
 - **Ride screen, Charity ride section** (after Registrations), approved members only: one card with a steel heart badge, "Raising money for" in the label style over the cause in the name stencil, the counts line in small stencil ("3 riding · 1 pillion · 3 guests · 3 helping", zeros past riding left out), chips (You're riding / You're on BBQ in ok, Closes in warn, Closed or places left in steel, Full in warn), then **Sign up** while you're not in and it's open, else **Open sign-ups**, both secondary because the ride's answers (or Read and sign) are the screen's red. People who run sign-ups see a quiet **Take charity sign-ups** button on a ride without them, so a breakfast run doesn't get a card.

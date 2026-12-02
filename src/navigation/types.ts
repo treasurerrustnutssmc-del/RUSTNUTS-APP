@@ -35,6 +35,7 @@ export type RootParams = {
   Chapters: undefined;
   ChapterDetail: { chapterId: string };
   RideDetail: { rideId: string };
+  HomeSafe: { sourceRideId?: string } | undefined;
   RideInTogether: { rideId: string };
   EditProfile: undefined;
   Saved: undefined;

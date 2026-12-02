@@ -44,7 +44,7 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
   const read = useCallback(() => {
     const route = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
     return {
-      reserveControls: route?.name === 'RideDetail' || route?.name === 'RideInTogether' ||
+      reserveControls: route?.name === 'RideDetail' || route?.name === 'RideInTogether' || route?.name === 'HomeSafe' ||
         route?.name === 'AddToGallery' || route?.name === 'InformalPlans' ||
         route?.name === 'InformalPlan' || route?.name === 'InformalPlanEdit' || route?.name === 'MyPlans' ||
         route?.name === 'BikeMaintenance' || route?.name === 'BikeMaintenanceBook' ||

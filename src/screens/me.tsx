@@ -6,6 +6,7 @@ import { QuickButtons } from './homeCards';
 import { compassFor } from '../domain/compass';
 import { dateHintWith, formatAuDate, parseAuDate, describeExpiry, typeDate } from '../domain/dates';
 import { positionTitles, roleChipTexts } from '../domain/home';
+import { homeSafeOwnerProblem } from '../domain/homeSafe';
 import { LICENCE_LABEL, ROLE_LABEL } from '../domain/labels';
 import { displayName, hasEarnedDisc, initials } from '../domain/profile';
 import { StandingCard } from './attendance';
@@ -164,6 +165,8 @@ export function MeScreen({ navigation }: TabScreen<'Me'>) {
             onPress={() => navigation.navigate('Saved')} />
           {me.status !== 'family' ? <ListRow left={<IconBadge icon="calendar-outline" />} title="My plans" subtitle="Your rides, crew duties and open jobs"
             onPress={() => navigation.navigate('MyPlans')} /> : null}
+          {!homeSafeOwnerProblem(me) ? <ListRow left={<IconBadge icon="chatbubble-outline" />} title="I'm home safe" subtitle="Message people you choose"
+            onPress={() => navigation.navigate('HomeSafe')} /> : null}
           <ListRow
             last
             left={<IconBadge icon="card-outline" tone="red" />}
