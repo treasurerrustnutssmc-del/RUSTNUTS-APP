@@ -18,6 +18,9 @@ import type {
 } from '../domain/types';
 import { runDemoAction, type DemoAction } from './demoActions';
 import { rideInDetailsProblem } from '../domain/rideInTogether';
+import { guestMeetupManagerProblem } from '../domain/guestEventPass';
+import { recognitionApprovalProblem } from '../domain/guestHostRecognition';
+import { bookmarkProblem, type BookmarkKind } from '../domain/memberBookmarks';
 import { settleActing } from '../domain/acting'; // Acting roles
 // Stage 4
 import { addDays } from '../domain/dates';
@@ -32,6 +35,13 @@ import type { Conversation } from '../domain/chat';
 import { directId, runChatAction, type ChatAction, type ChatData } from './chat/demoChatActions';
 import { LEDGER_ACTIONS, runLedgerAction, type LedgerAction } from './ledgerActions'; // Stage 5B
 import { runSocialAction, type SocialAction, type SocialData } from './social/demoSocialActions'; // Stage 7: social extras
+import { loadHelpPost, loadHelpPosts, saveHelpPost, setHelpPostStatus, takeDownHelpPost, reportContent } from './social/demoSocialActions';
+import type { HelpPost, HelpPostAction, HelpPostInput } from '../domain/social/helpPosts';
+import { PLAN_GONE, planView, type InformalPlan, type PlanAnswer } from '../domain/social/informalPlans';
+import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalPlansDemo';
+import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
+import { lendingParityAnswer } from './lendingParity.testkit';
+import { homeSafeParityAnswer } from './homeSafeParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -533,7 +543,8 @@ function withPlanning(data: ClubData): ClubData {
       rideId: r.ride, memberId: r.member, staying: r.staying, pillion: r.pillion, shareWith: '', notes: '', registeredAt: PLANNED_AT, withdrawnAt: null,
     })),
     charityRides: (fixture.charityRides ?? []).map((c) => ({
-      rideId: c.ride, cause: c.cause, about: '', closesOn: null, places: c.places, jobs: c.jobs, updatedBy: null, updatedAt: PLANNED_AT,
+      rideId: c.ride, cause: c.cause, about: '', closesOn: null, places: c.places, jobs: c.jobs, website: false,
+      updatedBy: null, updatedAt: PLANNED_AT,
     })),
     charitySignups: (fixture.charitySignups ?? []).map((s) => ({
       rideId: s.ride, memberId: s.member, riding: s.riding, pillion: s.pillion, guests: s.guests, guestNames: '', job: s.job, notes: '',
@@ -750,6 +761,23 @@ export function caseAction(c: ParityCase): DemoAction {
 /** The chat actions whose cases name the message they act on as `message`. */
 const MESSAGE_ACTIONS = new Set(['chatRemove', 'chatEdit', 'chatReact', 'chatPin', 'chatReport']);
 
+/** Async fixture stores use their real API; established synchronous fixtures keep their contract. */
+export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
+  const action = String(c.action);
+  const adapter = [
+    { prefix: 'lending', answer: lendingParityAnswer },
+    { prefix: 'maintenance', answer: maintenanceParityAnswer },
+    { prefix: 'homeSafe', answer: homeSafeParityAnswer },
+  ].find(({ prefix }) => action.startsWith(prefix));
+  if (!adapter) return demoAnswer(c);
+  const today = parityToday();
+  const data = fixtureData(c.without ?? [], today, c);
+  const answer = await adapter.answer(c, data, today);
+  if (c.refusal !== undefined && answer !== c.refusal)
+    throw new Error(`"${c.name}": the demo should refuse with "${c.refusal}", but ${answer === null ? 'allowed it' : `said "${answer}"`}.`);
+  return answer;
+}
+
 /** What the demo says to this case: null when it allows it, otherwise its refusal message. */
 export function demoAnswer(c: ParityCase): string | null {
   if (c.message !== undefined && !MESSAGE_ACTIONS.has(String(c.action))) {
@@ -772,6 +800,78 @@ function demoAnswerOf(c: ParityCase): string | null {
   const data = c.noRoadRules ? { ...fixed, roadRules: [], roadRulesSignoffs: [] } : fixed;
   const me = data.members.find((m) => m.id === c.as) ?? null;
   try {
+    if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
+      const now = new Date().toISOString();
+      const ride = { ...data.rides[0], id: 'guest-parity', category: 'west' as const, source: 'app' as const, website: true,
+        startsAt: new Date(Date.now() + 864000000).toISOString(), endsAt: null, allDay: false, cancelledAt: null };
+      const departure = new Date(Date.now() + 777600000).toISOString();
+      const offer = { id: 'guest-offer', hostId: c.hostChanged ? 'gravel' : 'spanner', place: c.placeChanged ? 'Changed place' : 'Public station',
+        departsAt: departure, cancelledAt: null, guests: [] };
+      const publication = { id: 'guest-publication', rideId: ride.id, offerId: offer.id, hostId: 'spanner', hostName: 'Host', place: 'Public station',
+        departsAt: departure, contactText: '', approved: false, withdrawn: c.withdrawn === true };
+      const context = { ...data, rides: [...data.rides, ride], charityRides: [...(data.charityRides ?? []),
+        { rideId: ride.id, cause: 'Public cause', about: '', jobs: [], places: null, closesOn: null, website: c.unpublished !== true,
+          updatedBy: null, updatedAt: now }] };
+      const problem = guestMeetupManagerProblem('approve', me, ride, context, publication, offer, now);
+      if (c.action === 'guestRecognitionApprove') return recognitionApprovalProblem(problem === null || problem === 'That guest meet-up is unavailable.', problem === null, !c.photoWithdrawn && !c.photoMissing);
+      return problem;
+    }
+    if (String(c.action).startsWith('informalPlan')) {
+      const now = `${today}T01:00:00.000Z`;
+      const day = addDays(today, c.ended ? -1 : 1);
+      const ownerId = String(c.owner ?? 'spanner');
+      const plan: InformalPlan = {
+        id: 'plan-parity', ownerId, title: 'Coffee', details: '', place: 'Town cafe',
+        startsAt: `${day}T01:00:00.000Z`, endsAt: `${day}T03:00:00.000Z`,
+        audienceChapterId: c.audience === 'club' ? null : String(c.audience ?? 'west'),
+        revision: 1, scheduleLocked: !!c.locked, cancelledAt: c.cancelled ? now : null,
+        takenDownAt: c.removed ? now : null, createdAt: now, updatedAt: now,
+      };
+      const blocks = c.block && me ? [{ blockerId: c.block === 'owner' ? ownerId : me.id, blockedId: c.block === 'owner' ? me.id : ownerId }] : [];
+      const ctx = { me, members: data.members, blocks, reports: c.reported ? [{ kind: 'informal_plan', targetId: plan.id }] : [] };
+      const store = { plans: [plan], answers: [], receipts: [] };
+      const input = { ...plan, place: String(c.newPlace ?? plan.place),
+        audienceChapterId: c.newAudience === undefined ? plan.audienceChapterId : c.newAudience === 'club' ? null : String(c.newAudience) };
+      const revision = Number(c.expected ?? 1);
+      if (c.action === 'informalPlanRead') return planView(plan, [], ctx) ? null : PLAN_GONE;
+      if (c.action === 'informalPlanCreate') createPlan(store, ctx, 'new-plan-parity', input, now);
+      if (c.action === 'informalPlanEdit') editPlan(store, ctx, plan.id, revision, input, now);
+      if (c.action === 'informalPlanAnswer') answerPlan(store, ctx, plan.id, revision, c.answer as PlanAnswer | null, now);
+      if (c.action === 'informalPlanCancel') cancelPlan(store, ctx, plan.id, revision, now);
+      return null;
+    }
+    if (String(c.action).startsWith('helpPost')) {
+      const now = `${today}T01:00:00.000Z`;
+      const ownerId = String(c.owner ?? 'spanner');
+      const post: HelpPost = {
+        id: 'help-parity', ownerId, kind: 'request', category: 'tools', skill: null, title: 'A hand with a bike', details: '', area: null,
+        audienceChapterId: c.audience === 'club' ? null : String(c.audience ?? 'west'), expiresOn: addDays(today, Number(c.postExpiresDays ?? 7)),
+        status: (c.postStatus ?? 'open') as HelpPost['status'], createdAt: now, openedAt: now, updatedAt: now,
+        answeredAt: null, closedAt: null, takenDownAt: c.removed ? now : null,
+      };
+      const social = { ...fixtureSocial(today), helpPosts: [post] };
+      if (c.reported && me) social.contentReports.push({ id:'help-report',kind:'help_post',targetId:post.id,authorId:ownerId,reporterId:me.id,reason:null,snapshot:post.title,createdAt:now,resolvedAt:null,resolvedBy:null,outcome:null });
+      const blocks = c.block && me ? [{ blockerId:c.block === 'owner' ? ownerId : me.id, blockedId:c.block === 'owner' ? me.id : ownerId }] : [];
+      const ctx = { me,club:data,social,blocks,today,now };
+      if (c.action === 'helpPostRead') {
+        const visible = c.openOnly ? loadHelpPosts(ctx,{ scope:'open' }).items.some(p=>p.id===post.id) : !!loadHelpPost(ctx,post.id);
+        return visible ? null : 'That post is no longer available.';
+      }
+      if (c.action === 'helpPostChange') setHelpPostStatus(ctx,post.id,c.change as HelpPostAction,addDays(today,Number(c.expiresDays ?? 7)),c.newAudience === undefined ? undefined : c.newAudience === 'club' ? null : String(c.newAudience));
+      if (c.action === 'helpPostReport') reportContent(ctx,'help_post',post.id,'Not on');
+      if (c.action === 'helpPostRemove') takeDownHelpPost(ctx,post.id);
+      if (c.action === 'helpPostSave') {
+        const input: HelpPostInput = { ...post,id:c.edit ? post.id : null,expiresOn:addDays(today,Number(c.expiresDays ?? 7)) };
+        saveHelpPost(ctx,input);
+      }
+      return null;
+    }
+    if (c.action === 'setBookmark') {
+      const chat = fixtureChat();
+      return bookmarkProblem(me, { kind: c.kind as BookmarkKind, targetId: String(c.target) }, c.saved === true,
+        { club: data, conversations: chat.conversations, messages: chat.messages, blocks: chat.blocks, reportedMessageIds: [],
+          listings: fixtureSocial(today).listings, reportedListingIds: [], today });
+    }
     if (c.action === 'offerRideIn') {
       const ride = data.rides.find(r => r.id === c.ride)!;
       const depart = new Date(Date.parse(ride.startsAt) - Number(c.minutesBefore) * 60000);

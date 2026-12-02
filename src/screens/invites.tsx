@@ -42,7 +42,7 @@ import {
   type InviteAnswer,
   type OtherClub,
 } from '../domain/invites';
-import { RIDE_CATEGORY_LABEL } from '../domain/labels';
+import { rideLabelText, externalRideLabel } from '../domain/rideLabels';
 import { displayName } from '../domain/profile';
 import { lastDay, melbourneDate, melbourneTime } from '../domain/rides';
 import type { ClubData, Member, Ride } from '../domain/types';
@@ -462,7 +462,7 @@ function CalendarSection({ invite, me }: { invite: ClubInvite; me: Member }) {
             <ListRow
               left={<IconBadge icon="calendar" tone="red" />}
               title={ride.title}
-              subtitle={`${RIDE_CATEGORY_LABEL[ride.category]} · ${formatAuDate(melbourneDate(ride.startsAt))}. Members answer on the ride.`}
+              subtitle={`${rideLabelText(ride)} · ${formatAuDate(melbourneDate(ride.startsAt))}. Members answer on the ride.`}
               onPress={() => navigation.navigate('RideDetail', { rideId: ride.id })}
               last
             />
@@ -494,7 +494,7 @@ function CalendarSection({ invite, me }: { invite: ClubInvite; me: Member }) {
               key={r.id}
               left={<IconBadge icon="calendar-outline" />}
               title={r.title}
-              subtitle={`${RIDE_CATEGORY_LABEL[r.category]} · ${formatAuDate(melbourneDate(r.startsAt))}`}
+              subtitle={`${rideLabelText(r)} · ${formatAuDate(melbourneDate(r.startsAt))}`}
               right={
                 canLink ? (
                   <Button
@@ -968,7 +968,7 @@ export function RideInvitesSection({ ride, onInvite, onOpen }: { ride: Ride; onI
   const { invites, otherClubs } = useSocial();
   if (!me || me.approval !== 'approved') return null;
   const here = invitesForRide(ride.id, invites);
-  const ours = ride.category === 'north' || ride.category === 'west' || ride.category === 'club';
+  const ours = externalRideLabel(ride) === null;
   const canInvite = ours && managesRide(me, ride, data) && !ride.cancelledAt && lastDay(ride) >= today;
   if (here.length === 0 && !canInvite) return null;
   return (

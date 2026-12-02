@@ -14,6 +14,8 @@ export interface FeedEvent {
   notes: string | null;
   /** The event's first CATEGORIES value, if any. */
   categoryHint: string | null;
+  /** All category values when the calendar supplies more than one. */
+  categoryHints?: string[];
 }
 
 const CLUB_ZONE = 'Australia/Melbourne';
@@ -296,7 +298,7 @@ export function parseIcs(text: string, windowStart: string, windowEnd: string): 
   const emit = (uid: string, b: Prop[], startMs: number, allDay: boolean, lengthMs: number | null) => {
     if (startMs < from || startMs >= to) return;
     if ((one(b, 'STATUS')?.value ?? '').toUpperCase() === 'CANCELLED') return;
-    const categories = one(b, 'CATEGORIES')?.value;
+    const categories = b.filter(p => p.name === 'CATEGORIES').flatMap(p => p.value.split(/(?<!\\),/).map(value => unescapeText(value).trim())).filter(Boolean);
     events.set(`${uid}\n${startMs}`, {
       uid,
       startsAt: new Date(startMs).toISOString(),
@@ -305,7 +307,8 @@ export function parseIcs(text: string, windowStart: string, windowEnd: string): 
       title: text1(b, 'SUMMARY') ?? 'Ride',
       location: text1(b, 'LOCATION'),
       notes: text1(b, 'DESCRIPTION'),
-      categoryHint: categories ? unescapeText(categories.split(/(?<!\\),/)[0]).trim() || null : null,
+      categoryHint: categories[0] ?? null,
+      ...(categories.length > 1 ? { categoryHints: categories } : {}),
     });
   };
 
@@ -354,26 +357,39 @@ export function parseIcs(text: string, windowStart: string, windowEnd: string): 
 const PREFIXES: [RegExp, RideCategory][] = [
   [/^north\b/i, 'north'],
   [/^west\b/i, 'west'],
-  [/^rustnuts\b/i, 'club'],
+  [/^(?:rustnuts|whole[\s-]+club)\b/i, 'club'],
   [/^supported\b/i, 'supported'],
   [/^non[\s-]?nuts\b/i, 'non_nuts'],
 ];
 
-/** The ride's colour: a "Label: North" line in its notes (the club website's convention, so it
- * beats everything), then the feed's own colour, then a "West:"-style title prefix, then its category.
- * With none of those it is a Non-Nuts event: every club ride on the calendar carries "Label: Rustnuts",
- * so an untagged one is someone else's ride (Jeff, 3 Nov 2026). */
-export function categoryFor(feedCategory: RideCategory | null, ev: FeedEvent): RideCategory {
-  // Google's editor can wrap the label in HTML, so read a tag-free copy, one label line at a time.
+/** Read explicit labels without guessing a host from ordinary event text. */
+function recognisedLabels(values: string[]): RideCategory[] {
+  const found = new Set<RideCategory>();
+  for (const value of values) {
+    for (const part of value.split(/\s*(?:[,;+&/]|\band\b)\s*/i)) {
+      for (const [pattern, category] of PREFIXES) if (pattern.test(part.trim())) found.add(category);
+    }
+  }
+  if ((found.has('north') && found.has('west')) || (found.has('supported') && found.has('non_nuts'))) {
+    throw new Error('Conflicting ride labels. Choose one host chapter and either Supported or Non-Nuts.');
+  }
+  return PREFIXES.map(([, category]) => category).filter(category => found.has(category));
+}
+
+/** Notes labels win, then the feed setting, title prefix, and ICS categories. */
+export function labelsFor(feedCategory: RideCategory | null, ev: FeedEvent): RideCategory[] {
   const plain = (ev.notes ?? '').replace(/<(br|\/?p|\/?div|\/?li)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&');
-  for (const m of plain.matchAll(/^[ \t\u00a0]*label[ \t]*:[ \t\u00a0]*([^\n]{1,40})/gim)) {
-    for (const [re, cat] of PREFIXES) if (re.test(m[1].trim())) return cat;
-  }
-  if (feedCategory) return feedCategory;
-  const prefix = ev.title.match(/^([^:]{1,20}):/)?.[1].trim();
-  for (const source of [prefix, ev.categoryHint]) {
-    if (!source) continue;
-    for (const [re, cat] of PREFIXES) if (re.test(source)) return cat;
-  }
-  return 'non_nuts';
+  const tagged = recognisedLabels([...plain.matchAll(/^[ \t\u00a0]*labels?[ \t]*:[ \t\u00a0]*([^\n]*)/gim)].map(match => match[1]));
+  if (tagged.length) return tagged;
+  if (feedCategory) return [feedCategory];
+  const prefix = ev.title.match(/^([^:]{1,80}):/)?.[1].trim();
+  const titled = recognisedLabels(prefix ? [prefix] : []);
+  if (titled.length) return titled;
+  const hints = recognisedLabels(ev.categoryHints ?? (ev.categoryHint ? [ev.categoryHint] : []));
+  return hints.length ? hints : ['non_nuts'];
+}
+
+/** Fixed label order keeps the host authoritative regardless of tag order. */
+export function categoryFor(feedCategory: RideCategory | null, ev: FeedEvent): RideCategory {
+  return labelsFor(feedCategory, ev)[0];
 }

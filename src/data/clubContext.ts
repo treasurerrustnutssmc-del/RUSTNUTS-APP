@@ -9,6 +9,7 @@ import type { BusInput } from '../domain/bus';
 import type { HubInput, RegisterInput } from '../domain/hubs'; // Ride planning extras
 import type { CharityInput, SignupInput } from '../domain/charity'; // Charity ride sign-ups
 import type { RideInput } from '../domain/newRide'; // Rides made in the app
+import type { PastRide, PastRideCursor, RepeatRideAttempt, RepeatRideSource } from '../domain/repeatRide';
 import type { CostInput, KmInput } from '../domain/busLog'; // Rusty Bus extras
 import type { ActionItemInput, MeetingInput } from '../domain/meetings';
 import type { Casting, VoteInput } from '../domain/votes';
@@ -304,6 +305,10 @@ export interface ClubContextValue {
   // Rides made in the app
   /** Makes a ride (no id) or changes a ride made in the app; resolves to the ride's id. */
   saveRide: (input: RideInput, id?: string) => Promise<string>;
+  listPastRides: (cursor: PastRideCursor | null) => Promise<PastRide[]>;
+  repeatRideSource: (id: string) => Promise<RepeatRideSource>;
+  /** Confirmed id before refreshing; retries use the same reviewed attempt. */
+  repeatRide: (attempt: RepeatRideAttempt) => Promise<string>;
   /** Calls an app ride off (off true) or puts it back on. */
   setRideCalledOff: (id: string, off: boolean) => Promise<void>;
   /** Takes a calendar ride over: it becomes a ride made in the app, and the calendar sync leaves it alone. */
@@ -316,8 +321,10 @@ export interface ClubContextValue {
   /** Signs you up to ride or help, or changes your sign-up. */
   signUpCharity: (rideId: string, input: SignupInput) => Promise<void>;
   withdrawCharity: (rideId: string) => Promise<void>;
+  /** Public guest reservations use the event's published helper jobs and shared capacity. */
+  bookGuestPlace: (rideId: string, input: import('../domain/websiteSignups').WebsiteSignupInput, jobs?: string[]) => Promise<string | void>;
+  listGuestCharityEvents: (rideId?: string) => Promise<import('../domain/guestCharity').PublicGuestEvent[]>;
   /** Removes a sign-up that came from the club website (the ride's organisers). */
-  bookGuestPlace: (rideId: string, input: import('../domain/websiteSignups').WebsiteSignupInput) => Promise<void>;
   removeWebsiteSignup: (id: string) => Promise<void>;
   /** Asks someone to take your crew spot (or trade); resolves to the ask's id. */
   askSwap: (rideId: string, toId: string, note: string) => Promise<string>;
@@ -387,6 +394,8 @@ export interface ClubContextValue {
   placeShopOrder: (input: PlaceOrderInput) => Promise<{ orderId: string; status: ShopOrderStatus }>;
   /** The buyer while it's held or sent, or the shop before it's paid. */
   cancelShopOrder: (orderId: string) => Promise<void>;
+  /** Hide or restore a cancelled order's routine-list entry; history is retained. Shop runners only. */
+  setShopOrderArchived: (orderId: string, archived: boolean) => Promise<void>;
   /** The member's own saved delivery address: all four parts, or all empty to clear it. */
   saveDeliveryAddress: (address: AddressInput) => Promise<void>;
   /** A books-keeper marks a sent order paid for the amount received; one CR-005 line in the Club fund. Resolves to the entry's id. */

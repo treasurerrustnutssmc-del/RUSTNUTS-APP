@@ -3,8 +3,12 @@
 // without a round trip.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { memberProblem } from '../../domain/chat';
+import { newClientRef } from '../../domain/shopCart';
+import { planFromJson, planPageFromJson, planInputJson, planCreateRefusal, PlanCreateRefused, type PlanSubmissions } from './informalPlansApi';
+import { createPlanAuthority, planRpc, planTransport, reportPlanContent, type PlanClient } from './informalPlansLive';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
 import {
   archiveProblem,
   mechanicProblem,
@@ -104,6 +108,10 @@ import {
 import { SocialContext, type SocialContextValue } from './socialContext';
 import { reportContentProblem, type ContentReport, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
 import { findReportTarget } from './demoSocialActions';
+import { helpPostFromRow, helpPostPageFromJson, helpPostQueryArgs, helpPostSaveArgs, helpPostStatusArgs } from './helpPostsApi';
+import { reportLendingLive } from '../lending/lendingReports';
+import { lendingTransport } from '../lending/lendingLive';
+import { useLendingHub } from '../lending/LendingHub';
 
 /** A content report as content_reports() hands it over. */
 interface ContentReportJson {
@@ -117,6 +125,8 @@ const toContentReport = (r: ContentReportJson): ContentReport => ({
 
 // The social tables and actions aren't in the generated types, so they go through an untyped client.
 const db = () => supabase() as unknown as SupabaseClient;
+const planDb = (): PlanClient => ({ auth: db().auth,
+  transport: (token,current) => planTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,current) });
 
 const refuse = (problem: string | null) => {
   if (problem) throw new NotAllowedError(problem);
@@ -135,9 +145,37 @@ async function call(fn: string, args: Record<string, unknown>): Promise<unknown>
   return data;
 }
 
-export function LiveSocialProvider({ children }: { children: React.ReactNode }) {
+export function LiveSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
+  const lending = useLendingHub();
   const { me, data: club, today } = useClub();
   const [ready, setReady] = useState(false);
+  const [helpPostsRevision, setHelpPostsRevision] = useState(0);
+  const [plansRevision, setPlansRevision] = useState(0);
+  const [planAuthority] = useState(() => createPlanAuthority(me?.id ?? null));
+  const planMember = useRef(me);
+  useLayoutEffect(()=>{
+    const old=planMember.current;
+    if(old?.id!==me?.id||old?.approval!==me?.approval||old?.status!==me?.status||old?.chapterId!==me?.chapterId)planAuthority.invalidate();
+    planMember.current=me;
+  },[me,planAuthority]);
+  useEffect(() => {
+    const {data}=db().auth.onAuthStateChange((_event,session)=>{
+      planAuthority.session(session?.user.id??null);
+      if(session?.user.id!==planMember.current?.id)setPlansRevision(v=>v+1);
+    });
+    return()=>{planAuthority.invalidate();data.subscription.unsubscribe();};
+  },[planAuthority]);
+  const planOwner = () => {
+    const id = me?.id;
+    return planAuthority.capture(() => !!id && planMember.current?.id === id && !memberProblem(planMember.current));
+  };
+  const planCall = async (name:string,args:Record<string,unknown>,current=planOwner()) => {
+    const result=await planRpc(planDb(),me?.id??'',current,name,args);
+    if(result.error)throw friendlyError(result.error);return result.data;
+  };
+  const planWrite = async (name: string, args: Record<string, unknown>) => {
+    await planCall(name,args);setPlansRevision(v => v+1);
+  };
   const [birthdays, setBirthdays] = useState<Birthday[]>([]);
   const [skills, setSkillsList] = useState<MemberSkills[]>([]);
   const [mechanics, setMechanics] = useState<Mechanic[]>([]);
@@ -207,7 +245,7 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
       if (window) {
         const rides = await db()
           .from('rides')
-          .select('id, title, starts_at, ends_at, all_day, location, notes, category, cancelled_at')
+          .select('id, title, starts_at, ends_at, all_day, location, notes, category, labels, guests_welcome, cancelled_at')
           .gte('starts_at', window.from)
           .lt('starts_at', window.to);
         if (!rides.error) setBragRides(toBragRides((rides.data ?? []) as BragRideRow[]));
@@ -273,6 +311,30 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
   }, [load]);
 
   const value: SocialContextValue = {
+    plansRevision,
+    pendingPlan: () => me ? submissions.pending(me.id) : null,
+    loadPlans: async q => planPageFromJson(await planCall('informal_plans_page',{ p_scope:q.scope,p_cursor:q.cursor??null,p_limit:q.limit??30 })),
+    loadPlan: async id => { const p = planFromJson(await planCall('informal_plan',{ p_id:id })); if (p && p.id!==id) throw new Error('That catch-up is unavailable.'); return p; },
+    createPlan: async input => {
+      refuse(memberProblem(me)); const current = planOwner();
+      const result = submissions.submit(me!.id,input,newClientRef,current,async (request,saved) => {
+        const result = await planRpc(planDb(),me!.id,current,'create_informal_plan',{ p_request:request,p_input:planInputJson(saved) });
+        if(result.error){if(result.error.code==='P0001'&&planCreateRefusal(result.error.message))throw new PlanCreateRefused(result.error.message);throw friendlyError(result.error);}
+        const id=result.data;
+        if (typeof id!=='string') throw new Error('The catch-up could not be confirmed. Try again.'); return id;
+      });
+      setPlansRevision(v=>v+1);
+      try { return await result; } finally { if (current()) setPlansRevision(v=>v+1); }
+    },
+    editPlan: (id,revision,input) => planWrite('edit_informal_plan',{p_id:id,p_revision:revision,p_input:planInputJson(input)}),
+    answerPlan: (id,revision,answer) => planWrite('answer_informal_plan',{p_id:id,p_revision:revision,p_answer:answer}),
+    cancelPlan: (id,revision) => planWrite('cancel_informal_plan',{p_id:id,p_revision:revision}),
+    helpPostsRevision,
+    loadHelpPosts: async (query) => helpPostPageFromJson(await call('help_posts_page', helpPostQueryArgs(query))),
+    loadHelpPost: async (id) => helpPostFromRow(await call('help_post', { p_id: id })),
+    saveHelpPost: async (input) => { const id = (await call('save_help_post', helpPostSaveArgs(input))) as string; setHelpPostsRevision(v => v + 1); return id; },
+    setHelpPostStatus: async (id, action, expiresOn, chapterId) => { await call('set_help_post_status', helpPostStatusArgs(id, action, expiresOn, chapterId)); setHelpPostsRevision(v => v + 1); },
+    takeDownHelpPost: async (id) => { await call('take_down_help_post', { p_id: id }); setHelpPostsRevision(v => v + 1); },
     ready,
     birthdays,
     setBirthday: async (month, day) => {
@@ -463,7 +525,28 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
     // Member content rules
     myOpenReports,
     reportContent: async (kind, targetId, reason) => {
-      refuse(reportContentProblem(me, kind, findReportTarget(kind, targetId, { listings, buildUpdates, nominations, mechanics }, club), reason));
+      if(kind==='lending_item') {
+        refuse(memberProblem(me));const current=planOwner();
+        const guard=()=>{if(!current())throw new Error('Your account changed. Open Borrow gear again.');};
+        await reportLendingLive({auth:db().auth,transport:(token,g)=>lendingTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,g)},me!,guard,targetId,reason);guard();
+        setMyOpenReports(prior=>prior.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?prior:[...prior,{kind:'lending_item',targetId}]);lending.changed();
+        // The report is confirmed. A queue refresh failure cannot undo the local hide or present submission as failed.
+        try {
+          const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];guard();
+          const fresh=mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id}));
+          setMyOpenReports(fresh.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?fresh:[...fresh,{kind:'lending_item',targetId}]);
+        }catch{/* Keep the confirmed target hidden until a later successful refresh. */}
+        return;
+      }
+      if(kind==='informal_plan'){
+        refuse(memberProblem(me));const current=planOwner();
+        await reportPlanContent(planDb(),me!,current,targetId,reason);
+        const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];
+        if(current())setMyOpenReports(mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id})));
+        return;
+      }
+      const helpPost = kind === 'help_post' ? helpPostFromRow(await call('help_post', { p_id: targetId })) : null;
+      refuse(reportContentProblem(me, kind, findReportTarget(kind, targetId, { listings, buildUpdates, nominations, mechanics, helpPosts: helpPost ? [helpPost] : [] }, club), reason));
       await call('report_content', { p_kind: kind, p_target: targetId, p_reason: reason });
       await loadMyReports();
     },
@@ -472,7 +555,11 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
       return (((await call('content_reports', {})) ?? []) as ContentReportJson[]).map(toContentReport);
     },
     resolveContentReport: async (id, remove) => {
-      await call('resolve_content_report', { p_report: id, p_remove: remove });
+      const current=planOwner();await planCall('resolve_content_report', { p_report: id, p_remove: remove },current);
+      if(!current())throw new Error('Your account changed. Open the reports again.');
+      lending.changed();
+      setHelpPostsRevision(v => v + 1);
+      setPlansRevision(v => v + 1);
       await load();
     },
     refresh: load,

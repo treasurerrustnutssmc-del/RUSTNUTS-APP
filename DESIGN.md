@@ -387,6 +387,40 @@ Someone acting in a role, until a date, always shows as acting, in the stencil l
 - **Voice notes:** with the message box empty and nothing attached, the red send square shows a microphone instead. Tapping it swaps the composer row for the recording bar: a 44 square bin button, a hairline-bordered ink panel with a red dot, the time in stencil ("0:07 / 2:00") and a muted stencil "Recording" (grey dot and "Ready to send" once it stops at the limit), and the red send square (off for the first second). In a message a voice note is a row: a 44 square steel play/pause button, a 4 tall hairline track filling in bone, and the length in stencil (the position while playing).
 - **Badges:** a "Badges" section after attendance, one card of four rows split by hairlines. Each row: a steel icon tile (speedometer, trophy, arrow, map), the count in stencil 18 ("23 rides", "3,788 km") with the badge earned as a bone chip, one muted line on what it counts, state chips (VIC, NSW, SA) on the states row, a 4 tall hairline track filling in bone, and a muted stencil line "2 more for 25 rides" (or "Top badge"). No red: badges are a pat on the back, not the one thing on the screen.
 
+## Requests and offers in Help
+
+Help and mechanics opens with one row into Requests and offers, followed by the existing skills and mechanics. The list uses wrapping Open/My posts and category choices, a single red Post a request or offer action, and compact list rows with the request/offer type, owner, audience, written status and Melbourne expiry date. My posts includes answered, closed and expired history. The form uses existing labelled fields and 44pt choices; plain body text explains the job, while names, labels and actions remain stencil. Detail shows Message member when private-chat rules permit, otherwise View member with the existing refusal. Owner actions are Edit, Mark answered/Mark taken up, two-tap Close and an inline Reopen date/audience form. Report stays quiet. Nothing depends on colour alone; all choices and actions wrap at 320px. Wanted parts links to Swap and sell.
+
+## Private service history
+
+Me and Family Me keep ordinary bike editing under Garage, with a separate Service history row marked Only you. Use the existing stencil headings, plain body/input text and full-width actions. The book separates Current odometer, Tasks, Completed tasks and History; Record work is its main action. A task can be Due, Upcoming, Reading needed, Completed or Paused, written in words independently of colour. A historical service reading must never look like a new current odometer reading.
+
+Work, task and odometer forms are short dedicated screens with DD/MM/YYYY labels, kilometre hints and inline errors. A lower or backdated current reading needs an explicit Correct reading confirmation. Same-owner unfinished text survives revalidation; a stale revision requires an explicit refresh/discard choice. An unconfirmed new submission keeps its original details for Retry same request and Check history. Account/access changes clear private drafts and stop old callbacks. Removed bikes retain their final label with tasks paused and read/delete actions only. Explain the consequence beside each destructive confirmation.
+
+Reserve navigator space below gallery, Catch-ups, My plans and service-history screens for the existing floating live controls. Use the existing measured, capped layout and scroll an oversized control stack. Keep its deliberate drag behaviour, keyboard hiding, safe areas and Emergency action. Verify the lower form actions at 390px and 320px; browser layout checks do not establish native keyboard or screen-reader behaviour.
+
+## Borrow gear in Help
+
+Borrow gear sits beside Requests and offers and Catch-ups. Available and My items are simple choices; My borrowing & lending separates Current from History. Reuse Screen, Card, Field, Choices and full-width Button/ConfirmButton, with stencil headings and plain condition text. Catalogue rows wrap the complete item title and written availability; a long name must not hide the state or return date at 320px.
+
+A private loan names the next responsible person. Accept request, Agree to collect, Handed over, I've returned it and Confirm received back must stay distinct. Condition observations are labelled by their author and event. Settlement views use Other participant, hide contact and the other person's notes, and say collection cannot proceed. A damaged or disputed return is not an automatic judgement or an availability signal.
+
+Loading, refresh failure, foreground re-entry and changed access hide old private facts. Saving and uncertain actions lock changes; Check this action reconciles the original receipt, including after navigation away. Confirmed actions show Open saved record, using pop-to navigation so Back cannot loop through completed forms. History removal states what is removed; unresolved removal never claims an owner-confirmed return. No badges implying safety, ratings, progress scores or public listing controls.
+
+## I'm home safe
+
+Use one quiet member screen reached from Me or ride detail, with the explanation “Send a private message to the people you choose. This doesn't share your location.” Show searchable existing member rows, explicit selected state/count, the exact fixed message with Melbourne time, and a full-width Send home-safe message button. Nobody starts selected. Preserve approved Rusty avatars and road-name-first identity; names and status wrap at320/390px. Reserve room for live ride controls.
+
+After Send, freeze the displayed audience and actual timestamp. An uncertain result keeps Check request and Retry same request distinct; neither changes the request. Say Not confirmed yet when checking finds no receipt. A confirmed result says “Message saved in N private chats. It may not have been read.” Removed/unavailable references show their truthful outcome without restoring names or content. Never add a safety badge, countdown, map, alarm, preselected ride roster or automatic send. A stale view cannot initiate work or navigate for another account.
+
+## Officer handover signposts
+
+Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back; add no count, all-clear claim, successor selector or automatic transfer.
+
+## Daily Later on the patch-vote popup
+
+Preserve the existing vote-needed modal, Rustnuts typography, governance explanation, secrecy statement and ordinary Vote now action. Later explains that the app will remind tomorrow if the vote is still needed; Android Back has the same snooze behavior. Same-day foregrounding must not flash a previously snoozed vote while the local preference hydrates. Do not add a push-permission prompt, new schedule or ballot-choice information.
+
 ## Charity ride sign-ups
 
 - **Ride screen, Charity ride section** (after Registrations), approved members only: one card with a steel heart badge, "Raising money for" in the label style over the cause in the name stencil, the counts line in small stencil ("3 riding · 1 pillion · 3 guests · 3 helping", zeros past riding left out), chips (You're riding / You're on BBQ in ok, Closes in warn, Closed or places left in steel, Full in warn), then **Sign up** while you're not in and it's open, else **Open sign-ups**, both secondary because the ride's answers (or Read and sign) are the screen's red. People who run sign-ups see a quiet **Take charity sign-ups** button on a ride without them, so a breakfast run doesn't get a card.

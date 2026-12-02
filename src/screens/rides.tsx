@@ -2,13 +2,17 @@
 // Going / Maybe / Can't make it, its route and its crew. Rides come from the calendar sync, or are made in the
 // app by the people who run them (src/screens/editRide.tsx); only app rides change here.
 
+import { rideLabelText } from '../domain/rideLabels';
 import { RecentRideIncidents } from './rideIncidents';
 import { PastParticipationDesks } from './participationDesk';
+import { repeatSourceProblem } from '../domain/repeatRide';
+import { canPrepareRide } from '../domain/ridePreparation';
 import { canRecordRideIncident } from '../domain/rideIncidents';
 import React, { useId, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { briefingOf, editBriefingProblem, hazardSummary, moreLabel, readCount, readCountLine, readState } from '../domain/briefings';
+import { homeSafeOwnerProblem } from '../domain/homeSafe';
 import { formatAuDate, weekday } from '../domain/dates';
 import { placeSearchUrl } from '../domain/rideMap';
 import { canVolunteer, crewChangeProblem, crewRows, leaveProblem, managesRide, showsCrewNeeded, spotOf } from '../domain/crew';
@@ -101,11 +105,11 @@ const ANSWER_ICON: Record<RsvpAnswer, IconName> = { going: 'checkmark-circle', m
 const ANSWER_TONE = { going: 'ok', maybe: 'warn', no: 'steel' } as const;
 
 /** A category colour chip, in the website's colours. */
-export function RideChip({ category }: { category: RideCategory }) {
+export function RideChip({ category, labels }: { category: RideCategory; labels?: RideCategory[] | null }) {
   const c = rideColors[category];
   return (
     <View style={[styles.rideChip, { backgroundColor: c.bg, borderColor: c.bg }]}>
-      <Text style={[styles.chipText, { color: c.fg }]}>{RIDE_CATEGORY_LABEL[category]}</Text>
+      <Text style={[styles.chipText, { color: c.fg }]}>{rideLabelText({ category, labels })}</Text>
     </View>
   );
 }
@@ -229,12 +233,13 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
           {managesAnyCategory(me, data) ? (
             <Card style={{ padding: 0, gap: 0 }}>
               <ListRow
-                last
                 left={<IconBadge icon="add-circle-outline" tone="red" />}
                 title="New ride"
                 subtitle={<Text style={styles.metaTime}>Put a ride on, for members and the website</Text>}
                 onPress={() => navigation.navigate('EditRide')}
               />
+              <ListRow last left={<IconBadge icon="repeat-outline" />} title="Past rides" subtitle="Choose a ride to do again"
+                onPress={() => navigation.navigate('PastRides')} />
             </Card>
           ) : null}
           <Disclosure title={RIDE_TOOLS.title} summary={RIDE_TOOLS.summary} open={toolsOpen} onToggle={() => setToolsOpen((o) => !o)}>
@@ -390,7 +395,7 @@ export function RideRow({
     `${weekday(date)} ${formatAuDate(date)}`,
     startLabel(ride),
     ride.location,
-    RIDE_CATEGORY_LABEL[ride.category],
+    rideLabelText(ride),
     big4 ? 'Big 4' : null,
     charity ? 'charity ride' : null,
     leg ?? null,
@@ -426,7 +431,7 @@ export function RideRow({
           {ride.location ? ` · ${ride.location}` : ''}
         </Text>
         <Row style={{ gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
-          <RideChip category={ride.category} />
+          <RideChip category={ride.category} labels={ride.labels} />
           {big4 ? <Chip label="Big 4" tone="red" icon="trophy" /> : null}
           {leg ? <Chip label={leg} tone="bone" icon="git-commit-outline" /> : null}
           {charity ? <Chip label="Charity" tone="bone" icon="heart" /> : null}
@@ -629,7 +634,7 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
     <Screen>
       <Card>
         <Row style={{ gap: 6, flexWrap: 'wrap' }}>
-          <RideChip category={ride.category} />
+          <RideChip category={ride.category} labels={ride.labels} />
           {isBig4(ride.id, data) ? <Chip label="Big 4" tone="red" icon="trophy" /> : null}
           {legText ? <Chip label={legText} tone="bone" icon="git-commit-outline" /> : null}
           {isCharityRide(ride.id, data) ? <Chip label="Charity" tone="bone" icon="heart" /> : null}
@@ -653,6 +658,7 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
           ) : null}
         </Row>
         <H1 style={cancelled ? styles.struck : undefined}>{ride.title}</H1>
+        {ride.guestsWelcome ? <Small>Guests welcome</Small> : null}
         <Small>{appRide ? (ride.website ? 'Made in the app · on the website' : 'Made in the app · members only') : 'From the club calendar'}</Small>
         <Stack gap={space.sm}>
           <Row style={styles.fact}>
@@ -683,6 +689,8 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
           <Button label="Ride in together" accessibilityLabel="Ride in together" icon="people-outline" kind="secondary" onPress={() => navigation.navigate('RideInTogether', { rideId: ride.id })} />
         ) : null}
         {ride.notes ? <Body selectable>{ride.notes}</Body> : null}
+        {repeatSourceProblem(me, ride, data) === null ? <Button label="Do this again" icon="repeat-outline" kind="secondary"
+          onPress={() => navigation.navigate('EditRide', { repeatOf: ride.id })} /> : null}
         {/* Rides made in the app: Change, Call it off, Put it back on */}
         {mayChange || mayCallOff || mayPutBack ? (
           <Row style={{ gap: space.sm, flexWrap: 'wrap' }}>
@@ -780,6 +788,10 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
       {!call ? <LiveRideCard ride={ride} onOpen={() => navigation.navigate('LiveRide', { rideId: ride.id })} /> : null}
       {/* Lane E: share */}
       <ShareRideButton ride={ride} />
+      {!homeSafeOwnerProblem(me) ? (
+        <Button label="I'm home safe" kind="quiet" icon="chatbubble-outline"
+          onPress={() => navigation.navigate('HomeSafe', { sourceRideId: ride.id })} />
+      ) : null}
 
       {/* Ride weather: before the answers, so riders see it before they say Going */}
       <RideWeatherSection ride={ride} />
@@ -870,6 +882,9 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
         onChoose={() => navigation.navigate('PickRoute', { rideId: ride.id })}
         onReplay={() => navigation.navigate('RideReplay', { rideId: ride.id })}
       />
+
+      {canPrepareRide(me, ride, data) ? <Button label="Ride preparation" kind="secondary" icon="list-outline"
+        onPress={() => navigation.navigate('RidePreparation', { rideId: ride.id })} /> : null}
 
       <BriefingSection
         ride={ride}
@@ -1369,6 +1384,8 @@ const styles = StyleSheet.create({
   swatch: { width: 12, height: 12, borderRadius: 2 },
   filterText: { fontFamily: fonts.stencil, fontSize: 14, letterSpacing: 0.6, textTransform: 'uppercase' },
   rideChip: {
+    maxWidth: '100%',
+    flexShrink: 1,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: radius.sm,

@@ -72,6 +72,8 @@ export interface RideJson {
   location: string | null;
   notes: string | null;
   category: RideCategory;
+  labels?: RideCategory[] | null;
+  guests_welcome?: boolean;
   cancelled_at: string | null;
   source?: 'feed' | 'app';
   website?: boolean;
@@ -104,6 +106,7 @@ export interface ChatListJson extends ChatJson {
 }
 
 export interface FeedJson extends MediaRow {
+  cursor?: { created_at: string; id: string; gallery: boolean };
   /** Null for one added straight to the gallery. */
   conversation_id: string | null;
   author_id: string;
@@ -160,6 +163,8 @@ export function toRide(r: RideJson): Ride {
     cancelledAt: r.cancelled_at ? instant(r.cancelled_at) : null,
     // The chat feed carries the ride columns only; the source and website switch aren't needed there.
     source: r.source ?? 'feed', website: r.website ?? true,
+    ...(r.labels !== undefined ? { labels: r.labels } : {}),
+    ...(r.guests_welcome !== undefined ? { guestsWelcome: r.guests_welcome } : {}),
   };
 }
 
@@ -192,6 +197,7 @@ export function toFeedItem(f: FeedJson): FeedItem {
     conversationId: f.conversation_id,
     authorId: f.author_id,
     createdAt: instant(f.created_at),
+    ...(f.cursor ? { cursor: { createdAt: f.cursor.created_at, id: f.cursor.id, gallery: f.cursor.gallery } } : {}),
     gallery: f.gallery ? { rideId: f.ride_id ?? null, caption: f.caption ?? null } : null,
   };
 }

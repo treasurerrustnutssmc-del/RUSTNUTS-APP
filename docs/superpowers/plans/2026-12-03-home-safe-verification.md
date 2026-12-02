@@ -1,0 +1,49 @@
+# Home Safe verification - final source review passed
+
+Home Safe extends the reviewed G03 Borrow gear checkpoint at 4aad83c. Its final independent source review and the single scoped final fix review passed on 3 December. The final combined daily-vote/Home Safe/O05 candidate passed 4,925 tests with one existing ffprobe skip, whole types/lint and web export. Final screen sources passed phone-size browser checks; native and hosted gates remain. See 2026-12-03-today-release-checkpoint.md. No hosted migration, real message, push delivery or release has occurred.
+
+## Rules and atomic demo
+
+Task1 passed independent review after fixing erased-recipient visibility, deleted/recreated conversation references, and publication before receipt storage. Its coherent store owns ordinary ChatData, source instances and receipts, commits before notifications, and retains uncertainty if a post-commit observer fails. A later parity-driven repair also requires the exact sender/recipient pair in a direct conversation; all-or-none refusal leaves the request key reusable after repair.
+
+Final demo source SHA256: 81759b144c38ce740e05da2c4936129741a0938c55fd4d095fb8a7031a8c41bb. Final tests: e95c274eec1bf6ebcf96dac9cf2ab621b93aaa35dbf3b719464fa982faec4e20. The audience repair passed 31 focused tests and independent scoped review. Provider integration must route all ordinary chat changes through this store.
+
+## SQL and shared parity
+
+Task2 SQL210 passed independent review after fixing incomplete direct-chat audience handling and UTC-era intent collisions. Migration SHA256: 29b1dafe047da531204c63b2a0da5db9abb42122ccd2469791bf142f8c446276. Dedicated synthetic tests and 18 observed overlapping-session groups passed. The local schema includes the reviewed146 migrations plus210; held gallery200 is excluded.
+
+All33 shared demo/SQL cases agree. Independent review strengthened exact source/recipient assertions, unaffected receipt redaction, refused-request key consumption checks and detached expectations. Twelve malformed demo observations and eight SQL controls are rejected. Final scoped review is clear. Demo parity adapter SHA256: 8ac5222bd66687d961b73a76d8f8f34d7bf6e92bd85a19ab06c84a6c89a98d97. SQL adapter: 2cbd757233b95fd7b09b9e6ac7ab9fe615f15e9e278d761b01ae99ceefe8d1ac.
+
+Task3c now wires the approved adapters and 33 cases through the shared router, SQL generator and database runner. Independent review approved the five-file change and verified byte-for-byte preservation of the original 1,760 cases and fixtures. The canonical demo suite passed 1,803 tests (1,793 cases plus ten harness checks); all 1,793 canonical SQL cases agree, including refusal messages. Both existing CharityRide fixture omissions (website and updatedBy/updatedAt) were corrected, and whole-app plus expanded testkit typechecks passed.
+
+The Linux runner invokes both the dedicated SQL fixture and actual race harness with a private Unix socket, and a focused command probe confirmed failure propagation. The harness accepts one absolute existing socket directory with a valid port, retaining its restricted local TCP path. Independent review recorded one Minor limitation: ESLint excludes the .mts generator; no generator lint verdict is claimed. Actual native Unix-socket execution remains pending on this Windows host.
+
+Root then created a fresh database and applied all 147 candidate migrations from scratch: the reviewed 146-migration baseline plus 210, excluding held gallery200 and guest buddy220. Twenty-one compatibility groups, all 18 actual Home Safe overlapping lock waits and all 1,793 canonical SQL cases passed under Windows PostgreSQL 17.12. The script and immutable copied SQL evidence are under C:/Users/trish/.codex/tmp/rustnuts-pg-checks/verify-home-safe-integrated.ps1 and integrated-147-home-safe.log. Windows adjustments are limited to the null output sink, local dblink addressing and founder-seed include path. The founder fixture deliberately exercises its pre-sign-in error. This is local database evidence, not hosted or canonical Linux CI evidence.
+
+## Guarded API and controller
+
+Task3a's initial six-file API/live/controller candidate passed141 focused tests, whole-app types and scoped lint. Independent composition probes then found two Important defects: account transitions between Send and the asynchronous adapter handoff could allow a stale fetch; audited SQL sender refusals lost their definitive no-write provenance and kept an initial attempt locked.
+
+Fix round1 passed independent scoped review. The controller captures the operation guard synchronously at Send and forwards it through fetch and publication. It preserves reentrant coalescing and same-owner refresh, clears a definitive first SQL refusal, and retains prior uncertainty after a retry refusal. All148 focused tests passed, including seven composed storage/controller/installed-SDK regressions; whole types and scoped lint passed. The six-file core is approved for provider integration. Provider wiring must supply the synchronous capture port and forward the retained guard through Send and Check.
+
+## Remaining gates
+
+Task3b's first provider candidate passed 219 focused tests, including 13 mounted React integration cases. Independent review then reproduced five lifecycle defects: a same-owner live suspension/restoration could preserve a send, old demo deletion callbacks could affect a former persona, poll votes survived erasure, and retained bookmark/moderation/media readers could expose stale content.
+
+Fix round 1 cleared all five findings in independent scoped re-review, with no new breakage. The actual live club publisher expires the operation before React updates, demo deletion checks its persona independently of Home Safe eligibility, and current-store reads and poll cleanup enforce the current source. Nine fix-specific regressions and 242 focused tests, including 22 mounted cases, passed; both whole and explicit test typechecks plus scoped lint passed. The nine-path before/final manifest is task-3b-fix1-review-manifest.json in the plan workspace.
+
+Task4 owns the deliberate recipient/preview/send screen and its operation-lifetime tests. Finish frozen committed-lock app verification, independent whole-increment review and 390/320 browser journeys. The O05 handover signpost is a separate reviewed single-file UI change planned for those same rendered checks; its source review and 126 permission tests passed.
+
+The first frozen app candidate passed whole typecheck and lint. Its full suite reported 4,873 tests: 4,865 passed, seven failed and one ffprobe-dependent check skipped. Export did not run. Three website failures were caused by Windows archive line-ending conversion: a canonical LF archive exactly matching the committed website blobs passes all14 unchanged relevant tests. Two lending provider harness imports, one acting-provider wiring assertion and one route-registration assertion are being repaired and re-reviewed. The failed snapshot is retained as evidence, not release proof.
+
+Task4's scoped reviews closed the local block, stale auxiliary-chat and accepted-directory-before-render receipt issues. The third isolated candidate passed 4,885 tests, zero failed, one existing ffprobe skip, whole types/lint and web export. The first-candidate failures described above were repaired and independently reviewed; archive-only line-ending differences were corrected in the snapshot utility without website changes.
+
+The final whole-increment review identified a remote reverse-block receipt issue. The single final wave adds current read-only receipt projection on entry/refocus/foreground and before individual navigation, preserving historical saved count/time and withholding individual references on read failure. Account, focused visit, original receipt and current local restrictions are rechecked after awaits; demo final lookup also checks conversation instance. The independent scoped re-review approved all four required findings with no new Critical or Important issues. Six targeted and128focused tests, production and explicit test typechecks, scoped lint and whitespace passed. Send and Board files have explicit accessible names, verified in the rendered accessibility tree; pressed chooser secondary-text contrast is4.62:1.
+
+Root's second-bundle browser journey observed an explicit fictional two-person send, one matching message in each ordinary DM, unchanged receipt/time on Back, an empty new composer, five-person cap and removal recovery, and both O05 navigation paths. The combined56-path bundle then verified the final accessible names, a fresh fictional send/refreshed DM link, ride-detail entry returning to the same receipt, and empty Home Safe state after an account switch. The daily Later popup wrapped at320/390; Vote now/back without casting prompted again, while Later stayed dismissed through ordinary navigation. A later two-file repair changes only the live startup/cache path and its mounted tests, not those UI sources. Browser dimensions do not establish native device behavior.
+
+Deferred Minor findings: an anonymous receipt slot has a defensive malformed-response identity-validation gap, though both current SQL and demo adapters preserve the original recipient; the shared Search members Field label is11pt; the existing shown-projection source assertion does not test its memo dependencies; the SQL generator is excluded from ESLint. These are recorded follow-ups, not unobserved guarantees.
+
+Read-only hosted catalog checks on3December found no Home Safe functions and missing/different definitions across all19candidate migration groups. The hosted services and schema therefore do not yet support the combined release. No live schema change was made.
+
+Native Android/iPhone interruption, keyboard, large text, assistive technology and live-backed checks remain separate release gates. No durable/background outbox or cross-restart retry is promised.

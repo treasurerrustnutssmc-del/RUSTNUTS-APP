@@ -28,6 +28,10 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const plural = (n: number) => (n === 0 ? 'No files yet' : n === 1 ? '1 file' : `${n} files`);
 
+const BUSINESS_TITLE = 'Meetings and votes';
+const BUSINESS_SUBTITLE = 'Review open action items and who they’re assigned to.';
+const BOARD_FILES_SUBTITLE = 'Seat handover, club paperwork and folders';
+
 /** The Board tab's row, for board members and the NEC. */
 export function BoardFilesRow({ last }: { last?: boolean }) {
   const { me, data } = useClub();
@@ -38,16 +42,26 @@ export function BoardFilesRow({ last }: { last?: boolean }) {
       last={last}
       left={<IconBadge icon="folder-open-outline" />}
       title="Board files"
-      subtitle="A folder for every seat, and Club info"
+      subtitle={BOARD_FILES_SUBTITLE}
+      accessibilityLabel={`Board files. ${BOARD_FILES_SUBTITLE}`}
+      lines="all"
       onPress={() => navigation.navigate('BoardFiles')}
     />
   );
 }
 
 export function BoardFilesScreen({ navigation }: RootScreen<'BoardFiles'>) {
-  const { me, data, isDemo, refresh } = useClub();
+  const { me, data, level, isDemo, refresh } = useClub();
+  const canReadBoardFiles = readsBoardFiles(me, data.positions);
+  const businessCallerId = canReadBoardFiles && (level === 'board' || level === 'national') ? me?.id : undefined;
+  const currentBusinessCallerId = React.useRef<string | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    currentBusinessCallerId.current = businessCallerId;
+    return () => { currentBusinessCallerId.current = undefined; };
+  }, [businessCallerId]);
+
   if (!me) return null;
-  if (!readsBoardFiles(me, data.positions)) {
+  if (!canReadBoardFiles) {
     return (
       <Screen>
         <Notice title="Board members only">Board files are for board members and the NEC.</Notice>
@@ -62,6 +76,23 @@ export function BoardFilesScreen({ navigation }: RootScreen<'BoardFiles'>) {
         Files belong to the seat, not the person. Whoever takes on a seat finds its folder ready, and every board member
         and the NEC can open them all.
       </Body>
+      {businessCallerId ? (
+        <Card style={{ padding: 0, gap: 0 }}>
+          <ListRow
+            last
+            left={<IconBadge icon="hammer" />}
+            title={BUSINESS_TITLE}
+            subtitle={BUSINESS_SUBTITLE}
+            lines="all"
+            accessibilityLabel={`${BUSINESS_TITLE}. ${BUSINESS_SUBTITLE}`}
+            onPress={() => {
+              if (currentBusinessCallerId.current === businessCallerId && navigation.isFocused()) {
+                navigation.navigate('Business');
+              }
+            }}
+          />
+        </Card>
+      ) : null}
       {sections.map((section) => {
         const rows = folders.filter((f) => f.section === section);
         return (

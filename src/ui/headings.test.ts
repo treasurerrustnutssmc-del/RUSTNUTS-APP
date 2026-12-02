@@ -22,7 +22,7 @@ test('Display, H1 and H2 are headings, with levels', () => {
 
 test('the screens with no title in the navigation bar make their own title level 1', () => {
   const pub = read('../screens/public.tsx');
-  assert.match(pub, /<H1 level=\{1\}>\{joining \? 'First, your email' : 'Sign in'\}<\/H1>/);
+  assert.match(pub, /<H1 level=\{1\}>\{joining \? 'First, your email' : 'Member sign in'\}<\/H1>/);
   assert.match(pub, /<H1 level=\{1\}>Ask to join<\/H1>/);
   assert.match(pub, /<H1 level=\{1\}>Thanks, /);
   assert.match(read('../screens/postingRules.tsx'), /<H1 level=\{1\}>\{POSTING_RULES_TITLE\}<\/H1>/);

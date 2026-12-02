@@ -2,6 +2,7 @@
 // distance, direction and split-group sums the live screen shows. The database's live ride actions
 // (supabase/migrations/20270201000000_live_ride.sql) apply the same rules with the same words.
 
+import { hasRideLabel, matchesRideLabels } from './rideLabels';
 import { addDays, formatAuDate } from './dates';
 import { BOARD_ROLES } from './labels';
 import { lastDay, melbourneDate, melbourneTime } from './rides';
@@ -216,7 +217,7 @@ export function splitWarning(riders: LiveRider[], now: string): string | null {
  *  Home's live ride and the ride comms bubbles both use this. */
 export function isMyRide(ride: Ride, meId: string, rsvps: Rsvp[], categories: RideCategory[]): boolean {
   const a = rsvps.find((r) => r.rideId === ride.id && r.memberId === meId)?.answer ?? null;
-  return a === 'going' || a === 'maybe' || (a !== 'no' && ride.category !== 'supported' && categories.includes(ride.category));
+  return a === 'going' || a === 'maybe' || (a !== 'no' && !hasRideLabel(ride, 'supported') && matchesRideLabels(ride, categories));
 }
 
 const SHOW_BEFORE = HOUR;

@@ -7,6 +7,10 @@ import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useClub } from '../data/ClubStore';
+import type { BookmarkDocumentData } from '../data/memberBookmarksContent';
+import { SaveItemButton } from '../ui/SaveItemButton';
+import { SavedContentStatus, useSavedContent } from '../ui/useSavedContent';
+import { documentReadingControls, type DocumentReadingControls } from '../domain/documentReadingControls';
 import { charCount } from '../domain/chat';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
 import {
@@ -38,7 +42,6 @@ import {
   publishesDocument,
   readsDocument,
   recordApprovalProblem,
-  reviewDueOn,
   reviewLine,
   reviewsDue,
   shownVersion,
@@ -226,8 +229,24 @@ function DocumentRow({ doc, last, onPress }: { doc: ClubDocument; last: boolean;
 // One document
 // ---------------------------------------------------------------------------
 
-export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
-  const { me, data, today, loadDocumentBody } = useClub();
+export function DocumentScreen(props: RootScreen<'Document'>) {
+  return props.route.params.saved ? <SavedDocumentReader key={props.route.params.id} {...props} /> : <DocumentReader key={props.route.params.id} {...props} />;
+}
+
+function SavedDocumentReader(props: RootScreen<'Document'>) {
+  const item = { kind: 'document' as const, targetId: props.route.params.id };
+  const [pinned, setPinned] = useState<string | undefined>();
+  const state = useSavedContent(item, props.route.params.version ?? pinned);
+  const value = state.value?.kind === 'document' ? state.value : null;
+  if (!pinned && value?.versionId) setPinned(value.versionId);
+  if (!value) return <SavedContentStatus state={state} item={item} />;
+  return <DocumentReader {...props} loadedData={value.library} loadedVersion={value.versionId ?? undefined} />;
+}
+
+function DocumentReader({ route, navigation, loadedData, loadedVersion }: RootScreen<'Document'> & { loadedData?: BookmarkDocumentData; loadedVersion?: string }) {
+  const club = useClub();
+  const { me, today, loadDocumentBody } = club;
+  const data = loadedData ? { ...club.data, ...loadedData } : club.data;
   const doc = (data.documents ?? []).find((d) => d.id === route.params.id);
   // The version on screen stays put while it's open (a newer one is offered in a banner), so the
   // text never changes under the reader and Sign sends the version read.
@@ -236,7 +255,7 @@ export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
   );
   const fallback = doc ? shownVersion(doc, data, today) : undefined;
   if (!pinned && fallback) setPinned(fallback.id);
-  const openId = route.params.version ?? pinned;
+  const openId = loadedVersion ?? route.params.version ?? pinned;
   // A version named in the route that isn't here (yet) falls back to the one pinned.
   const versions = data.documentVersions ?? [];
   const open = versions.find((v) => v.id === openId) ?? versions.find((v) => v.id === pinned);
@@ -245,7 +264,7 @@ export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   useEffect(() => {
-    if (!open || open.body !== null) return;
+    if (loadedData || !open || open.body !== null) return;
     let live = true;
     const id = open.id;
     loadDocumentBody(id).catch((e) => live && setFailed({ id, message: (e as Error).message }));
@@ -286,6 +305,8 @@ export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
       <Screen>
         <H1>{doc.title}</H1>
         <Notice title="No version yet">Nothing has been published for this document yet.</Notice>
+        {me.approval === 'approved' && me.status !== 'family' ?
+          <SaveItemButton item={{ kind: 'document', targetId: doc.id }} refreshOnFocus={!route.params.saved} /> : null}
         {publisher ? (
           <Button
             label="Publish the first version"
@@ -299,6 +320,7 @@ export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
 
   const state = versionState(open, data, today);
   const banner = documentBanner(open, data, today);
+  const controls = documentReadingControls(me, doc, open, data, today);
   const readVersion = (v: DocumentVersion) => {
     setLit(null);
     navigation.setParams({ version: v.id });
@@ -313,6 +335,10 @@ export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
           <Chip label={KIND_LABELS[doc.kind]} tone="bone" />
         </Row>
       </Stack>
+      {me.approval === 'approved' && me.status !== 'family' ? <>
+        <SaveItemButton item={{ kind: 'document', targetId: doc.id }} refreshOnFocus={!route.params.saved} />
+        <Small>Saved opens the current version.</Small>
+      </> : null}
 
       {banner ? (
         <Notice tone={banner.kind === 'superseded' ? 'warn' : 'info'}>
@@ -372,11 +398,11 @@ export function DocumentScreen({ route, navigation }: RootScreen<'Document'>) {
         <DocumentText body={open.body} lit={lit} onJump={jump} blockRef={(i, v) => (blocks.current[i] = v)} />
       )}
 
-      {state === 'in_force' ? <SignBox doc={doc} version={open} /> : null}
+      {state === 'in_force' ? <SignBox doc={doc} version={open} control={controls.signoff} /> : null}
 
-      {publisher ? <PublisherTools doc={doc} open={open} /> : null}
+      {publisher ? <PublisherTools doc={doc} open={open} control={controls.publisher} /> : null}
 
-      <Versions doc={doc} open={open} onOpen={readVersion} />
+      <Versions open={open} onOpen={readVersion} versions={controls.versions} />
     </Screen>
   );
 }
@@ -536,14 +562,13 @@ function DocumentText({
 }
 
 /** Sign, or when you signed, with Sign again. Only on the version in force, for members it asks. */
-function SignBox({ doc, version }: { doc: ClubDocument; version: DocumentVersion }) {
-  const { me, data, today, signDocument } = useClub();
+function SignBox({ doc, version, control }: { doc: ClubDocument; version: DocumentVersion; control: DocumentReadingControls['signoff'] }) {
+  const { me, signDocument } = useClub();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!me) return null;
-  const status = signStatus(me, doc, data, today);
+  const { status, mine } = control;
   if (status === 'none') return null;
-  const mine = countingSignoff(me, doc, data, today);
   const sign = async () => {
     if (busy) return;
     setError(null);
@@ -602,17 +627,12 @@ function SignBox({ doc, version }: { doc: ClubDocument; version: DocumentVersion
   );
 }
 
-function PublisherTools({ doc, open }: { doc: ClubDocument; open: DocumentVersion }) {
-  const { data, today, markDocumentReviewed } = useClub();
+function PublisherTools({ doc, open, control }: { doc: ClubDocument; open: DocumentVersion; control: DocumentReadingControls['publisher'] }) {
+  const { today, markDocumentReviewed } = useClub();
   const navigation = useNavigation<Nav>();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const state = versionState(open, data, today);
-  const current = inForce(doc, data, today);
-  const due = reviewDueOn(doc, data, today);
-  const review = reviewLine(doc, data, today);
-  const asked = askedToSignDocument(doc, data);
-  const signed = asked.filter((m) => signStatus(m, doc, data, today) === 'signed').length;
+  const { state, currentVersionId: current, due, review, asked, signed } = control;
   return (
     <Stack gap={space.sm}>
       <SectionTitle title={doc.chapterId === null ? 'For the NEC' : 'For the board'} />
@@ -670,7 +690,7 @@ function PublisherTools({ doc, open }: { doc: ClubDocument; open: DocumentVersio
             title="Who’s signed"
             subtitle={
               <Text style={styles.rowMeta}>
-                {current ? `${signed} of ${asked.length} signed` : 'Nothing in force to sign yet'}
+                {current ? `${signed} of ${asked} signed` : 'Nothing in force to sign yet'}
               </Text>
             }
             onPress={() => navigation.navigate('DocumentSignoffs', { id: doc.id })}
@@ -683,27 +703,24 @@ function PublisherTools({ doc, open }: { doc: ClubDocument; open: DocumentVersio
 
 /** Every version, newest first, kept as club records (15.5). */
 function Versions({
-  doc,
   open,
   onOpen,
+  versions,
 }: {
-  doc: ClubDocument;
   open: DocumentVersion;
   onOpen: (v: DocumentVersion) => void;
+  versions: DocumentReadingControls['versions'];
 }) {
-  const { data, today } = useClub();
-  const all = [...versionsOf(doc.id, data)].reverse();
-  if (all.length < 2) return null;
+  if (versions.length < 2) return null;
   return (
     <Stack gap={space.sm}>
       <SectionTitle title="Versions" />
       <Card style={{ padding: 0, gap: 0 }}>
-        {all.map((v, i) => {
-          const s = versionState(v, data, today);
+        {versions.map(({ version: v, state: s }, i) => {
           return (
             <ListRow
               key={v.id}
-              last={i === all.length - 1}
+              last={i === versions.length - 1}
               title={v.label}
               subtitle={
                 <Text

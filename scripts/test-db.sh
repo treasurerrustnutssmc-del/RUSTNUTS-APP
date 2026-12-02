@@ -229,6 +229,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/chat_tags_test.sql"
+"${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/chat_identity_mentions_test.sql"
 
 # Chat polls, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_chat_polls" >/dev/null
@@ -548,6 +549,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/public_rides_test.sql"
+"${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/public_ride_labels_test.sql"
 
 # Rides made in the app (save_ride, set_ride_called_off), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_app_rides" >/dev/null
@@ -557,6 +559,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/app_rides_test.sql"
+"${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/ride_labels_test.sql"
 # Rides ridden in legs, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_ride_legs" >/dev/null
 "${PSQL[@]}" -d rustnuts_ride_legs -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -623,6 +626,31 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_test.sql"
+"${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_cursor_test.sql"
+# Search and older ride albums use isolated gallery fixtures.
+"${PSQL[@]}" -c "create database rustnuts_gallery_search" >/dev/null
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_gallery_search -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/gallery_search_test.sql"
+# Private Saved references have their own permission and lifecycle fixtures.
+"${PSQL[@]}" -c "create database rustnuts_member_bookmarks" >/dev/null
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_member_bookmarks -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/member_bookmarks_test.sql"
+# Public charity discovery and booking remain separate from membership/declarations.
+"${PSQL[@]}" -c "create database rustnuts_guest_charity" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_guest_charity -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/guest_charity_events_test.sql"
 # Website visitor counts (site-api), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_site_visits" >/dev/null
 "${PSQL[@]}" -d rustnuts_site_visits -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -656,6 +684,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/shop_test.sql"
+"${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/shop_archive_test.sql"
 
 # The club shop's product pictures, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_shop_pictures" >/dev/null
@@ -829,5 +858,56 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_agenda_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_agenda_requests -f "$ROOT/supabase/tests/agenda_requests_test.sql"
+
+# Guest event capability passes and approved guest meet-ups, on an isolated schema.
+"${PSQL[@]}" -c "create database rustnuts_guest_event_passes" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_guest_event_passes -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/guest_event_passes_test.sql"
+
+# Member requests and offers, including expiry and both directions of member blocking.
+"${PSQL[@]}" -c "create database rustnuts_help_requests" >/dev/null
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_help_requests -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
+
+# New reader/writer lifecycles use separate fixtures on the full current schema.
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission informal_plans bike_maintenance lending_library home_safe; do
+  database="rustnuts_${feature}"
+  if [[ "$feature" == home_safe ]]; then
+    database=home_safe_runner
+  fi
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for f in "$ROOT"/supabase/migrations/*.sql; do
+    "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
+  if [[ "$feature" == guest_host_recognition ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_host_recognition_concurrency_test.sql"
+  fi
+  if [[ "$feature" == gallery_submission ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-gallery-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == informal_plans ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-informal-plan-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == bike_maintenance ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/bike-maintenance-concurrency.mts" "$database"
+  fi
+  if [[ "$feature" == lending_library ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-lending-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == home_safe ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/home-safe-concurrency.mjs" "$database"
+  fi
+done
 
 echo 'ALL DATABASE CHECKS PASSED'

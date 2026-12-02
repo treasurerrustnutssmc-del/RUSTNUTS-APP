@@ -1,0 +1,11 @@
+# Stable gallery pagination
+
+Bounded repair, self-approved under the user's 2 December instruction to implement the discussed features. The audit reproduced 65 visible photos (55 newer plus ten sharing a timestamp): the first page returned 60 and the next returned none, losing five. A timestamp-only boundary cannot identify the last complete group.
+
+Keep the old `club_photos(timestamptz,int)` RPC for existing clients. Add the uniquely named `club_photos_page` with a complete boundary: exact timestamp, group UUID, and gallery/chat source. Order descending by those three keys; gallery sorts before chat if UUID and timestamp coincide. A gallery item is one group, while all photos/videos in a chat message stay together. Media within a message keep their position order. The source discriminator also namespaces UI keys and deduplication so separate tables may reuse a UUID safely.
+
+The new response carries its exact group cursor. Display timestamps retain the existing normalisation, but pagination preserves PostgreSQL microseconds instead of rounding them through JavaScript Date. The demo uses the same ordering and boundary rules, with old timestamp callers still supported. The Photos screen passes the last returned group's cursor through the existing latest-request controller. No change to refresh/focus behavior, filtering, album visibility, ride metadata, recent label wrapping, or Open chat navigation.
+
+Prefer this to fetching every item at a timestamp: that would make page size unbounded for large historical imports. Do not silently fall back to the faulty old cursor if the new RPC is unavailable; apply the migration before releasing the client. Old clients retain their prior API and semantics. This is a JS/database change without native configuration or dependency changes.
+
+Test first: the reproduced 55+10 batch, mixed-source ties and UUID collisions, unsplit multi-photo messages, exact microseconds, removed boundary rows, newer inserts, last/empty pages, limit bounds and existing visibility exclusions. Execute synthetic local SQL checks and existing gallery/chat tests. Root owns the shared test runner entry, full suite and independent review. No production queries, data writes, deployments or commits are included.

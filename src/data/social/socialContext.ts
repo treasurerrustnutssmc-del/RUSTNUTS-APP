@@ -13,10 +13,21 @@ import type { PickedMedia } from '../../domain/chat';
 import type { ContentReport, OpenReportRef, ReportKind } from '../../domain/reports'; // Member content rules
 import type { Ride, RideRoute } from '../../domain/types';
 import type { FeedItem, MediaSource } from '../chat/chatContext';
+import type { HelpPost, HelpPostAction, HelpPostInput, HelpPostPage, HelpPostQuery } from '../../domain/social/helpPosts';
+import type { PlanAnswer, PlanInput, PlanPage, PlanQuery, PlanView } from '../../domain/social/informalPlans';
+import type { PlanSubmission } from './informalPlansApi';
 
 export interface SocialContextValue {
   /** False until the first load arrives. */
   ready: boolean;
+  plansRevision: number;
+  pendingPlan: () => PlanSubmission | null;
+  loadPlans: (query: PlanQuery) => Promise<PlanPage>;
+  loadPlan: (id: string) => Promise<PlanView | null>;
+  createPlan: (input: PlanInput) => Promise<string>;
+  editPlan: (id: string, revision: number, input: PlanInput) => Promise<void>;
+  answerPlan: (id: string, revision: number, answer: PlanAnswer | null) => Promise<void>;
+  cancelPlan: (id: string, revision: number) => Promise<void>;
   /** Every shared birthday (day and month only). */
   birthdays: Birthday[];
   /** Shares or changes my birthday; two nulls take it off. */
@@ -24,6 +35,13 @@ export interface SocialContextValue {
   /** Photos and videos from today's date in earlier years, newest first (club_photos' rules). */
   photosOnThisDay: () => Promise<FeedItem[]>;
   // Who can help
+  /** Invalidates current help pages/details after a local change. Contains no member data. */
+  helpPostsRevision: number;
+  loadHelpPosts: (query: HelpPostQuery) => Promise<HelpPostPage>;
+  loadHelpPost: (id: string) => Promise<HelpPost | null>;
+  saveHelpPost: (input: HelpPostInput) => Promise<string>;
+  setHelpPostStatus: (id: string, action: HelpPostAction, expiresOn?: string, audienceChapterId?: string | null) => Promise<void>;
+  takeDownHelpPost: (id: string) => Promise<void>;
   skills: MemberSkills[];
   setSkills: (skills: HelpSkill[]) => Promise<void>;
   /** Every workshop, archived ones included. */

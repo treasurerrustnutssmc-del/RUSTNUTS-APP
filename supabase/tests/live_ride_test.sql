@@ -324,28 +324,31 @@ end $$;
 
 \echo 'The window: 12:00 am the day before the ride to midnight as ride day ends, Melbourne time'
 do $$
-declare w record;
+declare w record; ride public.rides;
 begin
+  -- Set the fields the window uses by name, so unrelated ride metadata can be added safely.
   -- Timed: 9:30 am to 1 pm Sat 07/11/2026 (AEDT). Opens as Fri 06/11 starts, closes as Sat 07/11 ends.
-  select * into w from private.live_window(row(
-    -- The row's columns in table order; the last four are the app-made ride columns (website, created_by, updated_by, updated_at).
-    gen_random_uuid(), 'app', null, null, timestamptz '2026-11-06 22:30:00+00', timestamptz '2026-11-07 02:00:00+00', false,
-    'Coffee run', null, null, 'club', null, now(), true, null, null, null)::public.rides);
+  ride.starts_at := timestamptz '2026-11-06 22:30:00+00';
+  ride.ends_at := timestamptz '2026-11-07 02:00:00+00';
+  ride.all_day := false;
+  select * into w from private.live_window(ride);
   assert w.opens = timestamptz '2026-11-05 13:00:00+00' and w.closes = timestamptz '2026-11-07 13:00:00+00', 'timed';
   -- Overnight: 8 pm Sat to 1:30 am Sun closes as Sun 08/11 ends.
-  select * into w from private.live_window(row(
-    gen_random_uuid(), 'app', null, null, timestamptz '2026-11-07 09:00:00+00', timestamptz '2026-11-07 14:30:00+00', false,
-    'Night ride', null, null, 'club', null, now(), true, null, null, null)::public.rides);
+  ride.starts_at := timestamptz '2026-11-07 09:00:00+00';
+  ride.ends_at := timestamptz '2026-11-07 14:30:00+00';
+  select * into w from private.live_window(ride);
   assert w.opens = timestamptz '2026-11-05 13:00:00+00' and w.closes = timestamptz '2026-11-08 13:00:00+00', 'overnight';
   -- All-day Fri 29/01 to Sun 31/01/2027: opens as Thu 28/01 starts.
-  select * into w from private.live_window(row(
-    gen_random_uuid(), 'app', null, null, timestamptz '2027-01-28 13:00:00+00', timestamptz '2027-01-31 13:00:00+00', true,
-    'Big 4', null, null, 'club', null, now(), true, null, null, null)::public.rides);
+  ride.starts_at := timestamptz '2027-01-28 13:00:00+00';
+  ride.ends_at := timestamptz '2027-01-31 13:00:00+00';
+  ride.all_day := true;
+  select * into w from private.live_window(ride);
   assert w.opens = timestamptz '2027-01-27 13:00:00+00' and w.closes = timestamptz '2027-01-31 13:00:00+00', 'three days';
   -- No end, on the day daylight saving starts: the day before is still AEST.
-  select * into w from private.live_window(row(
-    gen_random_uuid(), 'app', null, null, timestamptz '2025-10-04 23:00:00+00', null, false,
-    'DST day', null, null, 'club', null, now(), true, null, null, null)::public.rides);
+  ride.starts_at := timestamptz '2025-10-04 23:00:00+00';
+  ride.ends_at := null;
+  ride.all_day := false;
+  select * into w from private.live_window(ride);
   assert w.opens = timestamptz '2025-10-03 14:00:00+00' and w.closes = timestamptz '2025-10-05 13:00:00+00',
     'no end: midnight AEDT on the changeover day';
 end $$;

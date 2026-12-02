@@ -93,7 +93,7 @@ export function linkableRides(me: Member | null, rideId: string, data: ClubData,
 export function nextLegDraft(
   rideId: string,
   data: ClubData,
-): { title: string; category: RideCategory; dateIso: string; legNo: number; after: string } {
+): { title: string; category: RideCategory; labels?: RideCategory[] | null; guestsWelcome?: boolean; dateIso: string; legNo: number; after: string } {
   const legs = legsOf(rideId, data) ?? data.rides.filter((r) => r.id === rideId);
   const first = legs[0];
   const last = legs[legs.length - 1];
@@ -103,6 +103,8 @@ export function nextLegDraft(
   return {
     title: `${base}${suffix}`,
     category: last?.category ?? 'club',
+    ...(last?.labels !== undefined ? { labels: last.labels } : {}),
+    ...(last?.guestsWelcome !== undefined ? { guestsWelcome: last.guestsWelcome } : {}),
     dateIso: last ? lastDay(last) : '',
     legNo: legs.length + 1,
     after: last?.title ?? 'that ride',

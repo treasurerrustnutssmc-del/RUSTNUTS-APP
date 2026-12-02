@@ -11,6 +11,7 @@ import { useChat } from '../data/chat/chatContext';
 import { searchGifs, type GifResult } from '../data/chat/gifSearch';
 import { findLinks, mediaKindWord, quoteWords, REACTIONS, type Message, type MessageMedia } from '../domain/chat';
 import { EVERYONE, tagParts } from '../domain/chatTags';
+import { chatMentionParts, type ChatMentionMember, type ChatMentionPart } from '../domain/chatMentions';
 import { actingSpoken, chipLabel, topSeat } from '../domain/home';
 import { displayName } from '../domain/profile';
 import type { ClubData, Member } from '../domain/types';
@@ -163,16 +164,28 @@ export function LinkCard({ url }: { url: string }) {
  * plain Views behind the words (the words stay on top for taps, links and Copy), opened by VoiceOver's
  * double-tap, never by a tap on the screen.
  */
-export function MessageText({ body, spokenByMessage, tagNames = [], myName }: {
+export function MessageText({ body, spokenByMessage, tagNames = [], myName, myNames = [], mentionMembers, myMemberId }: {
   body: string;
   spokenByMessage?: boolean;
   /** Names that can be tagged in this chat, so @Tinman shows as a tag (src/domain/chatTags.ts). */
   tagNames?: string[];
   /** The reader's own name, on other people's messages: a tag of them (or @everyone) is picked out. */
   myName?: string;
+  /** Older chat builds used first names; retain those tags alongside the current chat name. */
+  myNames?: string[];
+  /** Chat opts into recipient-ID matching; other consumers keep their existing name behavior. */
+  mentionMembers?: ChatMentionMember[];
+  myMemberId?: string;
 }) {
   const parts = findLinks(body);
-  const mine = (tag: string) => myName !== undefined && (tag === EVERYONE || tag.toLowerCase() === myName.toLowerCase());
+  const ownNames = myName === undefined ? myNames : [myName, ...myNames];
+  const mine = (tag: string) => ownNames.length > 0 && (tag === EVERYONE || ownNames.some((name) => tag.toLowerCase() === name.toLowerCase()));
+  const mentions = (text: string): ChatMentionPart[] => mentionMembers
+    ? chatMentionParts(text, mentionMembers)
+    : tagParts(text, tagNames).map((part) => ({ ...part, memberIds: [], everyone: part.tag === EVERYONE }));
+  const isMine = (part: ChatMentionPart) => mentionMembers
+    ? myMemberId !== undefined && (part.everyone || part.memberIds.includes(myMemberId))
+    : part.tag !== undefined && mine(part.tag);
   const words = (
     <Text style={styles.body} selectable accessibilityElementsHidden={spokenByMessage}>
       {parts.map((part, i) =>
@@ -182,9 +195,9 @@ export function MessageText({ body, spokenByMessage, tagNames = [], myName }: {
           </Text>
         ) : (
           <Text key={i}>
-            {tagParts(part.text, tagNames).map((t, j) =>
+            {mentions(part.text).map((t, j) =>
               t.tag ? (
-                <Text key={j} style={[styles.tag, mine(t.tag) && styles.tagMine]}>{t.text}</Text>
+                <Text key={j} style={[styles.tag, isMine(t) && styles.tagMine]}>{t.text}</Text>
               ) : (
                 t.text
               ),
@@ -220,12 +233,12 @@ export function MessageText({ body, spokenByMessage, tagNames = [], myName }: {
  * whole title ("Acting Treasurer (North)"): from the chip, and from authorPageLabel on the name
  * button around it, whose own label hides the chip.
  */
-export function AuthorLine({ member, data }: { member: Member | undefined; data: ClubData }) {
+export function AuthorLine({ member, data, name }: { member: Member | undefined; data: ClubData; name?: string }) {
   if (!member) return <Text style={styles.author}>Former member</Text>;
   const top = topSeat(member.id, data.positions);
   return (
     <View style={styles.authorRow}>
-      <Text style={[styles.author, { color: personColour(member, data).text }]} numberOfLines={1}>{displayName(member)}</Text>
+      <Text style={[styles.author, { color: personColour(member, data).text }]} numberOfLines={1}>{name ?? displayName(member)}</Text>
       <StatusChip status={member.status} />
       {top ? (
         <RoleChip

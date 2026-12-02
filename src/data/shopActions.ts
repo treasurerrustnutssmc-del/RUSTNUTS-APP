@@ -4,7 +4,7 @@
 import {
   SHOP_CODE, cancelShopOrderProblem, cartSubtotal, cleanList, handOverShopOrderProblem, handedOverStatus, mergeLines,
   nameShopRunnerProblem, orderEmail, payShopOrderProblem, placeShopOrderProblem, resendShopOrderProblem, saveDeliveryAddressProblem,
-  atSupplierProblem,
+  atSupplierProblem, setShopOrderArchivedProblem,
   setShopDesignProblem, setShopGarmentProblem, setShopShippingProblem, shippingCents, shopLedgerDescription, sortedLines, unnameShopRunnerProblem,
   type AddressInput, type DesignInput, type GarmentInput, type PlaceOrderInput, type ShippingInput,
 } from '../domain/shop';
@@ -90,6 +90,15 @@ export function cancelShopOrder(ctx: DemoCtx, id: string): ClubData {
   return withOrder(ctx.data, id, (o) => ({ ...o, status: 'cancelled', cancelledAt: nowOf(ctx), cancelledBy: ctx.me!.id }));
 }
 
+export function setShopOrderArchived(ctx: DemoCtx, id: string, archived: boolean): ClubData {
+  refuse(setShopOrderArchivedProblem(ctx.me, id, ctx.data));
+  return withOrder(ctx.data, id, (o) => ({
+    ...o,
+    archivedAt: archived ? (o.archivedAt ?? nowOf(ctx)) : null,
+    archivedBy: archived ? (o.archivedAt ? o.archivedBy : ctx.me!.id) : null,
+  }));
+}
+
 /** The demo has no Make: a resend just marks it sent. */
 export function resendShopOrder(ctx: DemoCtx, id: string): ClubData {
   refuse(resendShopOrderProblem(ctx.me, id, ctx.data));
@@ -173,6 +182,7 @@ export type ShopAction =
   | { action: 'shopHandOver'; order: string }
   | { action: 'shopAtSupplier'; order: string }
   | { action: 'shopCancel'; order: string }
+  | { action: 'shopArchive'; order: string; archived: boolean }
   | { action: 'shopResend'; order: string }
   | { action: 'shopSetDesign'; design?: string | null; designName: string; eligibility: ShopEligibility; blurb?: string; sort?: number; onSale?: boolean }
   | {
@@ -186,7 +196,7 @@ export type ShopAction =
 
 export const SHOP_ACTIONS = new Set<string>([
   'shopOrder', 'shopPay', 'shopHandOver', 'shopAtSupplier', 'shopCancel', 'shopResend', 'shopSetDesign', 'shopSetGarment', 'shopSetShipping',
-  'shopNameRunner', 'shopUnnameRunner', 'shopSaveAddress',
+  'shopNameRunner', 'shopUnnameRunner', 'shopSaveAddress', 'shopArchive',
 ]);
 
 export function runShopAction(ctx: DemoCtx, a: ShopAction): ClubData {
@@ -205,6 +215,8 @@ export function runShopAction(ctx: DemoCtx, a: ShopAction): ClubData {
       return markShopOrderAtSupplier(ctx, a.order);
     case 'shopCancel':
       return cancelShopOrder(ctx, a.order);
+    case 'shopArchive':
+      return setShopOrderArchived(ctx, a.order, a.archived);
     case 'shopResend':
       return resendShopOrder(ctx, a.order);
     case 'shopSetDesign':

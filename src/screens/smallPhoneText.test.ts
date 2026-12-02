@@ -81,14 +81,14 @@ test('Board: an FNG review row shows its review date beside the Overdue chip', (
 test('Chat list: a chat name takes two lines, with the time on its first line', () => {
   const chat = read('chat.tsx');
   const list = block(chat, 'export function ChatListScreen(');
-  assert.match(tagHolding(list, '{s.title}</Text>', 'Text'), TWO);
+  assert.match(tagHolding(list, '{other ? chatMemberName(other) : s.title}</Text>', 'Text'), TWO);
   // The row's top, not its middle: a two-line name keeps the time beside its first line.
-  assert.match(tagHolding(list, '<Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{s.title}', 'Row'), /alignItems: 'flex-start'/);
+  assert.match(tagHolding(list, '<Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{other ? chatMemberName(other) : s.title}', 'Row'), /alignItems: 'flex-start'/);
   // 2pt down centres the 18pt time on the name's 22pt first line, where a one-line name had it.
   assert.match(chat, /listTime: \{ \.\.\.type\.small, fontFamily: fonts\.stencil, fontSize: 12, marginTop: 2 \},/);
 });
 
-test('Chat and ride wall: the header title wraps to two lines in the header stencil, and the title is still set', () => {
+test('Chat and ride album: the header title wraps to two lines in the header stencil, and the title is still set', () => {
   const nav = read('../navigation/RootNavigator.tsx');
   // The header's own stencil and colour, with a line height that fits two lines in the bar. iOS lays
   // a custom title out as wide as the screen, under its back arrow, so it keeps its native title.
@@ -102,7 +102,7 @@ test('Chat and ride wall: the header title wraps to two lines in the header sten
   const chats = nav.match(/<Stack\.Screen name="Chat" [^\n]*\/>/g) ?? [];
   assert.equal(chats.length, 2, 'the member and the Family chat screens');
   for (const c of chats) assert.match(c, /options=\{\{ title: 'Chat', \.\.\.twoLineHeader \}\}/);
-  assert.match(nav, /<Stack\.Screen name="RideWall" component=\{RideWallScreen\} options=\{\{ title: 'Ride wall', \.\.\.twoLineHeader \}\} \/>/);
+  assert.match(nav, /<Stack\.Screen name="RideWall" component=\{RideWallScreen\} options=\{\{ title: 'Ride album', \.\.\.twoLineHeader \}\} \/>/);
   // The title string stays: screen readers and the web tab title read it.
   assert.match(read('chat.tsx'), /navigation\.setOptions\(\{ title \}\);/);
   assert.match(read('photos.tsx'), /navigation\.setOptions\(\{ title: wall\.ride\.title \}\);/);

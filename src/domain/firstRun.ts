@@ -6,9 +6,9 @@ import type { FilterStorage } from './savedFilters';
 
 export const FIRST_RUN_STEPS: { title: string; text: string; icon: string }[] = [
   { title: 'Rides', text: 'See what is on, and tap Going, Maybe or Can’t make it.', icon: 'calendar-outline' },
-  { title: 'Chat', text: 'The whole club, your chapter, and a chat for each ride.', icon: 'chatbubbles-outline' },
-  { title: 'Members', text: 'Find anyone, by name, road name or bike.', icon: 'people-outline' },
-  { title: 'Me', text: 'Your profile, bikes, fees and Road Rules, and Club words if a word is new.', icon: 'person-circle-outline' },
+  { title: 'Chat', text: 'Chat with the club, your chapter or ride group. Find Photos and ride albums here too.', icon: 'chatbubbles-outline' },
+  { title: 'Members', text: 'Find members by name, road name or bike, plus Help and mechanics, Catch-ups and Swap and sell.', icon: 'people-outline' },
+  { title: 'Me', text: 'Your profile, bikes, fees and Road Rules. Saved keeps things for later; My plans shows your rides and duties.', icon: 'person-circle-outline' },
 ];
 
 const keyFor = (memberId: string) => `firstRunSeen:${memberId}`;

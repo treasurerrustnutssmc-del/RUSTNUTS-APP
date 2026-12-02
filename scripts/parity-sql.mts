@@ -4,6 +4,9 @@
 
 // Stage 4
 import { createHash } from 'node:crypto';
+import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
+import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
+import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } from './home-safe-parity.mts';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
 import { fyOf } from '../src/domain/fees';
@@ -12,7 +15,7 @@ import { monthReport } from '../src/domain/ledger'; // Stage 5B
 import { meetingFigures } from '../src/domain/meetingReport';
 import {
   LEDGER_AT, BUDGET_AT, monthFrom, fixtureData, // Stage 5B
-  BRIEFED_AT, BUS_AT, busKeyAt, PLANNED_AT, BUS_DECLINE_REASON, caseAction, fixtureSignedAt, RULES_AT, demoAnswer, fixture as fx, fixtureGpx, fngStart, parityToday,
+  BRIEFED_AT, BUS_AT, busKeyAt, PLANNED_AT, BUS_DECLINE_REASON, caseAction, fixtureSignedAt, RULES_AT, demoAnswerAsync, fixture as fx, fixtureGpx, fngStart, parityToday,
   resolveCase, type ParityCase,
 } from '../src/data/parityFixture.testkit';
 import { rowEndedReason, voteDays } from '../src/data/parityFixture.testkit'; // Acting roles
@@ -617,6 +620,8 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
       return `public.mark_shop_order_at_supplier(${id('so', c.order)})`;
     case 'shopCancel':
       return `public.cancel_shop_order(${id('so', c.order)})`;
+    case 'shopArchive':
+      return `public.set_shop_order_archived(${id('so', c.order)}, ${c.archived ? 'true' : 'false'})`;
     case 'shopResend':
       return `public.resend_shop_order(${id('so', c.order)})`;
     case 'shopSetDesign':
@@ -643,6 +648,31 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 };
 
 const call = (c: ParityCase & Record<string, any>): string => {
+  if (String(c.action).startsWith('maintenance'))
+    return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
+  if (String(c.action).startsWith('lending'))
+    return `pg_temp.lending_case(${q(JSON.stringify(c))}::jsonb,${id('lp','action')},${q(today)}::date)`;
+  if (String(c.action).startsWith('homeSafe'))
+    return `pg_temp.home_safe_case(${q(JSON.stringify(c))}::jsonb)`;
+  if (String(c.action).startsWith('informalPlan')) {
+    const day = addDays(today, c.ended ? -1 : 1);
+    const input = `jsonb_build_object('title','Coffee','details','','place',${q(c.newPlace ?? 'Town cafe')},'starts_at',${q(day+'T01:00:00.000Z')},'ends_at',${q(day+'T03:00:00.000Z')},'audience_chapter_id',${chapter((c.newAudience ?? c.audience) === 'club' ? null : c.newAudience ?? c.audience ?? 'west')})`;
+    const planId = id('ip','plan-parity');
+    const revision = Number(c.expected ?? 1);
+    if (c.action === 'informalPlanRead') return `pg_temp.informal_plan_read(${planId})`;
+    if (c.action === 'informalPlanCreate') return `public.create_informal_plan(${id('ipr','new-plan-parity')},${input})`;
+    if (c.action === 'informalPlanEdit') return `public.edit_informal_plan(${planId},${revision},${input})`;
+    if (c.action === 'informalPlanAnswer') return `public.answer_informal_plan(${planId},${revision},${c.answer === null ? 'null' : q(c.answer)})`;
+    if (c.action === 'informalPlanCancel') return `public.cancel_informal_plan(${planId},${revision})`;
+  }
+  if (c.action === 'guestMeetupApprove') return `public.approve_guest_meetup(${id('r','guest-parity')},${id('gp','guest-parity')})`;
+  if (c.action === 'guestRecognitionApprove') return `public.approve_guest_meetup_recognition(${id('gp','guest-parity')},${id('gr','guest-parity')})`;
+  if (c.action === 'helpPostRead') return `pg_temp.help_read(${id('hp','help-parity')},${c.openOnly ? 'true' : 'false'})`;
+  if (c.action === 'helpPostChange') return `public.set_help_post_status(${id('hp','help-parity')},jsonb_build_object('action',${q(c.change)},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))})${c.newAudience === undefined ? '' : ` || jsonb_build_object('audience_chapter_id',${chapter(c.newAudience === 'club' ? null : c.newAudience)})`})`;
+  if (c.action === 'helpPostReport') return `public.report_content('help_post',${id('hp','help-parity')},'Not on')`;
+  if (c.action === 'helpPostRemove') return `public.take_down_help_post(${id('hp','help-parity')})`;
+  if (c.action === 'helpPostSave') return `public.save_help_post(jsonb_build_object('id',${c.edit ? id('hp','help-parity') : 'null'},'kind','request','category','tools','skill',null,'title','A hand with a bike','details','','area',null,'audience_chapter_id',${chapter(c.audience === 'club' ? null : c.audience ?? 'west')},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))}))`;
+  if (c.action === 'setBookmark') return `public.set_member_bookmark(${q(c.kind)}, ${id(c.kind === 'route' ? 'rt' : c.kind === 'document' ? 'doc' : c.kind === 'listing' ? 'listing' : 'msg', c.target)}, ${c.saved})`;
   if (SHOP_ACTIONS.has(String(c.action))) return shopCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   if (ADMIN_CASE_ACTIONS.has(String(c.action))) return adminCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   const audit = auditCall(resolveCase(c, today) as ParityCase & Record<string, any>);
@@ -993,9 +1023,11 @@ const planningCall = (c: ParityCase & Record<string, any>): string | null => {
       const field = c.repeatField ?? 'title';
       const rep = (f: string, v: string | null) => (v === null ? 'null' : q(field === f ? v.repeat(n) : v));
       const ts = (v: string | null) => (v === null ? 'null::timestamptz' : `${q(v)}::timestamptz`);
+      const withLabels = c.labels !== undefined || c.guestsWelcome !== undefined;
+      const extra = withLabels ? `, ${c.labels == null ? 'null' : `array[${c.labels.map(q).join(',')}]::public.ride_category[]`}, ${c.guestsWelcome ?? 'null'}` : '';
       return (
-        `public.save_ride(${c.ride === null ? 'null::uuid' : id('r', c.ride)}, ${rep('title', c.title)}, ${ts(c.startsAt)}, ${ts(c.endsAt)}, ` +
-        `${c.allDay}, ${q(c.category)}, ${rep('location', c.location)}, ${rep('notes', c.notes)}, ${c.website})`
+        `public.${withLabels ? 'save_ride_with_labels' : 'save_ride'}(${c.ride === null ? 'null::uuid' : id('r', c.ride)}, ${rep('title', c.title)}, ${ts(c.startsAt)}, ${ts(c.endsAt)}, ` +
+        `${c.allDay}, ${q(c.category)}, ${rep('location', c.location)}, ${rep('notes', c.notes)}, ${c.website}${extra})`
       );
     }
     case 'setRideCalledOff':
@@ -1422,13 +1454,68 @@ function actingExtras(c: ParityCase) {
 }
 
 sql('\\echo Parity: the demo and the database agree on who can do what');
+// Read APIs hide unavailable content rather than throwing. This test-only adapter turns that
+// absence into the same refusal used by the demo visibility cases, without widening authority.
+sql(`create function pg_temp.help_read(p_id uuid,p_open boolean) returns void language plpgsql as $$
+begin
+  if (case when p_open then not exists(select 1 from jsonb_array_elements(public.help_posts_page()->'items') x where x->>'id'=p_id::text)
+    else public.help_post(p_id) is null end) then raise exception 'That post is no longer available.'; end if;
+end $$;`);
+sql('grant execute on function pg_temp.help_read(uuid,boolean) to authenticated;');
+sql(`create function pg_temp.informal_plan_read(p_id uuid) returns void language plpgsql as $$
+begin
+  if public.informal_plan(p_id) is null then raise exception 'That catch-up is unavailable.'; end if;
+end $$;`);
+sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
+sql(maintenanceParityFunctions);
+sql(lendingParityFunctions);
+sql(homeSafeParityFunctions);
 for (const c of fx.cases) {
   const name = q(c.name);
-  const expected = demoAnswer(c);
+  const expected = await demoAnswerAsync(c);
   if ((expected === null) !== c.allowed) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  const homeSafe = String(c.action).startsWith('homeSafe');
+  if (homeSafe) {
+    sql('set local plpgsql.check_asserts = on;');
+    // The erasure scenario needs a recipient who can delete their account. Keep Torque's past seat.
+    if (c.eraseRecipient) sql(`delete from public.positions where id = ${id('p', 'torque-secretary')};`);
+    homeSafeCaseSetup(c, { id, q }).forEach(sql);
+  }
+  if (String(c.action).startsWith('lending')) lendingCaseSetup(c,{id,q,today}).forEach(sql);
+  if (String(c.action).startsWith('maintenance')) {
+    const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
+    maintenanceCaseSetup(c,{id,q,today,ownerApproval}).forEach(sql);
+  }
+  if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
+    sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);
+    sql(`insert into public.charity_rides(ride_id,cause,jobs,website) values(${id('r','guest-parity')},'Public cause',array[]::text[],${c.unpublished ? 'false' : 'true'});`);
+    sql(`insert into private.ride_in_offers(id,ride_id,host_id,place,departs_at) values(${id('go','guest-parity')},${id('r','guest-parity')},${id('m',c.hostChanged ? 'gravel' : 'spanner')},${q(c.placeChanged ? 'Changed place' : 'Public station')},now()+interval '9 days');`);
+    sql(`insert into private.guest_meetup_publications(id,ride_id,offer_id,host_id,host_name,place,departs_at,contact_text,withdrawn_at) values(${id('gp','guest-parity')},${id('r','guest-parity')},${id('go','guest-parity')},${id('m','spanner')},'Host','Public station',now()+interval '9 days','',${c.withdrawn ? 'now()' : 'null'});`);
+    if (c.action === 'guestRecognitionApprove') {
+      for (const kind of ['portrait','bike']) sql(`insert into private.guest_meetup_media(id,publication_id,host_id,kind,path,content_hash,width,height,byte_size,ready_at) values(${id('gm',kind)},${id('gp','guest-parity')},${id('m','spanner')},${q(kind)},${q(kind+'.jpg')},repeat('a',64),80,60,200,${c.photoMissing && kind === 'bike' ? 'null' : 'now()'});`);
+      sql(`insert into private.guest_meetup_recognition(id,publication_id,portrait_id,bike_id,description,withdrawn_at) values(${id('gr','guest-parity')},${id('gp','guest-parity')},${id('gm','portrait')},${id('gm','bike')},'Blue bike',${c.photoWithdrawn ? 'now()' : 'null'});`);
+    }
+  }
+  if (String(c.action).startsWith('informalPlan')) {
+    const owner = String(c.owner ?? 'spanner');
+    const day = addDays(today, c.ended ? -1 : 1);
+    sql(`insert into public.informal_plans(id,owner_id,request_id,original_input,title,details,place,starts_at,ends_at,audience_chapter_id,schedule_locked,cancelled_at,taken_down_at)
+      values(${id('ip','plan-parity')},${id('m',owner)},${id('ipr','fixture-plan-parity')},'{}','Coffee','','Town cafe',${q(day+'T01:00:00.000Z')},${q(day+'T03:00:00.000Z')},
+      ${chapter(c.audience === 'club' ? null : String(c.audience ?? 'west'))},${c.locked ? 'true' : 'false'},${c.cancelled ? 'now()' : 'null'},${c.removed ? 'now()' : 'null'});`);
+    if (c.block && c.as) sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${id('m',c.block === 'owner' ? owner : c.as)},${id('m',c.block === 'owner' ? c.as : owner)}) on conflict do nothing;`);
+    if (c.reported && c.as) sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot) values('informal_plan',${id('ip','plan-parity')},${id('m',owner)},${id('m',c.as)},'Coffee');`);
+  }
+  if (String(c.action).startsWith('helpPost')) {
+    const owner = String(c.owner ?? 'spanner');
+    sql(`insert into public.help_posts(id,owner_id,kind,category,title,audience_chapter_id,expires_on,status,taken_down_at)
+      values(${id('hp','help-parity')},${id('m',owner)},'request','tools','A hand with a bike',${chapter(c.audience === 'club' ? null : String(c.audience ?? 'west'))},
+      ${q(addDays(today,Number(c.postExpiresDays ?? 7)))}::date,${q(c.postStatus ?? 'open')},${c.removed ? 'now()' : 'null'});`);
+    if (c.block && c.as) sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${id('m',c.block === 'owner' ? owner : c.as)},${id('m',c.block === 'owner' ? c.as : owner)}) on conflict do nothing;`);
+    if (c.reported && c.as) sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot) values('help_post',${id('hp','help-parity')},${id('m',owner)},${id('m',c.as)},'A hand with a bike');`);
+  }
   for (const key of c.without ?? []) sql(`delete from public.positions where id = ${id('p', key)};`);
   actingExtras(c);
   if (c.noRoadRules) {
@@ -1436,7 +1523,7 @@ for (const c of fx.cases) {
     sql('delete from public.road_rules_signoffs;');
     sql('delete from public.road_rules_versions;');
   }
-  if (c.rulesNotAgreed && c.as) {
+  if (!homeSafe && c.rulesNotAgreed && c.as) {
     // Hasn't agreed to the club rules for chats and posts, for this case only (rolled back with it).
     sql(`update public.members set posting_rules_accepted_on = null where id = ${id('m', c.as)};`);
   }
@@ -1476,6 +1563,10 @@ for (const c of fx.cases) {
     sql(`  raise exception 'PARITY: "%" should be refused (as in the demo) but the database allowed it', ${name};`);
   }
   sql('end $parity$;');
+  if (homeSafe) {
+    sql('reset role;');
+    homeSafeCaseAssertions(c, { id, q }).forEach(sql);
+  }
   sql('rollback;');
 }
 sql(`\\echo '  ${fx.cases.length} cases agree, with the same refusal messages'`);

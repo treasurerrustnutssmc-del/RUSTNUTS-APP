@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEMO_DATA } from '../demoStory.testkit';
+import { demoSocialData } from './demoSocialData';
+import { reportContent, resolveContentReport } from './demoSocialActions';
+import { planPage, planView } from '../../domain/social/informalPlans';
+const now='2026-12-02T01:00:00.000Z';
+test('seeded catch-ups are upcoming, paged and separate from Help; reports use the existing moderation queue', () => {
+  const social=demoSocialData('2026-12-02');const me=DEMO_DATA.members.find(m=>m.id==='m-rusty')!;
+  const reader={me,members:DEMO_DATA.members,blocks:[],reports:[]};const store=social.informalPlans!;
+  const page=planPage(store.plans,store.answers,reader,{scope:'upcoming',limit:1},now);
+  assert.equal(page.items.length,1);assert.ok(page.nextCursor);
+  const next=planPage(store.plans,store.answers,reader,{scope:'upcoming',limit:1,cursor:page.nextCursor},now);
+  assert.equal(next.items.length,1);assert.notEqual(next.items[0].id,page.items[0].id);
+  const ctx={me,club:DEMO_DATA,social,blocks:[],today:'2026-12-02',now};
+  const reported=reportContent(ctx,'informal_plan',page.items[0].id,'Not on');
+  const hidden={...reader,reports:reported.social.contentReports.filter(r=>r.reporterId===me.id&&!r.resolvedAt)};
+  assert.equal(planView(page.items[0],[],hidden),null);
+  const resolved=resolveContentReport({...ctx,social:reported.social},reported.id,true);
+  assert.ok(resolved.social.informalPlans!.plans.find(p=>p.id===page.items[0].id)!.takenDownAt);
+  assert.equal(planView(resolved.social.informalPlans!.plans.find(p=>p.id===page.items[0].id)!,[],reader),null);
+  assert.deepEqual(resolved.social.helpPosts,social.helpPosts);
+});

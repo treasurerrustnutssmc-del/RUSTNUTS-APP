@@ -1,9 +1,15 @@
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
+import React, { useLayoutEffect, useReducer } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
+import { HomeSafeProvider } from './src/data/HomeSafeProvider';
+import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
+import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
+import { LendingHubProvider } from './src/data/lending/LendingHub';
+import { LendingProvider } from './src/data/lending/LendingProvider';
+import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 // Stage 7: social extras
 import { SocialProvider } from './src/data/social/SocialProvider';
 // Lane E: ride comms
@@ -22,17 +28,19 @@ import { shareWaitStage } from './src/domain/shareIn';
 import { ShareWaitingStrip } from './src/ui/ShareWaitingStrip';
 import { WillyWeatherLoadingCredit } from './src/ui/WillyWeatherCredit';
 import { useAppFonts } from './src/useAppFonts';
+import { DeviceCleanupNotice, useDeviceCleanupPending } from './src/ui/DeviceCleanupNotice';
 
 function Shell() {
   const { isDemo, loading, refreshError, level, needsApplication, loadError, me } = useClub();
   const insets = useSafeAreaInsets();
+  const cleanupPending=useDeviceCleanupPending();
   // A downloaded update waiting for a restart: one tap on the strip loads it.
   const updateReady = useUpdateReady();
   // Lane E: share in. Shared in by someone without "Share to the club": say why nothing opened.
   const share = useWaitingShare(
     loading ? null : shareWaitStage({ level, needsApplication, loadError: loadError !== null, status: me?.status ?? null }),
   );
-  if (loading) {
+  if (loading&&!cleanupPending) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator color={colors.redText} />
@@ -46,9 +54,10 @@ function Shell() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.ink }}>
         <RefreshBanner />
-        {share ? <ShareWaitingStrip {...share} padTop={!refreshError} /> : null}
-        {updateReady ? <UpdateReadyStrip padTop={!refreshError && !share} /> : null}
-        <SafeAreaInsetsContext.Provider value={refreshError || share || updateReady ? { ...insets, top: 0 } : insets}>
+        <DeviceCleanupNotice padTop={!refreshError}/>
+        {share ? <ShareWaitingStrip {...share} padTop={!refreshError&&!cleanupPending} /> : null}
+        {updateReady ? <UpdateReadyStrip padTop={!refreshError && !cleanupPending && !share} /> : null}
+        <SafeAreaInsetsContext.Provider value={refreshError || cleanupPending || share || updateReady ? { ...insets, top: 0 } : insets}>
           <View style={{ flex: 1 }}>
             <RootNavigator />
           </View>
@@ -82,24 +91,37 @@ void appMode.load();
 export default function App() {
   const fontsReady = useAppFonts();
   const mode = useAppMode();
+  // React can batch a switch away and back into one render. Each real switch still ends the old source.
+  const [modeRevision, switched] = useReducer((revision: number) => revision + 1, 0);
+  useLayoutEffect(() => appMode.onSwitch(switched), []);
   // A new mode gets a fresh set of providers, so nothing of the live club lingers in the review demo.
   const content = fontsReady && mode !== 'loading' ? (
-    <ClubProvider key={mode}>
+    <ClubProvider key={`${mode}:${modeRevision}`}>
+      <GuestEventPassProvider>
       <ChatProvider>
+        <HomeSafeProvider>
         {/* Lane E: ride comms */}
         <RideVoiceProvider>
           {/* Stage 7: social extras */}
           <SocialProvider>
-            <ToastProvider>
-              <Shell />
-            </ToastProvider>
+            <LendingProvider>
+            <MemberBookmarksProvider>
+              <BikeMaintenanceProvider>
+                <ToastProvider>
+                  <Shell />
+                </ToastProvider>
+              </BikeMaintenanceProvider>
+            </MemberBookmarksProvider>
+            </LendingProvider>
           </SocialProvider>
         </RideVoiceProvider>
+        </HomeSafeProvider>
       </ChatProvider>
+      </GuestEventPassProvider>
     </ClubProvider>
   ) : null;
   return (
-    <SafeAreaProvider style={{ backgroundColor: colors.ink }}>
+    <LendingHubProvider><SafeAreaProvider style={{ backgroundColor: colors.ink }}>
       <StatusBar style="light" />
       {content && IN_PREVIEW_PAGE ? (
         <SafeAreaInsetsContext.Provider value={NO_INSETS}>{content}</SafeAreaInsetsContext.Provider>
@@ -110,6 +132,6 @@ export default function App() {
           <ActivityIndicator color={colors.redText} />
         </View>
       )}
-    </SafeAreaProvider>
+    </SafeAreaProvider></LendingHubProvider>
   );
 }

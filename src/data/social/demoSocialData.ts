@@ -13,6 +13,7 @@ import type { Award, Nomination, Vote } from '../../domain/social/brag';
 import type { ClubInvite, OtherClub } from '../../domain/invites';
 import { fixed, storyDates } from '../demoStory';
 import type { SocialData } from './demoSocialActions';
+import type { HelpPost } from '../../domain/social/helpPosts';
 
 const monthDay = (iso: string) => ({ month: Number(iso.slice(5, 7)), day: Number(iso.slice(8, 10)) });
 
@@ -59,6 +60,21 @@ export function demoSocialData(today: string): SocialData {
     shop('mech-4', { name: 'Tyre Barn', suburb: 'Laverton North', speciality: 'Tyres while you wait', addedBy: 'm-diesel' }),
   ];
   return {
+    informalPlans: { receipts: [], answers: [], plans: [
+      { id:'catchup-coffee',ownerId:'m-diesel',title:'Coffee in Sunshine',details:'A relaxed catch-up. Drop in if you can.',place:'Sunshine town centre cafe',audienceChapterId:'ch-west',day:1 },
+      { id:'catchup-shed',ownerId:'m-spanner',title:'Shed afternoon',details:'Bring a cuppa and talk bikes. Message me for the shed address.',place:'Sunshine — message the host',audienceChapterId:null,day:2 },
+    ].map(p=>({ id:p.id,ownerId:p.ownerId,title:p.title,details:p.details,place:p.place,audienceChapterId:p.audienceChapterId,
+      startsAt:melbourneInstant(addDays(today,p.day),'12:00')!,endsAt:melbourneInstant(addDays(today,p.day),'15:00')!,
+      revision:1,scheduleLocked:false,cancelledAt:null,takenDownAt:null,createdAt:`${today}T01:00:00.000Z`,updatedAt:`${today}T01:00:00.000Z` })) },
+    helpPosts: ([
+      { id: 'help-demo-trailer', ownerId: 'm-diesel', kind: 'request', category: 'trailer', title: 'Trailer for a bike pickup', details: 'Collecting a project bike. Looking to borrow a trailer for the morning; I’ll arrange pickup privately.', area: 'Sunshine' },
+      { id: 'help-demo-skill', ownerId: 'm-sparks', kind: 'offer', category: 'skill', skill: 'electrics', title: 'Happy to help trace an electrical fault', details: 'Can lend a hand with a multimeter this week.', area: 'Footscray' },
+      { id: 'help-demo-expired', ownerId: 'm-rusty', kind: 'request', category: 'tools', title: 'Torque wrench for a service', details: 'This earlier request has expired. Reopen it if you still need a hand.', area: 'Melbourne', expiresOn: addDays(today, -1) },
+    ] as Partial<HelpPost>[]).map(p => ({
+      skill: null, audienceChapterId: null, expiresOn: addDays(today, 7), status: 'open',
+      createdAt: `${today}T01:00:00.000Z`, openedAt: `${today}T01:00:00.000Z`, updatedAt: `${today}T01:00:00.000Z`,
+      answeredAt: null, closedAt: null, takenDownAt: null, ...p,
+    } as HelpPost)),
     birthdays,
     pastPhotos,
     skills: [

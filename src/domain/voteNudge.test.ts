@@ -25,13 +25,12 @@ test('not once the vote’s time is up', () => {
   assert.deepEqual(patchVotesWaiting(me('m-spanner'), d, '2026-11-05T00:00:00.000Z'), []);
 });
 
-test('the pop-up shows until put away, and not over the vote itself', () => {
-  assert.equal(popupShows({ waiting: 1, dismissed: false, screen: 'Home' }), true);
-  assert.equal(popupShows({ waiting: 1, dismissed: true, screen: 'Home' }), false);
-  assert.equal(popupShows({ waiting: 0, dismissed: false, screen: 'Home' }), false);
-  assert.equal(popupShows({ waiting: 1, dismissed: false, screen: 'Vote' }), false);
+test('the popup shows only when a vote is waiting and the current screen can be covered', () => {
+  assert.equal(popupShows({ waiting: 1, screen: 'Home' }), true);
+  assert.equal(popupShows({ waiting: 0, screen: 'Home' }), false);
+  assert.equal(popupShows({ waiting: 1, screen: 'Vote' }), false);
   for (const screen of ['LiveRide', 'RunCheckin', 'MediaViewer']) {
-    assert.equal(popupShows({ waiting: 1, dismissed: false, screen }), false, `not over ${screen}`);
+    assert.equal(popupShows({ waiting: 1, screen }), false, `not over ${screen}`);
   }
 });
 
@@ -42,7 +41,7 @@ test('a vote to remove a board member is not a patch vote', () => {
   assert.equal(isPatchVote({ ...patch, threshold: 'two_thirds' }), false);
 });
 
-test('it asks again only when the app comes back from the background', () => {
+test('a foreground return requires the app to have been in the background', () => {
   assert.equal(cameBack('background', 'active'), true);
   assert.equal(cameBack('inactive', 'active'), false, 'Control Centre or Face ID');
   assert.equal(cameBack('active', 'active'), false);
@@ -59,4 +58,13 @@ test('the FNG the vote is about never sees it, so gets no pop-up', () => {
   assert.equal(throttle.status, 'fng');
   assert.equal(canSeeVote(throttle, v1, d.positions), false);
   assert.deepEqual(patchVotesWaiting(throttle, d, NOW), []);
+});
+
+test('Later excludes only snoozed vote IDs on the same Melbourne day', () => {
+  const vote = d.votes!.find((v) => v.id === 'v-1')!;
+  const another = { ...vote, id: 'another-vote' };
+  const data = { ...d, votes: [vote, another] };
+  const snooze = { day: '2026-10-24', voteIds: [vote.id] };
+  assert.deepEqual(patchVotesWaiting(me('m-spanner'), data, '2026-10-24T12:59:30Z', snooze).map(w => w.vote.id), [another.id]);
+  assert.deepEqual(patchVotesWaiting(me('m-spanner'), data, '2026-10-24T13:00:15Z', snooze).map(w => w.vote.id), [vote.id, another.id]);
 });

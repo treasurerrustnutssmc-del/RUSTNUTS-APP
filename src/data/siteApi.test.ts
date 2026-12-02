@@ -171,6 +171,15 @@ test('GET /rides: the public ride list straight through, cached a quarter hour',
   assert.equal(down.headers['cache-control'], 'no-store');
 });
 
+test('GET /rides keeps multiple public labels and never forwards extra database fields', async () => {
+  const ride = { id: 'r1', title: 'Pre Xmas Pub Run', starts_at: '2026-12-05T00:00:00Z', ends_at: null,
+    all_day: false, category: 'supported', location: 'Public meeting place', notes: 'Hosted by North',
+    cancelled_at: null, labels: ['north', 'club', 'supported'], host_category: 'north', guests_welcome: true };
+  const { d } = deps({ listRides: async () => [{ ...ride, member_email: 'private@example.invalid', rsvps: ['private'] }] });
+  const r = await handleSiteApi({ method: 'GET', path: '/rides', origin: ORIGIN, body: null }, d);
+  assert.deepEqual(r.body, { rides: [ride] });
+});
+
 const RIDE = '00000000-0000-0000-0000-00000000dd01';
 const signup = { ride: RIDE, name: 'Sam Rider', email: 'sam@example.com', phone: '', riding: true, pillion: false, guests: 0, guestNames: '', job: '', notes: '' };
 

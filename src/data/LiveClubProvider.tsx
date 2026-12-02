@@ -3,6 +3,10 @@
 // checks the same rules first only so members get a clear message without a round trip.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLendingHub } from './lending/LendingHub';
+import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
+import { deleteBoundAccount } from './accountDeletion';
+import { liveVoteSnooze } from './liveVoteSnooze';
 import {
   accessLevel, appointProblem, endTermProblem, renewAuditorProblem, restoreAccessProblem, setRoadNameProblem, suspendAccessProblem,
   // Acting roles
@@ -23,8 +27,10 @@ import { saveCharityProblem, signupProblem, withdrawCharityProblem } from '../do
 import { saveCharityArgs, signUpCharityArgs } from './charityLive'; // Charity ride sign-ups
 import { callOffProblem, putBackProblem, RIDE_GONE, saveRideProblem, takeOverProblem } from '../domain/newRide'; // Rides made in the app
 import { saveRideArgs, setRideCalledOffArgs, setRideLegsArgs, takeOverRideArgs } from './rideLive';
+import { loadPastRides, loadRepeatRideSource, saveRepeatRide } from './repeatRideApi';
 import { setLegsProblem } from '../domain/rideLegs'; // Rides made in the app
 import { bookGuestPlace } from './guestBooking';
+import { listGuestCharityEvents } from './guestCharityApi';
 import { removeWebsiteSignupProblem } from '../domain/websiteSignups';
 import { rateProblem } from '../domain/ratings';
 import { callProblem } from '../domain/rideCalls';
@@ -89,13 +95,13 @@ import { agmDateProblem, recordAgmProblem } from '../domain/clubYear';
 import { financesAsSeenBy } from '../domain/financePrivacy';
 import { forFamily } from './familyData'; // Family view
 import { refreshError, sessionView } from './session';
-import { friendlyError, supabase } from './supabase';
+import { accountAuthStorage, friendlyError, supabase } from './supabase';
 import { isReviewerCode, isReviewerEmail } from '../domain/reviewer'; // Store review demo
 import { appMode } from './reviewMode';
 // Lane E: offline
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { SUPABASE_URL } from './config';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config';
 import { authStorageKeys, createClubCache, isConnectionError, startupUser } from './offlineCache';
 // Lane E: notifications
 import { completePrefs } from '../domain/notifications'; // Lane E: notifications
@@ -111,10 +117,9 @@ import { reportPdfBytes } from './reportPdfFile';
 import { addBoardFileProblem, BF_BIG, BF_UPLOAD, boardFileKind, boardFileName, boardFilePath, removeBoardFileProblem } from '../domain/boardFiles';
 import { boardFileBytes } from './boardFilePick';
 import {
-  cleanDocumentInput, cleanVersionInput, createDocumentProblem, markReviewedProblem, publishVersionProblem, recordApprovalProblem,
-  signDocumentProblem,
+  cleanDocumentInput, cleanVersionInput, createDocumentProblem, publishVersionProblem, recordApprovalProblem,
 } from '../domain/documents'; // Stage 5C
-import { loadedBodies } from './documentsLive'; // Stage 5C
+import { currentDocumentActionProblem, loadedBodies, runOwnedDocumentAction, type DocumentsJson } from './documentsLive'; // Stage 5C
 // Stage 5D: board and admin
 import * as conduct from '../domain/conduct';
 import * as merch from '../domain/merch';
@@ -140,7 +145,9 @@ const ok = <T extends { error: { message?: string; code?: string } | null }>(r: 
 };
 
 export function LiveClubProvider({ children }: { children: React.ReactNode }) {
-  const [raw, setData] = useState<ClubData>(EMPTY_DATA);
+  const lending = useLendingHub();
+  const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
+  const [homeSafe] = useState(createLiveHomeSafeLifetime);
   const [userId, setUserId] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
@@ -160,6 +167,13 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Whose data is on screen, the signed-in person, and whether it's the saved copy (read in callbacks). */
   const showing = useRef<string | null>(null);
   const currentUser = useRef<string | null>(null);
+  // Publish owner and recipient access before React can batch accepted directory changes.
+  // The two functional updates below affect only document bodies or notification preferences.
+  const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
+    if (typeof next !== 'function') homeSafe.publishDirectory(next.members, uid);
+    setRaw(next);
+  }, [homeSafe]);
+  const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
   const showSaved = useCallback((uid: string, saved: { data: ClubData; savedAt: string }) => {
@@ -167,23 +181,23 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     const prefs = completePrefs(saved.data.notificationPrefs);
     knownPrefs.current = prefs;
     loadedOn.current = melbourneDate(saved.savedAt);
-    setData({ ...saved.data, notificationPrefs: prefs });
+    setData({ ...saved.data, notificationPrefs: prefs }, uid);
     setLoadedFor(uid);
     showing.current = uid;
     onSavedCopy.current = true;
     setSavedAt(saved.savedAt);
-  }, []);
+  }, [setData]);
   /** Signed out: nothing of theirs stays on the phone or on screen, and no load still running can save it back. */
-  const forget = useCallback(() => {
+  const forget = useCallback((clearCache=true) => {
     latest.current++;
     knownPrefs.current = undefined; // Lane E: notifications
-    clubCache.clear();
+    if(clearCache)clubCache.clear();
     setData(EMPTY_DATA);
     setLoadedFor(null);
     setSavedAt(null);
     showing.current = null;
     onSavedCopy.current = false;
-  }, []);
+  }, [setData]);
 
   /**
    * Loads what this person may see. Only the newest request wins, so a slow old load can't overwrite a
@@ -212,7 +226,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
         v.body === null && loadedBodies[v.id] !== undefined ? { ...v, body: loadedBodies[v.id] } : v,
       );
       loadedOn.current = loadedDay;
-      setData(fresh);
+      setData(fresh, uid);
       setLoadedFor(uid ?? '');
       setLoadError(null);
       showing.current = uid ?? '';
@@ -231,52 +245,80 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       setLoadError(friendlyError(e as { message?: string }).message);
       return false;
     }
-  }, [showSaved]);
+  }, [showSaved, setData]);
 
   // Follow the sign-in state, and load whatever this person is allowed to see.
   useEffect(() => {
     const db = supabase();
     let cancelled = false;
+    let authEvents = 0;
+    const startupGeneration = authGeneration.current;
+    const startupCurrent = (generation: number) =>
+      !cancelled && authEvents === 0 && authGeneration.current === generation;
+
+    async function openSession(uid: string | null, isCurrent: () => boolean) {
+      if (!isCurrent()) return;
+      // Both startup and a recovered-session event can win. Show its own saved copy before fetching.
+      if (uid && showing.current === null) {
+        const saved = await clubCache.load(uid);
+        if (!isCurrent()) return;
+        if (saved && currentUser.current === uid && showing.current === null) {
+          showSaved(uid, saved);
+          setStarted(true);
+        }
+      }
+      await reload(uid);
+      if (isCurrent()) setStarted(true);
+    }
+
     db.auth.getSession().then(async ({ data: s, error }) => {
-      if (cancelled) return;
+      if (!startupCurrent(startupGeneration)) return;
       // Lane E: offline. With no signal and a login that has run out, open as the person whose copy
       // is on the phone, on that copy, until signal comes back.
       const uid = startupUser(s.session?.user.id ?? null, error, await clubCache.lastUser());
-      if (cancelled) return;
+      if (!startupCurrent(startupGeneration)) return;
+      // A cache miss and an auth error do not establish sign-out.
+      if (uid !== null || !error) void liveVoteSnooze.setOwner(uid);
       setUserId(uid);
+      if (uid !== currentUser.current) authGeneration.current++;
       currentUser.current = uid;
+      const generation = authGeneration.current;
       setAuthEmail(s.session?.user.email ?? null);
-      // Open on the copy saved on the phone while the fresh load comes in.
-      const saved = uid ? await clubCache.load(uid) : null;
-      if (cancelled) return;
-      if (uid && saved && currentUser.current === uid && showing.current === null) {
-        showSaved(uid, saved);
-        setStarted(true);
-      }
-      await reload(uid);
-      if (!cancelled) setStarted(true);
+      await openSession(uid, () => startupCurrent(generation));
     });
     const { data: sub } = db.auth.onAuthStateChange((event, session) => {
+      if (cancelled) return;
+      homeSafe.session(session?.user.id ?? null);
       if (event === 'INITIAL_SESSION') return;
       // Lane E: offline. A renewed login matters only when signal is back after opening on the saved copy.
       if (event === 'TOKEN_REFRESHED' && !onSavedCopy.current) return;
+      // Supersede startup even when the first real event is signed out and the local owner is null.
+      const eventTicket = ++authEvents;
       const uid = session?.user.id ?? null;
-      if (uid !== currentUser.current) setSavedAt(null);
+      if (uid) latest.current++;
+      void liveVoteSnooze.setOwner(uid);
+      if (uid !== currentUser.current) {
+        authGeneration.current++;
+        setSavedAt(null);
+      }
       currentUser.current = uid;
       setUserId(uid);
       setAuthEmail(session?.user.email ?? null);
       if (!uid) setJustApplied(false);
-      if (!uid) forget(); // Lane E: offline
+      if (!uid) forget(!accountAuthStorage().erasing()); // Confirmed deletion already cleared only its own cache.
       // Run outside the auth callback, as Supabase recommends.
-      setTimeout(() => {
-        reload(uid);
-      }, 0);
+      const generation = authGeneration.current;
+      const eventCurrent = () =>
+        !cancelled && eventTicket === authEvents && authGeneration.current === generation;
+      setTimeout(() => { void openSession(uid, eventCurrent); }, 0);
     });
     return () => {
       cancelled = true;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest action when the auth subscription ends; this is not a node ref.
+      authGeneration.current++;
       sub.subscription.unsubscribe();
     };
-  }, [reload, showSaved, forget]);
+  }, [reload, showSaved, forget, homeSafe]);
 
   // Acting roles: a stint of the viewer's that has ended since the rows on screen were loaded (at
   // midnight with the app open, or before a copy saved on the phone was opened) changes what they may
@@ -318,7 +360,9 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Signing out, or after deleting the account: nothing of theirs stays on the phone. */
   const leave = async () => {
     forget(); // Lane E: offline
+    authGeneration.current++;
     currentUser.current = null;
+    const voteSnoozeCleanup = liveVoteSnooze.setOwner(null);
     setUserId(null); // Lane E: offline
     setJustApplied(false);
     const { error } = await supabase().auth.signOut();
@@ -331,7 +375,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       else await AsyncStorage.multiRemove(keys).catch(() => {});
     }
     reload(null);
-    await clubCache.clear(); // Lane E: offline. Again, after anything that finished meanwhile.
+    // Lane E: offline. Clear again after anything that finished meanwhile.
+    await Promise.all([clubCache.clear(), voteSnoozeCleanup]);
   };
 
   const value: ClubContextValue = {
@@ -381,8 +426,22 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
 
     // Delete my account. The database deletes this phone's push registration with the rest.
     deleteMyAccount: async () => {
-      ok(await supabase().rpc('delete_my_account'));
-      await leave();
+      const actor = requireUser();
+      const generation=authGeneration.current;
+      const guard=()=>{if(currentUser.current!==actor||authGeneration.current!==generation)throw new Error('Your account changed. Open account settings again.');};
+      let voteSnoozeCleanup: Promise<void> | undefined;
+      try {
+        await deleteBoundAccount({actor,guard,auth:supabase().auth,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,storage:accountAuthStorage(),
+          erase:id=>{
+            voteSnoozeCleanup = liveVoteSnooze.clearFor(id);
+            lending.eraseAccount(id);
+          },clearCache:id=>clubCache.clearFor(id),onCleared:()=>{
+            guard();latest.current++;knownPrefs.current=undefined;setData(EMPTY_DATA);setLoadedFor(null);setSavedAt(null);showing.current=null;onSavedCopy.current=false;
+            authGeneration.current++;currentUser.current=null;setUserId(null);setAuthEmail(null);setJustApplied(false);
+          }});
+      } finally {
+        await voteSnoozeCleanup;
+      }
     },
 
     refresh,
@@ -1044,12 +1103,15 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       await after();
     },
     // Rides made in the app
+    listPastRides: (cursor) => loadPastRides(supabase(), cursor),
+    repeatRideSource: (id) => loadRepeatRideSource(supabase(), id),
+    repeatRide: (attempt) => saveRepeatRide(supabase(), attempt),
     saveRide: async (input, id) => {
       const existing = id === undefined ? undefined : data.rides.find((r) => r.id === id);
       deny(signedInProblem(visibleMe));
       if (id !== undefined && !existing) throw new NotAllowedError(RIDE_GONE);
       deny(saveRideProblem(visibleMe, existing, input, data, new Date().toISOString()));
-      const result = ok(await supabase().rpc('save_ride', saveRideArgs(input, id ?? null)));
+      const result = ok(await supabase().rpc('save_ride_with_labels', saveRideArgs(input, id ?? null)));
       await after();
       if (!result.data) throw new Error('The ride wasn’t saved. Try again.');
       return result.data;
@@ -1089,6 +1151,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       await after();
     },
     bookGuestPlace,
+    listGuestCharityEvents,
     removeWebsiteSignup: async (id) => {
       deny(removeWebsiteSignupProblem(visibleMe, (data.websiteSignups ?? []).find((w) => w.id === id), data, new Date().toISOString()));
       ok(await supabase().rpc('remove_website_signup', { p_id: id }));
@@ -1302,13 +1365,17 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       await after();
     },
     markDocumentReviewed: async (documentId) => {
-      deny(markReviewedProblem(visibleMe, documentId, data, today));
-      ok(await supabase().rpc('mark_document_reviewed', { p_document: documentId }));
+      await runOwnedDocumentAction(visibleMe?.id ?? null, () => ({ userId: currentUser.current, generation: authGeneration.current }),
+        () => currentDocumentActionProblem('review', visibleMe, documentId, data, today,
+          async () => ok(await supabase().rpc('club_documents')).data as DocumentsJson | null),
+        async () => { ok(await supabase().rpc('mark_document_reviewed', { p_document: documentId })); });
       await after();
     },
     signDocument: async (versionId) => {
-      deny(signDocumentProblem(visibleMe, versionId, data, today));
-      ok(await supabase().rpc('sign_document', { p_version: versionId }));
+      await runOwnedDocumentAction(visibleMe?.id ?? null, () => ({ userId: currentUser.current, generation: authGeneration.current }),
+        () => currentDocumentActionProblem('sign', visibleMe, versionId, data, today,
+          async () => ok(await supabase().rpc('club_documents')).data as DocumentsJson | null),
+        async () => { ok(await supabase().rpc('sign_document', { p_version: versionId })); });
       await after();
     },
     loadDocumentBody: async (versionId) => {
@@ -1438,6 +1505,11 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     cancelShopOrder: async (id) => {
       deny(shop.cancelShopOrderProblem(visibleMe, id, data));
       ok(await supabase().rpc('cancel_shop_order', { p_order: id }));
+      await after();
+    },
+    setShopOrderArchived: async (id, archived) => {
+      deny(shop.setShopOrderArchivedProblem(visibleMe, id, data));
+      ok(await supabase().rpc('set_shop_order_archived', { p_order: id, p_archived: archived }));
       await after();
     },
     saveDeliveryAddress: async (a) => {
@@ -1692,5 +1764,5 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}>{children}</ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>{children}</LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }
