@@ -110,11 +110,14 @@ begin
   if not private.is_approved_member() then raise exception 'Only approved members can do that.'; end if;
   select * into r from public.agenda_requests where id = p_id for update;
   if not found then raise exception 'No such request.'; end if;
-  -- The meeting row is locked too, so an edit of the agenda and an add can't overwrite each other.
+  -- The meeting row is locked too, so two adds land one after the other. (A save_meeting from an Edit
+  -- screen opened before the add still writes its own list; the board's list then shows the item as
+  -- added but missing from the agenda, so it's seen and put back.)
   select * into m from public.meetings where id = r.meeting_id for update;
   perform private.require_scope(m.chapter_id);
   if r.status <> 'waiting' then raise exception 'The board has already answered that one.'; end if;
-  if m.cancelled_at is not null then raise exception 'That meeting was cancelled.'; end if;
+  -- A cancelled meeting's requests can still be declined, so none is left waiting for ever.
+  if coalesce(p_add, false) and m.cancelled_at is not null then raise exception 'That meeting was cancelled.'; end if;
   if coalesce(p_add, false) and now() >= m.starts_at then
     raise exception 'The meeting has started, so it can’t go on the agenda now. Decline it instead.';
   end if;
@@ -179,15 +182,25 @@ begin
       where h.chapter_id = m.chapter_id and h.role = 'secretary';
   end if;
 
+  -- Who can hear: approved, not Family, not the asker, "approvals" on. The Secretary if one of them
+  -- can, otherwise everyone who runs the meeting.
+  with can_hear as (
+    select k.id from public.members k
+    left join public.notification_prefs p on p.member_id = k.id
+    where k.id = any(runners || coalesce(secretaries, '{}'))
+      and k.approval = 'approved' and k.status <> 'family' and k.id <> new.member_id
+      and coalesce(p.approvals, true)
+  ), hears as (
+    select id from can_hear where id = any(coalesce(secretaries, '{}'))
+    union all
+    select id from can_hear where not exists (select 1 from can_hear c where c.id = any(coalesce(secretaries, '{}')))
+      and id = any(coalesce(runners, '{}'))
+  )
   insert into private.push_outbox (member_id, dedupe_key, title, body, data)
-  select k.id, 'agenda-asked:' || new.id, 'Agenda item asked for',
+  select distinct h.id, 'agenda-asked:' || new.id, 'Agenda item asked for',
     who || ' asked for “' || left(new.title, 60) || '” at ' || m.title || '.',
     jsonb_build_object('kind', 'agenda', 'meetingId', m.id)
-  from public.members k
-  left join public.notification_prefs p on p.member_id = k.id
-  where k.id = any(coalesce(secretaries, runners))
-    and k.approval = 'approved' and k.status <> 'family' and k.id <> new.member_id
-    and coalesce(p.approvals, true)
+  from hears h
   on conflict (member_id, dedupe_key) do nothing;
   return new;
 end;

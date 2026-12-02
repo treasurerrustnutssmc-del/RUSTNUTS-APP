@@ -56,6 +56,14 @@ function signedIn(me: Member | null): string | null {
   return null;
 }
 
+/** As private.is_approved_member, which leaves Family out. */
+function approvedMember(me: Member | null): string | null {
+  return signedIn(me) ?? (me!.status === 'family' ? 'Only approved members can do that.' : null);
+}
+
+/** Characters as Postgres length() counts them (code points), so an emoji counts once. */
+const chars = (text: string) => [...text].length;
+
 const hasStarted = (meeting: Meeting, now: string) => new Date(now).getTime() >= new Date(meeting.startsAt).getTime();
 
 /** Why `me` can't ask for this item, or null when they can. Mirrors public.ask_agenda_item, in its order. */
@@ -75,8 +83,8 @@ export function askAgendaProblem(
   if (hasStarted(meeting, now)) return AGENDA_STARTED;
   const title = input.title.trim();
   if (!title) return NO_AGENDA_TITLE;
-  if (title.length > AGENDA_TITLE_MAX) return LONG_AGENDA_TITLE;
-  if (input.details.trim().length > AGENDA_DETAILS_MAX) return LONG_AGENDA_DETAILS;
+  if (chars(title) > AGENDA_TITLE_MAX) return LONG_AGENDA_TITLE;
+  if (chars(input.details.trim()) > AGENDA_DETAILS_MAX) return LONG_AGENDA_DETAILS;
   if (waitingAlready >= AGENDA_WAITING_MAX) return AGENDA_TOO_MANY;
   return null;
 }
@@ -92,7 +100,7 @@ export function canAskForAgendaItem(me: Member | null, meeting: Meeting, positio
 
 /** Why `me` can't take this request back, or null when they can. Mirrors public.withdraw_agenda_item. */
 export function withdrawAgendaProblem(me: Member | null, request: AgendaRequest | null | undefined): string | null {
-  const out = signedIn(me);
+  const out = approvedMember(me);
   if (out) return out;
   if (!request || request.memberId !== me!.id) return AGENDA_REQUEST_GONE;
   if (request.status !== 'waiting') return AGENDA_ANSWERED;
@@ -109,14 +117,15 @@ export function answerAgendaProblem(
   positions: Position[],
   now: string,
 ): string | null {
-  const out = signedIn(me);
+  const out = approvedMember(me);
   if (out) return out;
   if (!request || !meeting) return AGENDA_REQUEST_GONE;
   if (!runsScope(me, meeting.chapterId, positions)) return scopeRefusal(meeting.chapterId);
   if (request.status !== 'waiting') return AGENDA_ANSWERED;
-  if (meeting.cancelledAt) return MEETING_CANCELLED;
+  // A cancelled meeting's requests can still be declined, so none is left waiting for ever.
+  if (add && meeting.cancelledAt) return MEETING_CANCELLED;
   if (add && hasStarted(meeting, now)) return AGENDA_STARTED_ADD;
-  if (note.trim().length > AGENDA_NOTE_MAX) return LONG_AGENDA_NOTE;
+  if (chars(note.trim()) > AGENDA_NOTE_MAX) return LONG_AGENDA_NOTE;
   return null;
 }
 

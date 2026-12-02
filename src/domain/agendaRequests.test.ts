@@ -132,6 +132,7 @@ test('withdrawing: your own, while it waits', () => {
   assert.equal(withdrawAgendaProblem(nell, null), AGENDA_REQUEST_GONE);
   assert.equal(withdrawAgendaProblem(north, request()), AGENDA_REQUEST_GONE, 'someone else’s is not there for you');
   assert.equal(withdrawAgendaProblem(nell, request({ status: 'added' })), AGENDA_ANSWERED);
+  assert.equal(withdrawAgendaProblem(fam, request({ memberId: 'fam' })), 'Only approved members can do that.', 'Family, as the database');
 });
 
 test('answering: whoever runs the meeting, while it waits', () => {
@@ -147,6 +148,8 @@ test('answering: whoever runs the meeting, while it waits', () => {
   assert.equal(answerAgendaProblem(sec, request({ chapterId: null }), club, true, '', positions, NOW), 'Only the NEC can do that.');
   assert.equal(answerAgendaProblem(sec, request({ status: 'declined' }), m, true, '', positions, NOW), AGENDA_ANSWERED);
   assert.equal(answerAgendaProblem(sec, request(), meeting({ cancelledAt: NOW }), true, '', positions, NOW), 'That meeting was cancelled.');
+  assert.equal(answerAgendaProblem(sec, request(), meeting({ cancelledAt: NOW }), false, '', positions, NOW), null, 'a cancelled meeting’s can be declined');
+  assert.equal(answerAgendaProblem(fam, request(), m, false, '', positions, NOW), 'Only approved members can do that.', 'Family, as the database');
   assert.equal(answerAgendaProblem(sec, request(), meeting({ startsAt: NOW }), true, '', positions, NOW), AGENDA_STARTED_ADD);
   assert.equal(answerAgendaProblem(sec, request(), meeting({ startsAt: NOW }), false, '', positions, NOW), null, 'it can still be declined');
   assert.equal(answerAgendaProblem(sec, request(), m, false, 'x'.repeat(AGENDA_NOTE_MAX + 1), positions, NOW), LONG_AGENDA_NOTE);

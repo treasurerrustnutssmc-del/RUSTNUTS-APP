@@ -2,7 +2,7 @@
 // on, the general meetings and their own action items; whoever runs a chapter (its board) or the
 // whole club (the NEC) also calls meetings, writes and approves minutes, and opens and closes votes.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { useAgendaRequests, waitingOnMeeting } from '../data/agendaRequests';
@@ -593,8 +593,12 @@ const REQUEST_TONE = { waiting: 'warn', added: 'ok', declined: 'steel' } as cons
  */
 function AgendaRequests({ meeting }: { meeting: Meeting }) {
   const { me, data } = useClub();
-  const { requests, loadError, ready } = useAgendaRequests();
+  const { requests, loadError, ready, refresh } = useAgendaRequests();
   const [asking, setAsking] = useState(false);
+  // Fresh on opening the meeting, so a request taken back or answered elsewhere shows as it is.
+  useEffect(() => {
+    void refresh().catch(() => undefined);
+  }, [meeting.id, refresh]);
   if (!me) return null;
   const now = nowIso();
   const runs = runsScope(me, meeting.chapterId, data.positions);
@@ -686,10 +690,13 @@ function RequestToAnswer({ request, meeting, last }: { request: AgendaRequest; m
   const [declining, setDeclining] = useState(false);
   const [note, setNote] = useState('');
   const started = new Date(meeting.startsAt).getTime() <= new Date(nowIso()).getTime();
-  const open = request.status === 'waiting' && !meeting.cancelledAt;
+  const open = request.status === 'waiting';
+  // An Edit meeting saved from an older copy can drop an added item: say so, so it's put back.
+  const dropped = request.status === 'added' && !meeting.agenda.some((a) => a.title === request.title.trim());
   return (
     <View style={[styles.requestRow, last && { borderBottomWidth: 0 }]}>
       <RequestHead request={request} showWho />
+      {dropped ? <Small style={{ color: colors.warn }}>Not on the agenda now. Put it back with Edit meeting if it was dropped by mistake.</Small> : null}
       {open && declining ? (
         <>
           <Field
@@ -717,7 +724,7 @@ function RequestToAnswer({ request, meeting, last }: { request: AgendaRequest; m
         <>
           <ErrorNotice error={action.error} />
           <Row style={{ gap: space.sm, flexWrap: 'nowrap' }}>
-            {started ? null : (
+            {started || meeting.cancelledAt ? null : (
               <Button
                 label="Add to agenda"
                 icon="add"

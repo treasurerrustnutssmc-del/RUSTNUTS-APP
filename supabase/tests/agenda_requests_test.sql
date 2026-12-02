@@ -213,8 +213,8 @@ begin
   assert pg_temp.try_as(sec, pg_temp.answer_sql((select id from agenda_requests where title = 'Three'), true, ''))
     = 'The meeting has started, so it can’t go on the agenda now. Decline it instead.', 'too late to add';
   update meetings set starts_at = now() + interval '7 days', cancelled_at = now() where id = gen;
-  assert pg_temp.try_as(sec, pg_temp.answer_sql((select id from agenda_requests where title = 'Three'), false, ''))
-    = 'That meeting was cancelled.', 'cancelled';
+  assert pg_temp.try_as(sec, pg_temp.answer_sql((select id from agenda_requests where title = 'Three'), true, ''))
+    = 'That meeting was cancelled.', 'cancelled: no adding';
   update meetings set cancelled_at = null where id = gen;
 
   assert pg_temp.try_as(chair, pg_temp.answer_sql(club, true, '')) is null, 'the NEC adds to the club''s';
@@ -247,6 +247,30 @@ begin
   perform private.forget_member(nell, 'nell@example.com');
   assert (select count(*) from agenda_requests where member_id = nell) = 0, 'hers are gone';
   assert (select count(*) from agenda_requests where member_id = nora) = 1, 'Nora''s stay';
+end $$;
+
+\o
+\echo 'Agenda requests: the Secretary hears, or the rest of the board when the Secretary can''t'
+\o /dev/null
+do $$
+declare
+  sec constant uuid := '00000000-0000-0000-0000-000000000ab1';
+  pres constant uuid := '00000000-0000-0000-0000-000000000ab2';
+  nora constant uuid := '00000000-0000-0000-0000-000000000ab7';
+  fam constant uuid := '00000000-0000-0000-0000-000000000ab6';
+  gen constant text := '00000000-0000-0000-0000-00000000a001';
+  r uuid;
+begin
+  insert into notification_prefs (member_id, approvals) values (sec, false);
+  assert pg_temp.try_as(nora, pg_temp.ask_sql(gen, 'Quiet Secretary', '')) is null, 'asked';
+  r := (select id from agenda_requests where title = 'Quiet Secretary');
+  assert (select array_agg(member_id) from private.push_outbox where dedupe_key = 'agenda-asked:' || r) = array[pres], 'the President hears instead';
+  -- A cancelled meeting's waiting requests can still be declined.
+  update meetings set cancelled_at = now() where id = gen::uuid;
+  assert pg_temp.try_as(pres, pg_temp.answer_sql(r, false, 'Meeting called off')) is null, 'declined after cancelling';
+  update meetings set cancelled_at = null where id = gen::uuid;
+  -- Family get the database's own words on taking one back.
+  assert pg_temp.try_as(fam, format('select public.withdraw_agenda_item(%L)', r)) = 'Only approved members can do that.', 'family';
 end $$;
 
 \o

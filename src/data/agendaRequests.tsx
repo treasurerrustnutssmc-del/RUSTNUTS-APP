@@ -87,7 +87,7 @@ export function useAgendaRequests(): AgendaRequestsValue {
   const current = useSyncExternalStore(subscribe, () => state);
   const positions = data.positions;
   const seats = me
-    ? positions.filter((p) => p.memberId === me.id && p.endedOn === null).map((p) => `${p.chapterId}:${p.role}`).sort().join(',')
+    ? positions.filter((p) => p.memberId === me.id).map((p) => JSON.stringify([p.id, p.endedOn, p.actingUntil])).sort().join(',')
     : '';
   const forId = me ? `${me.id}:${me.approval}:${seats}` : null;
 
