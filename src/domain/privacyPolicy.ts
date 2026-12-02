@@ -15,7 +15,7 @@ export const PRIVACY_URL = 'https://www.rustnutssmc.com.au/app/privacy.html';
 export const PRIVACY_EMAIL = 'apps@rustnutssmc.com.au';
 
 /** ISO date the policy last changed. */
-export const PRIVACY_UPDATED_ON = '2026-12-02';
+export const PRIVACY_UPDATED_ON = '2026-12-03';
 
 /** A paragraph, or a list of points. */
 export type PrivacyBlock = string | { points: string[] };
@@ -82,7 +82,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           'To keep accounts and the club’s records secure, deal with reported messages and posts, and find and fix problems, including the usage and crash data Google’s map and code-scanner parts collect on Android.',
         ],
       },
-      'We don’t sell your information or share it with anyone for their own marketing, and there are no ad networks or ads aimed at you: the only ads in the app are the club’s own sponsors and their member deals. Chat photos the crew puts on the public club website are there to promote the club (see “Who in the club can see it”).',
+      'We don’t sell your information or share it with anyone for their own marketing, and there are no ad networks or ads aimed at you: the only ads in the app are the club’s own sponsors and their member deals. Photos and videos published on the club website promote the club (see “Who in the club can see it”).',
     ],
   },
   {
@@ -100,10 +100,36 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           'Your fees and payments are seen by you, your chapter’s board (including its treasurer), the club’s national office-bearers and the club’s Auditor.',
           'Conduct records are seen by you, the board and, if you appeal, the appeal panel. They are deleted on the schedule the constitution sets.',
           'Family accounts see the home screen, the ride calendar, their own details and the Family chat (the one club chat members share with Family, where they can read and post). In the Family chat they see what’s posted there and the first name, road name, chapter and status of whoever posts or reacts. They don’t see the other chats, the member directory or members’ contact details.',
-          'The Social Media Officer, their crew and the NEC can put photos from the club’s chats on the public club website, without asking the person who posted them first. Photos from one-to-one chats and the Family chat never go there, and videos never do. The website doesn’t say who posted a photo, though a caption the crew writes could name someone. If someone else puts one of your photos up, you get a heads-up once it’s up (when notifications are on), and you can take it down in the app any time; it can still load for about an hour after.',
-          'Anyone who opens the app, signed in or not, sees only the club’s public information: chapters, sponsors and club links.',
+          'The Social Media Officer, their crew and the NEC can put photos from club chats on the public club website without asking the person who posted them first. Media from one-to-one chats and the Family chat stays off the website. The crew can also approve gallery photos and videos that the uploader has marked OK for the website. The website omits the uploader’s name, although a caption could name someone. If someone else puts one of your photos up, you get a heads-up when notifications are on, and you can take it down in the app any time. An existing website photo link can still load for about an hour after takedown.',
+          'Anyone can see the club’s public information, such as chapters, sponsors, club links and published charity events, without signing in. Guest bookings and event passes are private.',
         ],
       },
+    ],
+  },
+  {
+    id: 'member-tools',
+    heading: 'Member tools',
+    blocks: [
+      {
+        points: [
+          'Private service history records the work and parts notes, current odometer reading and date or kilometre tasks you enter for your own bikes. Only the bike owner can see the journal, including when the owner has an approved Family account. Removing the bike keeps its labelled history and pauses its tasks. Deleting your account erases your journal.',
+          'Borrow gear shows an item’s title, description, general area and availability to the chapter or club audience the owner chooses. Only the loan participants can see the private due date, accepted terms and each person’s notes on condition and return, subject to current access.',
+          'Removing a loan from your history clears your view and your notes. The other participant can keep their record. Account deletion also clears your identity and the details you entered. If you owned the item, its catalogue text is cleared from listings and reports. An anonymous record can remain so the other person can still record what happened to an item that was out. A small request record prevents a retry from restoring erased details and is cleared when the account is deleted.',
+          'Saved keeps private links to routes, messages, documents, photos, videos and listings you can access. The app checks your access to the original each time. If the original is deleted or you lose access, you can remove the saved link and the old content stays hidden.',
+          'Catch-ups shares a host’s informal plan with the chosen chapter or the whole club. Members can respond In, Maybe or Can’t make it. Only the host receives the list of who responded. Existing blocks and reporting apply. Catch-ups are separate from official ride attendance and send no automatic alerts.',
+          'I’m home safe sends an ordinary private message to each person you choose when you tap Send. The message includes the time you pressed Send in Melbourne time and uses no location data. It does not verify arrival or provide emergency supervision. The app keeps a receipt with the send time, count and message references so you can check an uncertain send. The receipt contains no message text and is deleted with your account. The messages follow the usual chat rules.',
+          'If you tap Later on a patch vote, the app keeps the account, vote and date references on your device so it can remind you in the app on the next Melbourne calendar day if the vote still needs you. The reminder stores no ballot choice.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'guest-passes',
+    heading: 'Charity event passes',
+    blocks: [
+      'You can book a published charity event without a club account. A private pass opens a summary of that one booking and the current approved meet-ups. If you join a meet-up, the event organiser and the current host can see the display name and number of people you choose to share. Joining a meet-up does not make a payment, sign the ride declaration or record your arrival.',
+      'On the web, a pass stays available only until you reload or close the page. On the phone app you can choose Remember to keep the private pass key and its references in your device’s secure storage. The remembered pass keeps no booking form, names, contact details or declarations. Forgetting a pass removes it from your device and leaves your booking in place. Pass expiry ends access through the pass. The event record rules below still apply.',
+      'A meet-up host can choose a portrait, bike photo and short bike description to share with booked guests. An organiser approves that exact version. The app does not copy a profile photo, bike registration, address or private bike record into the meet-up. Removing or replacing the photos affects photo approval and leaves attendance in place. Links already issued can remain usable briefly, and copies already downloaded may remain with the person who saved them.',
     ],
   },
   {
@@ -122,7 +148,8 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       {
         points: [
           'Camera: only when you take a photo or video to share, or scan the club’s check-in code. On Android, Google’s ML Kit reads the code on your phone; the picture stays on the phone.',
-          'Photos and videos: only the ones you pick to share. Photos are resized before they upload. They’re stored privately and only people who can see that chat, listing or post can open them, except a photo the crew puts on the public club website (see above), or a photo on a message someone reports, which the people who deal with the report can open (for a private chat, the reporter’s chapter board).',
+          'Photos and videos: only the ones you pick to share. Photos are resized before they upload. Media is stored privately and follows the access rules of its chat, listing, post, album or guest meet-up. The public website copies described above are available to anyone. The people who deal with a reported message can open its photo (for a private chat, the reporter’s chapter board).',
+          'When you share to a ride album, the app uses the photos and videos you select for that album. Shared text becomes a caption only if you choose it. Website permission starts off. If a submission is unconfirmed, the app keeps the same batch available to check or retry while the app stays open. It does not keep a background upload queue.',
           'Microphone: for voice notes you record and for ride comms. Ride comms is live voice between riders on the same ride. It isn’t recorded.',
         ],
       },
@@ -136,6 +163,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       {
         points: [
           'Supabase stores the club’s data and files. Our database is in Sydney, Australia.',
+          'When public video sharing is enabled, approved gallery videos and their preview images are copied to the club’s Cloudflare storage for the public website. They appear after the copy is ready. Taking a video down removes it from the website gallery and queues deletion of the Cloudflare copy.',
           'Google (Gmail) sends your sign-in code emails from the club’s email account.',
           'Expo delivers app updates and passes notifications to Google Firebase Cloud Messaging (Android) and Apple Push Notification service (iPhone). They see your device’s push token and the text of each notification. When the app checks for an update it also sends Expo a random install ID and, if an update failed to start, the crash error it gave; we use that to fix problems, and it isn’t tied to you or your account. On Android, Firebase also gets an installation ID, the app version and device details when the app first starts.',
           'LiveKit carries ride comms voice between riders, live. It isn’t recorded. LiveKit gets each rider’s member ID, short name and the ride’s room, plus the phone’s internet (IP) address and device details, and keeps a record of each session.',
