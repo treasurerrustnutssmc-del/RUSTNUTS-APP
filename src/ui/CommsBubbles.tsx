@@ -9,7 +9,7 @@
 
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
 import { cancelRideEmergency, raiseRideEmergency, sendHeldEmergency, useCommsCounts } from '../data/commsBubblesData';
@@ -24,6 +24,7 @@ import { voiceStatus } from '../domain/rideVoice';
 import type { RootParams } from '../navigation/types';
 import { colors, fonts, radius, space, type } from '../theme';
 import { Button, Ionicons, Small } from './primitives';
+import { rideInCommsLayout } from './rideInCommsLayout';
 
 const BUBBLE = 56;
 const SOS = 48;
@@ -46,6 +47,7 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
       ready: !!route,
       rideId: route?.name === 'LiveRide' ? ((route.params as { rideId?: string } | undefined)?.rideId ?? null) : null,
       viewer: route?.name === 'MediaViewer',
+      ridePlanning: route?.name === 'RideDetail' || route?.name === 'RideInTogether',
     };
   }, [navigation]);
   const [screen, setScreen] = useState(read);
@@ -67,6 +69,7 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
   const screen = useScreen(navigation);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const [overlayHeight, setOverlayHeight] = useState(0);
   const [now, setNow] = useState(() => new Date().toISOString());
   const [sharing, setSharing] = useState<{ rideId: string; meId: string } | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -142,8 +145,14 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
   // Dragged up and down the right edge, never under the header or the tab bar.
   const [drag] = useState(() => new Animated.Value(0));
   const top = insets.top + 72;
-  const bottomLimit = height - insets.bottom - 96 - ROW * Math.max(1, bubbles.length);
-  const defaultY = Math.max(top, Math.round(height * 0.42) - ROW);
+  // Start beside the reserved space on ride-planning screens. Riders can still drag
+  // the controls up the right edge or open their emergency panel at any time.
+  const usableHeight = screen.ridePlanning && overlayHeight ? overlayHeight : height;
+  const { reserved, scrollHeight } = screen.ridePlanning
+    ? rideInCommsLayout(usableHeight, ROW, bubbles.length, insets.bottom, space.sm)
+    : { reserved: 0, scrollHeight: null };
+  const bottomLimit = usableHeight - insets.bottom - (screen.ridePlanning ? space.sm : 96) - ROW * Math.max(1, bubbles.length);
+  const defaultY = Math.max(top, screen.ridePlanning ? usableHeight - reserved : Math.round(height * 0.42) - ROW);
   const minY = top - defaultY;
   const maxY = Math.max(minY, bottomLimit - defaultY);
   const pan = useMemo(() => {
@@ -159,8 +168,13 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
   }, [drag, minY, maxY]);
   // More bubbles (or a turned phone) can leave a dragged stack too low: pull it back in.
   useEffect(() => {
+    if (scrollHeight !== null) {
+      drag.stopAnimation();
+      drag.setValue(0);
+      return;
+    }
     drag.stopAnimation((v) => drag.setValue(Math.min(maxY, Math.max(minY, v))));
-  }, [drag, minY, maxY]);
+  }, [drag, minY, maxY, scrollHeight]);
 
   // The one moment: a bubble pops in when its ride's comms come on.
   const ids = bubbles.map((b) => b.ride.id).join(',');
@@ -209,8 +223,29 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
     });
   };
 
-  return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+  const bubbleRows = (
+    <View pointerEvents="box-none" style={{ gap: GAP }}>
+      {bubbles.map((b) => (
+        <Animated.View key={b.ride.id} style={[styles.row, { transform: [{ scale: pop }] }]} pointerEvents="box-none">
+          <SosButton
+            bubble={b}
+            sos={sos[b.ride.id] ?? null}
+            armed={armed?.rideId === b.ride.id}
+            onArm={() => {
+              setOpen(null); // the armed pill needs the room
+              setArmed({ rideId: b.ride.id, at: Date.now() });
+            }}
+            onFire={() => void fireSos(b)}
+            onOpen={() => setOpen(b.ride.id)}
+          />
+          <BubbleButton bubble={b} open={open === b.ride.id} onPress={() => setOpen((o) => (o === b.ride.id ? null : b.ride.id))} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+
+  const overlay = (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={e => setOverlayHeight(e.nativeEvent.layout.height)}>
       {/* Near the top, beside the bubbles, so it has the height it needs wherever they've been dragged. */}
       {openRide ? (
         <Panel
@@ -233,29 +268,22 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
       ) : null}
       <Animated.View
         pointerEvents="box-none"
-        style={[styles.stack, { top: defaultY, right: space.sm + insets.right, transform: [{ translateY: drag }] }]}
-        {...pan.panHandlers}
+        style={[styles.stack, { top: defaultY, right: space.sm + insets.right, transform: [{ translateY: scrollHeight !== null ? 0 : drag }] }]}
+        {...(scrollHeight === null ? pan.panHandlers : {})}
       >
-        <View pointerEvents="box-none" style={{ gap: GAP }}>
-          {bubbles.map((b) => (
-            <Animated.View key={b.ride.id} style={[styles.row, { transform: [{ scale: pop }] }]} pointerEvents="box-none">
-              <SosButton
-                bubble={b}
-                sos={sos[b.ride.id] ?? null}
-                armed={armed?.rideId === b.ride.id}
-                onArm={() => {
-                  setOpen(null); // the armed pill needs the room
-                  setArmed({ rideId: b.ride.id, at: Date.now() });
-                }}
-                onFire={() => void fireSos(b)}
-                onOpen={() => setOpen(b.ride.id)}
-              />
-              <BubbleButton bubble={b} open={open === b.ride.id} onPress={() => setOpen((o) => (o === b.ride.id ? null : b.ride.id))} />
-            </Animated.View>
-          ))}
-        </View>
+        {scrollHeight !== null ? (
+          <ScrollView style={{ height: scrollHeight }} keyboardShouldPersistTaps="handled" accessibilityLabel="Live ride controls">
+            {bubbleRows}
+          </ScrollView>
+        ) : bubbleRows}
       </Animated.View>
     </View>
+  );
+  return (
+    <>
+      {reserved > 0 ? <View pointerEvents="none" style={{ height: reserved }} /> : null}
+      {overlay}
+    </>
   );
 }
 
