@@ -25,6 +25,7 @@ import { PickWebsitePhotoScreen, WebsitePhotosScreen } from '../screens/sitePhot
 import { EditBikeScreen, EditContactScreen, EditProfileScreen, MeScreen } from '../screens/me';
 import { SavedItemsScreen, SavedMessageScreen } from '../screens/savedItems';
 import { MyPlansScreen } from '../screens/myPlans';
+import { ServiceRemindersScreen } from '../screens/serviceReminders';
 import { BikeMaintenanceScreen, BikeMaintenanceBookScreen } from '../screens/bikeMaintenance';
 import { BikeMaintenanceEntryScreen } from '../screens/bikeMaintenanceEntry';
 import { BikeMaintenanceTaskScreen, BikeMaintenanceOdometerScreen } from '../screens/bikeMaintenanceTask';
@@ -402,6 +403,7 @@ export function RootNavigator() {
           <>
             <Stack.Screen name="Pending" component={PendingScreen} options={{ headerShown: false }} />
             <Stack.Screen name="BikeMaintenance" component={BikeMaintenanceScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="ServiceReminders" component={ServiceRemindersScreen} options={{ title: 'Service reminders' }} />
             <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
             <Stack.Screen name="CheckIn" component={CheckInScreen} options={{ title: 'Check in' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
@@ -425,6 +427,7 @@ export function RootNavigator() {
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             <Stack.Screen name="EditBike" component={EditBikeScreen} options={({ route }) => ({ title: route.params?.bikeId ? 'Edit bike' : 'Add a bike' })} />
             <Stack.Screen name="BikeMaintenance" component={BikeMaintenanceScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="ServiceReminders" component={ServiceRemindersScreen} options={{ title: 'Service reminders' }} />
             <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
             <Stack.Screen name="BikeMaintenanceEntry" component={BikeMaintenanceEntryScreen} options={{ title: 'Record work' }} />
             <Stack.Screen name="BikeMaintenanceTask" component={BikeMaintenanceTaskScreen} options={{ title: 'Service task' }} />
@@ -469,6 +472,7 @@ export function RootNavigator() {
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             <Stack.Screen name="EditBike" component={EditBikeScreen} options={({ route }) => ({ title: route.params?.bikeId ? 'Edit bike' : 'Add a bike' })} />
             <Stack.Screen name="BikeMaintenance" component={BikeMaintenanceScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="ServiceReminders" component={ServiceRemindersScreen} options={{ title: 'Service reminders' }} />
             <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
             <Stack.Screen name="BikeMaintenanceEntry" component={BikeMaintenanceEntryScreen} options={{ title: 'Record work' }} />
             <Stack.Screen name="BikeMaintenanceTask" component={BikeMaintenanceTaskScreen} options={{ title: 'Service task' }} />

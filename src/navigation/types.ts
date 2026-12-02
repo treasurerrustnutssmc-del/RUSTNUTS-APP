@@ -45,6 +45,7 @@ export type RootParams = {
   AskClub: undefined; // Ask the club, the club assistant
   EditBike: { bikeId?: string };
   BikeMaintenance: undefined;
+  ServiceReminders: undefined;
   BikeMaintenanceBook: { bookId: string; bikeId?: never } | { bikeId: string; bookId?: never };
   BikeMaintenanceEntry: { bookId: string; entryId?: string; completeTaskId?: string };
   BikeMaintenanceTask: { bookId: string; taskId?: string };

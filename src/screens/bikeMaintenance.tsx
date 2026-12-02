@@ -41,6 +41,7 @@ function MaintenanceList({navigation}:RootScreen<'BikeMaintenance'>){
  useFocusEffect(useCallback(()=>{void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();},[refresh]));
  const bikes=data.bikes.filter(b=>b.memberId===me?.id);const active=maintenance.data.filter(b=>!b.archivedAt);const archived=maintenance.data.filter(b=>b.archivedAt);
  return <Screen onRefresh={refresh}><Body>Your work, parts and due tasks. Only you can see this history.</Body>
+  <Card style={{padding:0,gap:0}}><ListRow last title="Service reminders" subtitle="Due tasks and upcoming work across your active bikes" lines="all" left={<IconBadge icon="build-outline"/>} onPress={()=>navigation.navigate('ServiceReminders')}/></Card>
   {!writable?<Notice>You can read or delete your existing records here while your club access is unavailable.</Notice>:null}
   <MaintenancePendingRequests/>
   <MaintenanceReadNotice loading={maintenance.loading} error={maintenance.error} retry={refresh}/>
