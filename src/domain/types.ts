@@ -333,6 +333,8 @@ export interface RosterTally {
 }
 
 export interface ClubData extends LedgerData, AdminData, AuditData, ShopData {
+  /** Public guest-enabled events visible on a Family device, without the private charity records. */
+  publicCharityRideIds?: string[];
   chapters: Chapter[];
   members: Member[];
   /** Board files: each seat's folder and Club info (spec 2026-11-24-board-files-design.md). Board and NEC only. */

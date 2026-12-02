@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { useParticipationEvents } from './guestCharity';
 import { useClub } from '../data/ClubStore';
 import {
   charityCounts, charityFor, charityListText, countsLine, DONATIONS_LATER, MAX_ABOUT, MAX_CAUSE, MAX_GUEST_NAMES, MAX_GUESTS, MAX_JOBS,
@@ -173,6 +174,8 @@ export function CharityScreen(props: RootScreen<'Charity'>) {
 
 function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
   const { me, data, today, signUpCharity, withdrawCharity, removeWebsiteSignup } = useClub();
+  const participation = useParticipationEvents(nav.params.rideId);
+  const formOpen = participation.events?.some(e => e.rideId === nav.params.rideId);
   const ride = data.rides.find((r) => r.id === nav.params.rideId);
   const charity = ride ? charityFor(ride.id, data) : undefined;
   const mine = ride && me ? mySignup(ride.id, me.id, data) : undefined;
@@ -219,6 +222,7 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
       const problem = signupProblem(me, ride, input, data, nowIso(), today);
       if (problem) throw new Error(problem);
       await signUpCharity(ride.id, input);
+      if (input.riding && formOpen) navigation.navigate('RideParticipation', { rideId: ride.id });
     });
   const share = async () => {
     setShareError(null);
@@ -262,6 +266,14 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
           {charity.website ? <Chip label="On the website" tone="steel" icon="globe-outline" /> : null}
         </Row>
       </Stack>
+
+      {formOpen ? <Card>
+        <Body strong>Each person signs in separately</Body>
+        <Small>Book the places on your bike below. Each adult completes their own declaration. A parent or guardian completes one for each child.</Small>
+        <Button label="Open my ride sign-in" onPress={() => navigation.navigate('RideParticipation', { rideId: ride.id })} />
+      </Card> : participation.error ? <Button label="Retry ride sign-in" kind="secondary" onPress={participation.retry} /> : null}
+      {runs ? <Button label="Sign-in desk" icon="clipboard-outline" kind="secondary"
+        onPress={() => navigation.navigate('ParticipationDesk', { rideId: ride.id })} /> : null}
 
       {charity.about ? (
         <Card>

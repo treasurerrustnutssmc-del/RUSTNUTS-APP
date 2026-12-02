@@ -14,3 +14,15 @@ test('the demo: Ride for Kids takes sign-ups, every helper’s job is on its lis
   assert.equal(placesLeft('r-6', DEMO_DATA), 51, '60 places, 7 members on bikes, 2 from the website');
   assert.equal(signupsFor('r-6', DEMO_DATA).some((s) => s.memberId === 'm-spanner'), false, 'the demo member can sign up');
 });
+
+test('a guest can reserve a bike and passenger once, without signing for either person', async () => {
+  const { bookGuestPlace } = await import('./charityActions');
+  const { STORY_NOW, STORY_TODAY } = await import('./demoStory.testkit');
+  const ctx = { me: null, data: DEMO_DATA, now: STORY_NOW.toISOString(), today: STORY_TODAY };
+  const booking = { name: 'Guest rider', email: 'guest@example.invalid', phone: '', riding: true,
+    pillion: true, guests: 0, guestNames: '', job: null, notes: '' };
+  const saved = bookGuestPlace(ctx, 'r-6', booking);
+  assert.equal(placesLeft('r-6', saved), placesLeft('r-6', ctx.data)! - 2);
+  assert.equal(saved.charitySignups, ctx.data.charitySignups);
+  assert.throws(() => bookGuestPlace({ ...ctx, data: saved }, 'r-6', booking), /already on the list/);
+});

@@ -52,6 +52,11 @@ Deno.serve(async (req) => {
         if (r.error) throw new Error(r.error.message);
         return (r.data ?? []) as PublicCharityRide[];
       },
+      listParticipationEvents: async () => {
+        const r = await asAnon.rpc('participation_events').abortSignal(AbortSignal.timeout(3000));
+        if (r.error) throw new Error(r.error.message);
+        return Array.isArray(r.data) ? r.data : [];
+      },
       websiteSignup: async (s) => {
         const r = await admin.rpc('website_signup', {
           p_ride: s.ride, p_name: s.name, p_email: s.email, p_phone: s.phone, p_riding: s.riding, p_pillion: s.pillion,

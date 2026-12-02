@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { participationLink } from '../domain/participationLinks';
 import {
   ALLOWED_ORIGINS,
   CHARITY_CACHE,
@@ -36,6 +37,7 @@ function deps(over: Partial<SiteApiDeps> = {}) {
     enquire: async (e) => { calls.enquiries.push(e); return null; },
     listRides: async () => [],
     listCharityRides: async () => [],
+    listParticipationEvents: async () => [],
     websiteSignup: async (w) => { calls.signups.push(w); return null; },
     listDocuments: async () => [],
     listNews: async () => [],
@@ -197,6 +199,30 @@ test('GET /charity-rides: the public list straight through, cached five minutes;
   assert.equal(b.status, 503);
   assert.equal(b.headers['cache-control'], 'no-store');
   assert.equal((await handleSiteApi({ method: 'POST', path: '/charity-rides', origin: ORIGIN, body: {} }, d)).status, 405);
+});
+
+test('charity ride invitations expose only the matching guest sign-in, independently of bookings', async () => {
+  const ride = {
+    ride_id: RIDE, title: 'Toy Run', starts_at: '2026-12-05T21:00:00Z', all_day: false, location: null,
+    cause: 'Toy appeal', about: null, closes_on: null, jobs: [], places: 20, places_left: 0, open: false,
+  };
+  const membersOnly = { ...ride, ride_id: '00000000-0000-0000-0000-00000000dd02' };
+  const legacy = { ...ride, ride_id: '00000000-0000-0000-0000-00000000dd03' };
+  const rides = [ride, membersOnly, legacy];
+  const request = { method: 'GET', path: '/charity-rides', origin: ORIGIN, body: null };
+  const { d } = deps({ listCharityRides: async () => rides, listParticipationEvents: async () => [
+    { rideId: ride.ride_id, guestsAllowed: true, warnings: 'Do not forward the form payload' },
+    { rideId: membersOnly.ride_id, guestsAllowed: false },
+    { rideId: '00000000-0000-0000-0000-00000000dd04', guestsAllowed: true },
+  ] });
+  const answer = await handleSiteApi(request, d);
+  assert.deepEqual(answer.body, { rides: [
+    { ...ride, sign_in_url: participationLink(RIDE) }, membersOnly, legacy,
+  ] });
+  assert.equal(answer.headers['cache-control'], 'no-store');
+  const unavailable = deps({ listCharityRides: async () => rides, listParticipationEvents: async () => { throw Error('missing RPC'); } });
+  const fallback = await handleSiteApi(request, unavailable.d);
+  assert.deepEqual([fallback.status, fallback.body], [200, { rides }]);
 });
 
 test('GET /documents: the Constitution straight through, cached an hour; 503 no-store when down', async () => {
@@ -366,4 +392,13 @@ test('POST /charity-signup: honeypot, other origins, and what the database says'
   const o = await handleSiteApi({ method: 'POST', path: '/charity-signup', origin: ORIGIN, body: signup }, odd.d);
   assert.equal(o.status, 503);
   assert.ok(String((o.body as { error: string }).error).includes('rustnutssmc@outlook.com'));
+});
+
+test('the Rustnuts web app can book a guest place without enabling unrelated endpoints', async () => {
+  const origin = 'https://treasurerrustnutssmc-del.github.io';
+  const { d } = deps();
+  const options = await handleSiteApi({ method: 'OPTIONS', path: '/charity-signup', origin, body: null }, d);
+  assert.equal(options.headers['access-control-allow-origin'], origin);
+  const other = await handleSiteApi({ method: 'OPTIONS', path: '/enquiry', origin, body: null }, d);
+  assert.equal(other.headers['access-control-allow-origin'], undefined);
 });

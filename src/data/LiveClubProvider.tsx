@@ -24,6 +24,7 @@ import { saveCharityArgs, signUpCharityArgs } from './charityLive'; // Charity r
 import { callOffProblem, putBackProblem, RIDE_GONE, saveRideProblem, takeOverProblem } from '../domain/newRide'; // Rides made in the app
 import { saveRideArgs, setRideCalledOffArgs, setRideLegsArgs, takeOverRideArgs } from './rideLive';
 import { setLegsProblem } from '../domain/rideLegs'; // Rides made in the app
+import { bookGuestPlace } from './guestBooking';
 import { removeWebsiteSignupProblem } from '../domain/websiteSignups';
 import { rateProblem } from '../domain/ratings';
 import { callProblem } from '../domain/rideCalls';
@@ -1087,6 +1088,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       ok(await supabase().rpc('withdraw_charity', { p_ride: rideId }));
       await after();
     },
+    bookGuestPlace,
     removeWebsiteSignup: async (id) => {
       deny(removeWebsiteSignupProblem(visibleMe, (data.websiteSignups ?? []).find((w) => w.id === id), data, new Date().toISOString()));
       ok(await supabase().rpc('remove_website_signup', { p_id: id }));

@@ -2,6 +2,7 @@
 // The Rides tab is the members' one (Family get no answers, crew or route library). What Family
 // may see is decided by the database; see docs/superpowers/specs/2026-10-29-family-view-design.md.
 
+import { useParticipationEvents } from './guestCharity';
 import React from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
@@ -96,7 +97,8 @@ export function FamilyHomeScreen({ navigation }: TabScreen<'Home'>) {
 // One ride
 // ---------------------------------------------------------------------------
 
-export function FamilyRideScreen({ route }: RootScreen<'RideDetail'>) {
+export function FamilyRideScreen({ route, navigation }: RootScreen<'RideDetail'>) {
+  const { events } = useParticipationEvents(route.params.rideId);
   const { data } = useClub();
   const ride = data.rides.find((r) => r.id === route.params.rideId);
   if (!ride) {
@@ -142,6 +144,9 @@ export function FamilyRideScreen({ route }: RootScreen<'RideDetail'>) {
           />
         ) : null}
       </Card>
+      {!cancelled && events?.some(r => r.rideId === ride.id && r.guestsAllowed) ? (
+        <Button label="Charity ride sign-in" kind="secondary" onPress={() => navigation.navigate('GuestCharity', { rideId: ride.id })} />
+      ) : null}
       {cancelled ? null : (
         <Small style={{ textAlign: 'center' }}>Coming along on the back or in the car? Sort it with your rider.</Small>
       )}

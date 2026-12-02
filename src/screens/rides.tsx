@@ -2,6 +2,9 @@
 // Going / Maybe / Can't make it, its route and its crew. Rides come from the calendar sync, or are made in the
 // app by the people who run them (src/screens/editRide.tsx); only app rides change here.
 
+import { RecentRideIncidents } from './rideIncidents';
+import { PastParticipationDesks } from './participationDesk';
+import { canRecordRideIncident } from '../domain/rideIncidents';
 import React, { useId, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
@@ -166,6 +169,11 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
       ))}
 
       {freshness && !freshness.stale ? <Small style={{ textAlign: 'center' }}>{freshness.text}</Small> : null}
+
+      {me && me.status !== 'family' ? <>
+        <RecentRideIncidents />
+        <PastParticipationDesks onOpen={rideId => navigation.navigate('ParticipationDesk', { rideId })} />
+      </> : null}
 
       {/* Which colours the calendar above shows */}
       <SectionTitle title="Show rides by colour" />
@@ -868,6 +876,10 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
         onWrite={() => navigation.navigate('EditBriefing', { rideId: ride.id })}
       />
 
+      {canRecordRideIncident(me, ride, data, today) ? (
+        <Button label="Report an incident" kind="secondary" icon="document-text-outline"
+          onPress={() => navigation.navigate('RideIncidents', { rideId: ride.id })} />
+      ) : null}
       {/* Ride planning extras: stops and fuel, the hub, crew swaps */}
       <RidePlanSection
         ride={ride}

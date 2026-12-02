@@ -5,7 +5,7 @@
 import {
   cleanJob, cleanJobs, saveCharityProblem, signupProblem, withdrawCharityProblem, type CharityInput, type SignupInput,
 } from '../domain/charity';
-import { removeWebsiteSignupProblem } from '../domain/websiteSignups';
+import { ALREADY_SIGNED_UP, cleanWebsiteSignup, removeWebsiteSignupProblem, websiteSignupProblem, type WebsiteSignupInput } from '../domain/websiteSignups';
 import type { ClubData } from '../domain/types';
 import { NotAllowedError } from './clubContext';
 import type { DemoCtx } from './demoActions';
@@ -28,6 +28,20 @@ export function saveCharity(ctx: DemoCtx, rideId: string, input: CharityInput): 
       jobs: cleanJobs(input.jobs), website: input.website ?? false, updatedBy: ctx.me!.id, updatedAt: now,
     }],
   };
+}
+
+/** Guest reservations use the same capacity and per-email check as the public registration desk. */
+export function bookGuestPlace(ctx: DemoCtx, rideId: string, input: WebsiteSignupInput): ClubData {
+  const ride = ctx.data.rides.find(r => r.id === rideId);
+  const charity = ctx.data.charityRides?.find(r => r.rideId === rideId);
+  const now = nowOf(ctx);
+  const clean = cleanWebsiteSignup(input);
+  refuse(websiteSignupProblem(ride, charity, clean, ctx.data, now, ctx.today));
+  const saved = ctx.data.websiteSignups ?? [];
+  if (saved.some(row => row.rideId === rideId && row.email === clean.email)) throw new Error(ALREADY_SIGNED_UP);
+  return { ...ctx.data, websiteSignups: [...saved, {
+    ...clean, id: 'guest-' + rideId + '-' + (saved.length + 1) + '-' + Date.now(), rideId, createdAt: now, updatedAt: now,
+  }] };
 }
 
 /** Removes a sign-up that came from the club website (the ride's organisers). Mirrors public.remove_website_signup. */

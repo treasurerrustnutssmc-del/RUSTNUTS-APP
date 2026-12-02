@@ -5,8 +5,8 @@ import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom
 import { HeaderBackButton, HeaderTitle } from '@react-navigation/elements';
 import { createNavigationContainerRef, DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import React, { useEffect, useRef } from 'react';
-import { Platform, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { Linking, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usageNewVisit, usageScreenChanged, usageScreenReader, useUsageSender } from '../data/usage';
 import { startsNewVisit } from '../domain/appUsage';
@@ -33,6 +33,11 @@ import { PickCrewScreen } from '../screens/pickCrew';
 import { EditRouteScreen, PickRouteScreen, RouteScreen, RoutesScreen } from '../screens/routes';
 import { BriefingScreen, EditBriefingScreen } from '../screens/briefing';
 import { AskSwapScreen, CallRideScreen, EditHubScreen, HubScreen, PlanRideScreen } from '../screens/ridePlanning';
+import { RideParticipationScreen } from '../screens/rideParticipation';
+import { GuestCharityScreen } from '../screens/guestCharity';
+import { ParticipationDeskScreen } from '../screens/participationDesk';
+import { RideIncidentsScreen } from '../screens/rideIncidents';
+import { participationRideFromUrl } from '../domain/participationLinks';
 import { CharityScreen, EditCharityScreen } from '../screens/charity'; // Charity ride sign-ups
 import { EditRideScreen, RideLegsScreen } from '../screens/editRide'; // Rides made in the app, and rides ridden in legs
 import { EditRoadRulesScreen, RoadRulesScreen, RoadRulesSignoffsScreen } from '../screens/roadRules';
@@ -306,6 +311,23 @@ usageScreenReader(() => (navigationRef.isReady() ? navigationRef.getCurrentRoute
 export function RootNavigator() {
   const { level, me, needsApplication, loadError } = useClub();
   const stackKey = loadError ? 'load-error' : me?.id ?? (needsApplication ? 'applying' : 'signed-out');
+  const pendingGuestRide = useRef<string | null>(null);
+  const openGuest = useCallback((url: string | null | undefined) => {
+    const rideId = url && participationRideFromUrl(url);
+    if (!rideId) return;
+    if (navigationRef.isReady()) navigationRef.navigate('GuestCharity', { rideId });
+    else pendingGuestRide.current = rideId;
+  }, []);
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      openGuest(globalThis.location?.href);
+      return;
+    }
+    let active = true;
+    Linking.getInitialURL().then(url => { if (active) openGuest(url); }).catch(() => {});
+    const listener = Linking.addEventListener('url', ({ url }) => openGuest(url));
+    return () => { active = false; listener.remove(); };
+  }, [openGuest]);
   const toastScreenChange = useToastScreenChange();
   useUsageSender();
   // App usage: signing in carries the visit on; a sign-out or someone else starts a new one, so two
@@ -322,7 +344,13 @@ export function RootNavigator() {
     <NavigationContainer
       ref={navigationRef}
       theme={navTheme}
-      onReady={() => usageScreenChanged(navigationRef.getRootState())}
+      onReady={() => {
+        usageScreenChanged(navigationRef.getRootState());
+        if (pendingGuestRide.current) {
+          navigationRef.navigate('GuestCharity', { rideId: pendingGuestRide.current });
+          pendingGuestRide.current = null;
+        }
+      }}
       onStateChange={(state) => {
         // Toasts clear when you move on, and sit lower on a stack screen (no tab bar).
         const focused = state?.routes[state.index ?? 0];
@@ -446,6 +474,8 @@ export function RootNavigator() {
             <Stack.Screen name="RideLegs" component={RideLegsScreen} options={{ title: 'The legs' }} />
             {/* Charity ride sign-ups */}
             <Stack.Screen name="Charity" component={CharityScreen} options={{ title: 'Charity ride' }} />
+            <Stack.Screen name="ParticipationDesk" component={ParticipationDeskScreen} options={{ title: 'Sign-in desk' }} />
+            <Stack.Screen name="RideIncidents" component={RideIncidentsScreen} options={{ title: 'Ride incident' }} />
             <Stack.Screen name="EditCharity" component={EditCharityScreen} options={{ title: 'Run sign-ups' }} />
             <Stack.Screen name="AskSwap" component={AskSwapScreen} options={{ title: 'Ask to swap' }} />
             {/* Road Rules sign-off */}
@@ -622,6 +652,8 @@ export function RootNavigator() {
             <Stack.Screen name="MediaViewer" component={MediaViewerScreen} options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
           </>
         )}
+        <Stack.Screen name="GuestCharity" component={GuestCharityScreen} options={{ title: 'Charity rides' }} />
+        <Stack.Screen name="RideParticipation" component={RideParticipationScreen} options={{ title: 'Ride sign-in' }} />
       </Stack.Navigator>
       {/* Ride comms bubbles: over every screen while a ride's comms are on */}
       <CommsBubbles navigation={navigationRef} />

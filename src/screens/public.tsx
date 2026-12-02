@@ -57,6 +57,7 @@ export function WelcomeScreen({ navigation }: RootScreen<'Welcome'>) {
       </Stack>
       <Stack gap={space.sm}>
         <Button label="Sign in" icon="log-in-outline" onPress={() => navigation.navigate('SignIn')} />
+        <Button label="Charity ride sign-in" kind="secondary" icon="bicycle-outline" onPress={() => navigation.navigate('GuestCharity')} />
         <Button
           label="Ask to join"
           kind="secondary"
