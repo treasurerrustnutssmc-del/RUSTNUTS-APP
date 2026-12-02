@@ -1763,7 +1763,7 @@ export function RideChatRows({ rideId, onOpenChat, onOpenWall }: { rideId: strin
             chat.rideChat(rideId).then(onOpenChat, (e: Error) => setError(e.message))
           }
         />
-        <ListRow last left={<IconBadge icon="images-outline" />} title="Ride album" subtitle="Photos from this ride’s chat." onPress={onOpenWall} />
+        <ListRow last left={<IconBadge icon="images-outline" />} title="Ride album" subtitle="Photos and videos shared for this ride." onPress={onOpenWall} />
       </Card>
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </Stack>

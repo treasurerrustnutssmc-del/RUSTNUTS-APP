@@ -4,6 +4,7 @@
 
 // Stage 4
 import { createHash } from 'node:crypto';
+import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
 import { fyOf } from '../src/domain/fees';
@@ -12,7 +13,7 @@ import { monthReport } from '../src/domain/ledger'; // Stage 5B
 import { meetingFigures } from '../src/domain/meetingReport';
 import {
   LEDGER_AT, BUDGET_AT, monthFrom, fixtureData, // Stage 5B
-  BRIEFED_AT, BUS_AT, busKeyAt, PLANNED_AT, BUS_DECLINE_REASON, caseAction, fixtureSignedAt, RULES_AT, demoAnswer, fixture as fx, fixtureGpx, fngStart, parityToday,
+  BRIEFED_AT, BUS_AT, busKeyAt, PLANNED_AT, BUS_DECLINE_REASON, caseAction, fixtureSignedAt, RULES_AT, demoAnswerAsync, fixture as fx, fixtureGpx, fngStart, parityToday,
   resolveCase, type ParityCase,
 } from '../src/data/parityFixture.testkit';
 import { rowEndedReason, voteDays } from '../src/data/parityFixture.testkit'; // Acting roles
@@ -645,6 +646,8 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 };
 
 const call = (c: ParityCase & Record<string, any>): string => {
+  if (String(c.action).startsWith('maintenance'))
+    return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
   if (String(c.action).startsWith('informalPlan')) {
     const day = addDays(today, c.ended ? -1 : 1);
     const input = `jsonb_build_object('title','Coffee','details','','place',${q(c.newPlace ?? 'Town cafe')},'starts_at',${q(day+'T01:00:00.000Z')},'ends_at',${q(day+'T03:00:00.000Z')},'audience_chapter_id',${chapter((c.newAudience ?? c.audience) === 'club' ? null : c.newAudience ?? c.audience ?? 'west')})`;
@@ -1458,13 +1461,18 @@ begin
   if public.informal_plan(p_id) is null then raise exception 'That catch-up is unavailable.'; end if;
 end $$;`);
 sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
+sql(maintenanceParityFunctions);
 for (const c of fx.cases) {
   const name = q(c.name);
-  const expected = demoAnswer(c);
+  const expected = await demoAnswerAsync(c);
   if ((expected === null) !== c.allowed) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  if (String(c.action).startsWith('maintenance')) {
+    const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
+    maintenanceCaseSetup(c,{id,q,today,ownerApproval}).forEach(sql);
+  }
   if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
     sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);
     sql(`insert into public.charity_rides(ride_id,cause,jobs,website) values(${id('r','guest-parity')},'Public cause',array[]::text[],${c.unpublished ? 'false' : 'true'});`);

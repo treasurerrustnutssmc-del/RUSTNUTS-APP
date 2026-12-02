@@ -5,6 +5,7 @@ import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'reac
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
+import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
 import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 // Stage 7: social extras
 import { SocialProvider } from './src/data/social/SocialProvider';
@@ -94,9 +95,11 @@ export default function App() {
           {/* Stage 7: social extras */}
           <SocialProvider>
             <MemberBookmarksProvider>
+              <BikeMaintenanceProvider>
                 <ToastProvider>
                   <Shell />
                 </ToastProvider>
+              </BikeMaintenanceProvider>
             </MemberBookmarksProvider>
           </SocialProvider>
         </RideVoiceProvider>

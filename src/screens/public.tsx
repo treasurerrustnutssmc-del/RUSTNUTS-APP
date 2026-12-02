@@ -1,3 +1,4 @@
+import { useBikeMaintenance } from '../data/BikeMaintenanceProvider';
 import React, { useEffect, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
@@ -454,6 +455,7 @@ export function JoinScreen() {
 
 export function PendingScreen({ navigation }: RootScreen<'Pending'>) {
   const { me, data, signOut, refresh, isDemo } = useClub();
+  const maintenance = useBikeMaintenance();
   const [checking, setChecking] = useState(false);
   // Coming back to the app checks again, so an approval shows up without restarting.
   useEffect(() => {
@@ -502,6 +504,7 @@ export function PendingScreen({ navigation }: RootScreen<'Pending'>) {
       )}
 
       <Button label="Browse public charity events" kind="secondary" onPress={() => navigation.navigate('GuestCharity')} />
+      {!maintenance.loading && !maintenance.error && maintenance.data.length > 0 ? <Button label="My service history" kind="secondary" icon="build-outline" onPress={() => navigation.navigate('BikeMaintenance')} /> : null}
       {!declined && !suspended && me.status === 'introduced' ? (
         <>
           <IntroProgressCard member={me} self />

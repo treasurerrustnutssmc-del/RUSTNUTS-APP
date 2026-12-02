@@ -16,6 +16,10 @@ export function MyPlansScreen({ navigation }: RootScreen<'MyPlans'>) {
   return (
     <Screen onRefresh={isDemo ? undefined : refresh}>
       <Body>Your Going and Maybe rides, crew duties and open jobs. Open a ride to check the latest plan or change your answer.</Body>
+      <Card style={{ padding: 0, gap: 0 }}>
+        <ListRow last title="Catch-ups" subtitle="Coffee, shed sessions and BBQs. Choose Mine for your plans." lines="all"
+          left={<IconBadge icon="cafe-outline" />} onPress={() => navigation.navigate('InformalPlans')} />
+      </Card>
       <H2>Your rides</H2>
       {plans.rides.length ? (
         <Card style={{ padding: 0, gap: 0 }}>

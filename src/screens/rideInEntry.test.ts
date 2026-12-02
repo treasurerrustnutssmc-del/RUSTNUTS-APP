@@ -19,8 +19,8 @@ test('the member stack registers a separate meet-up screen for each ride', () =>
 
 test('ride actions and live comms occupy separate space on the ride and meet-up screens', () => {
   const comms = source('../ui/CommsBubbles.tsx');
-  assert.match(comms, /ridePlanning: route\?\.name === 'RideDetail' \|\| route\?\.name === 'RideInTogether'/);
+  assert.match(comms, /reserveControls: route\?\.name === 'RideDetail' \|\| route\?\.name === 'RideInTogether'/);
   assert.match(comms, /reserved > 0[\s\S]{0,85}height: reserved/);
-  assert.match(comms, /screen\.ridePlanning \? usableHeight - reserved/);
+  assert.match(comms, /screen\.reserveControls \? usableHeight - reserved/);
   assert.match(comms, /scrollHeight === null \? pan\.panHandlers/);
 });

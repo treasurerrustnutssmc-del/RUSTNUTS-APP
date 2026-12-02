@@ -251,7 +251,8 @@ export function MeScreen({ navigation }: TabScreen<'Me'>) {
                       />
                     );
                   })}
-                  <ListRow last left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+                  <ListRow left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+                  <ListRow last left={<IconBadge icon="build-outline" />} title="Service history" subtitle="Only you" onPress={() => navigation.navigate('BikeMaintenance')} />
                 </Card>
               </>
             ) : null}
@@ -474,7 +475,7 @@ export function EditProfileScreen({ navigation }: RootScreen<'EditProfile'>) {
 
 export function EditBikeScreen({ route, navigation }: RootScreen<'EditBike'>) {
   const toast = useToast();
-  const { data, saveBike, removeBike, setBikeRange } = useClub();
+  const { me, data, saveBike, removeBike, setBikeRange } = useClub();
   const bike = route.params.bikeId ? data.bikes.find((b) => b.id === route.params.bikeId) : undefined;
   const reg = bike ? data.registrations.find((r) => r.bikeId === bike.id) : undefined;
   const [make, setMake] = useState(bike?.make ?? '');
@@ -563,11 +564,12 @@ export function EditBikeScreen({ route, navigation }: RootScreen<'EditBike'>) {
         </Card>
       ) : null}
       <Button label={bike ? 'Save bike' : 'Add bike'} icon="checkmark" onPress={save} busy={busy} />
+      {bike?.memberId === me?.id && bike ? <Button label="Service history · Only you" kind="secondary" icon="build-outline" onPress={() => navigation.navigate('BikeMaintenanceBook', { bikeId: bike.id })} /> : null}
       {bike ? (
         <ConfirmButton
           label="Remove this bike"
           confirmLabel="Yes, remove it"
-          confirmNote="This can’t be undone."
+          confirmNote="Removing this bike profile and its rego can’t be undone. Your private service history stays in Removed bikes; delete it separately if you choose."
           icon="trash-outline"
           onConfirm={() => {
             removeBike(bike.id)

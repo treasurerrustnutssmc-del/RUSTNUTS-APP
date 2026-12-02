@@ -133,6 +133,13 @@ export function isApprovedMember(viewer: Member | null): viewer is Member {
   return !!viewer && viewer.approval === 'approved' && viewer.status !== 'family';
 }
 
+/** Own service records remain readable/erasable during approval loss. SQL also checks auth deletion. */
+export function canUsePrivateBikeHistory(viewer: Member | null): viewer is Member { return viewer !== null; }
+/** Family owners have the same private maintenance capability as other approved owners. */
+export function canWritePrivateBikeHistory(viewer: Member | null): viewer is Member {
+  return !!viewer && viewer.approval === 'approved';
+}
+
 export function canSeeDirectory(viewer: Member | null): boolean {
   return isApprovedMember(viewer);
 }

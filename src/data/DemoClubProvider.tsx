@@ -2,6 +2,10 @@
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import { createMaintenanceDemoStore } from './bikeMaintenanceDemo';
+import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
+import { melbourneDate } from '../domain/rides';
 import { accessLevel } from '../domain/access';
 import { settleActing } from '../domain/acting'; // Acting roles
 import type { ClubData } from '../domain/types';
@@ -32,6 +36,11 @@ import { useClubToday } from './useClubToday';
 import { listGuestCharityEvents } from './guestCharityApi';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
+  const [maintenance] = useState(() => createMaintenanceDemoStore({
+    sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
+    newId: Crypto.randomUUID, now: () => demoSession.now().toISOString(),
+    today: () => melbourneDate(demoSession.now().toISOString()),
+  }));
   // Lane E: live ride. The demo gains a ride that's on right now, so live mode can be tried.
   // The club is built for the demo session's instant, the same one every other demo seed reads.
   const [raw, setData] = useState<ClubData>(() => {
@@ -94,7 +103,10 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     signOut: async () => (reviewing ? appMode.endReview() : setMeId(null)),
     // Ends the way signing out does, so store review mode (which signs out to the real sign-in) works the same.
     deleteMyAccount: async () => {
-      setData(act.deleteMyAccount(ctx));
+      const current = fresh();
+      const next = act.deleteMyAccount(current);
+      maintenance.eraseOwner(current.me!.id);
+      keep(next);
       await value.signOut();
     },
     refresh,
@@ -115,7 +127,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     setMemberStatus: async (memberId, status, byRequest) => setData(act.setStatus(ctx, memberId, status, byRequest ?? false)),
     saveProfile: async (profile, priv) => setData(act.saveProfile(ctx, profile, priv)),
     saveBike: async (bike, reg) => keep(act.saveBike(fresh(), bike, reg).data),
-    removeBike: async (bikeId) => setData(act.removeBike(ctx, bikeId)),
+    removeBike: async (bikeId) => {
+      const current = fresh();
+      const next = act.removeBike(current, bikeId);
+      const bike = current.data.bikes.find(b => b.id === bikeId);
+      if (bike) maintenance.archiveBike(bike);
+      keep(next);
+    },
     saveContact: async (contact) => setData(act.saveContact(ctx, contact)),
     removeContact: async (contactId) => setData(act.removeContact(ctx, contactId)),
     appoint: async (memberId, chapterId, role) => setData(act.appoint(ctx, memberId, chapterId, role)),
@@ -442,5 +460,5 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}>{children}</ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}>{children}</BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

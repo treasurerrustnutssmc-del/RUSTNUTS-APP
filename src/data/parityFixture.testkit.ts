@@ -39,6 +39,7 @@ import { loadHelpPost, loadHelpPosts, saveHelpPost, setHelpPostStatus, takeDownH
 import type { HelpPost, HelpPostAction, HelpPostInput } from '../domain/social/helpPosts';
 import { PLAN_GONE, planView, type InformalPlan, type PlanAnswer } from '../domain/social/informalPlans';
 import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalPlansDemo';
+import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -756,6 +757,16 @@ export function caseAction(c: ParityCase): DemoAction {
 
 /** The chat actions whose cases name the message they act on as `message`. */
 const MESSAGE_ACTIONS = new Set(['chatRemove', 'chatEdit', 'chatReact', 'chatPin', 'chatReport']);
+
+/** Async fixture stores use their real API; established synchronous fixtures keep their contract. */
+export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
+  if (!String(c.action).startsWith('maintenance')) return demoAnswer(c);
+  const today = parityToday();
+  const answer = await maintenanceParityAnswer(c, fixtureData(c.without ?? [], today, c), today);
+  if (c.refusal !== undefined && answer !== c.refusal)
+    throw new Error(`"${c.name}": the demo should refuse with "${c.refusal}", but ${answer === null ? 'allowed it' : `said "${answer}"`}.`);
+  return answer;
+}
 
 /** What the demo says to this case: null when it allows it, otherwise its refusal message. */
 export function demoAnswer(c: ParityCase): string | null {

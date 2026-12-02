@@ -43,6 +43,11 @@ export type RootParams = {
   DeleteAccount: undefined; // Delete my account
   AskClub: undefined; // Ask the club, the club assistant
   EditBike: { bikeId?: string };
+  BikeMaintenance: undefined;
+  BikeMaintenanceBook: { bookId: string; bikeId?: never } | { bikeId: string; bookId?: never };
+  BikeMaintenanceEntry: { bookId: string; entryId?: string; completeTaskId?: string };
+  BikeMaintenanceTask: { bookId: string; taskId?: string };
+  BikeMaintenanceOdometer: { bookId: string };
   EditContact: { contactId?: string };
   ManageMember: { memberId: string };
   // Stage 5: meetings and votes

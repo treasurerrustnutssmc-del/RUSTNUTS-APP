@@ -44,7 +44,12 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
   const read = useCallback(() => {
     const route = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
     return {
-      ridePlanning: route?.name === 'RideDetail' || route?.name === 'RideInTogether',
+      reserveControls: route?.name === 'RideDetail' || route?.name === 'RideInTogether' ||
+        route?.name === 'AddToGallery' || route?.name === 'InformalPlans' ||
+        route?.name === 'InformalPlan' || route?.name === 'InformalPlanEdit' || route?.name === 'MyPlans' ||
+        route?.name === 'BikeMaintenance' || route?.name === 'BikeMaintenanceBook' ||
+        route?.name === 'BikeMaintenanceEntry' || route?.name === 'BikeMaintenanceTask' ||
+        route?.name === 'BikeMaintenanceOdometer',
       ready: !!route,
       rideId: route?.name === 'LiveRide' ? ((route.params as { rideId?: string } | undefined)?.rideId ?? null) : null,
       clearScreen: route?.name === 'MediaViewer' || route?.name === 'RideIncidents' ||
@@ -146,16 +151,16 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
   // Dragged up and down the right edge, never under the header or the tab bar.
   const [drag] = useState(() => new Animated.Value(0));
   const top = insets.top + 72;
-  // Start beside the reserved space on ride-planning screens. Riders can still drag
+  // Start beside the reserved space on ride-planning, gallery and Catch-ups screens. Riders can still drag
   // the controls up the right edge or open their emergency panel at any time.
-  const usableHeight = screen.ridePlanning && overlayHeight ? overlayHeight : height;
-  const { reserved, scrollHeight } = screen.ridePlanning
+  const usableHeight = screen.reserveControls && overlayHeight ? overlayHeight : height;
+  const { reserved, scrollHeight } = screen.reserveControls
     ? rideInCommsLayout(usableHeight, ROW, bubbles.length, insets.bottom, space.sm)
     : { reserved: 0, scrollHeight: null };
-  const bottomLimit = usableHeight - insets.bottom - (screen.ridePlanning ? space.sm : 96) - ROW * Math.max(1, bubbles.length);
+  const bottomLimit = usableHeight - insets.bottom - (screen.reserveControls ? space.sm : 96) - ROW * Math.max(1, bubbles.length);
   // Park low by default so the first heading, form fields and primary actions stay clear.
   // The per-ride controls remain visible and draggable above the tab bar.
-  const defaultY = Math.max(top, screen.ridePlanning ? usableHeight - reserved : bottomLimit);
+  const defaultY = Math.max(top, screen.reserveControls ? usableHeight - reserved : bottomLimit);
   const minY = top - defaultY;
   const maxY = Math.max(minY, bottomLimit - defaultY);
   const pan = useMemo(() => {

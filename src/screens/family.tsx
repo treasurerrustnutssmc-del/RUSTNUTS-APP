@@ -240,7 +240,8 @@ export function FamilyMeScreen({ navigation }: TabScreen<'Me'>) {
             />
           );
         })}
-        <ListRow last left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+        <ListRow left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+        <ListRow last left={<IconBadge icon="build-outline" />} title="Service history" subtitle="Only you" onPress={() => navigation.navigate('BikeMaintenance')} />
       </Card>
 
       <ClubLinksSection />
