@@ -275,6 +275,7 @@ export function buildDemoData(now: Date): ClubData {
   const throttleFngFrom = d('2026-01-17');
   const generalMeetingAt = t('2026-10-14T08:30:00.000Z');
   const northMeetingAt = t('2026-09-16T09:30:00.000Z');
+  const nextGeneralMeetingAt = t('2026-11-11T08:30:00.000Z');
 
   /**
    * North coffee and curves: the one ride counted from today, not moved with the story, so there's
@@ -487,6 +488,12 @@ export function buildDemoData(now: Date): ClubData {
       { id: 'mt-4', chapterId: null, kind: 'nec', title: 'NEC meeting', startsAt: t('2026-11-11T08:00:00.000Z'), location: 'Video call',
         agenda: [{ title: 'Chapter contributions', notes: null }], minutes: null, minutesApprovedAt: null, minutesApprovedBy: null,
         cancelledAt: null, createdBy: 'm-rusty' },
+      // West's next general meeting, with a member's item the board already added (Ask for an
+      // agenda item: src/data/agendaRequestsData.ts holds the requests).
+      { id: 'mt-5', chapterId: 'ch-west', kind: 'general', title: `${monthName(melbourneDate(nextGeneralMeetingAt))} general meeting`,
+        startsAt: nextGeneralMeetingAt, location: 'Clubhouse, Williams Landing',
+        agenda: [{ title: 'Toy Run wrap-up', notes: null }, { title: 'Clubhouse working bee', notes: 'Raised by Diesel.' }],
+        minutes: null, minutesApprovedAt: null, minutesApprovedBy: null, cancelledAt: null, createdBy: 'm-torque' },
     ],
     actionItems: [
       { id: 'ai-1', meetingId: 'mt-2', chapterId: 'ch-west', title: 'Restock the first aid kit', ownerId: 'm-spanner', dueOn: d('2026-11-01'), doneOn: null },

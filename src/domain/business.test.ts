@@ -14,10 +14,10 @@ test('a member sees the votes they’re on, their own action items and the open 
   assert.deepEqual(b.closedVotes.map((v) => v.id), ['v-3']);
   assert.deepEqual(b.myActions.map((a) => a.id), ['ai-1']);
   assert.deepEqual(b.otherActions, [], 'nobody else’s items');
-  assert.deepEqual(b.upcoming.map((m) => m.id), [], 'board and NEC meetings stay with the board');
+  assert.deepEqual(b.upcoming.map((m) => m.id), ['mt-5'], 'West’s next general meeting; board and NEC meetings stay with the board');
   assert.deepEqual(b.past.map((p) => p.meeting.id), ['mt-2', 'mt-3'], 'newest first');
   assert.equal(b.runsAny, false);
-  assert.equal(b.summary, '1 vote needs you · 1 action item');
+  assert.equal(b.summary, '1 vote needs you · Next meeting Wed 11/11 · 1 action item');
 });
 
 test('a board member sees their scope’s business, with what needs them first', () => {
@@ -26,7 +26,7 @@ test('a board member sees their scope’s business, with what needs them first',
   assert.deepEqual(b.openVotes.map((v) => v.id), ['v-4', 'v-1'], 'the tied vote waits on the chair');
   assert.deepEqual(b.myActions.map((a) => a.id), [], 'Torque’s own item is done');
   assert.deepEqual(b.otherActions.map((a) => a.id), ['ai-2', 'ai-1'], 'open West items, soonest due first');
-  assert.deepEqual(b.upcoming.map((m) => m.id), ['mt-1']);
+  assert.deepEqual(b.upcoming.map((m) => m.id), ['mt-1', 'mt-5']);
   assert.equal(b.past.find((p) => p.meeting.id === 'mt-2')!.state, 'overdue', 'ten days on and not shared, past the seven (10.8)');
   assert.equal(b.runsAny, true);
   assert.equal(b.summary, '1 vote needs you · Next meeting Wed 04/11 · Minutes due for 1 meeting');
@@ -34,7 +34,7 @@ test('a board member sees their scope’s business, with what needs them first',
 
 test('the NEC sees every chapter, and the whole club’s meetings', () => {
   const b = businessFor(me('m-rusty'), d, NOW);
-  assert.deepEqual(b.upcoming.map((m) => m.id), ['mt-1', 'mt-4']);
+  assert.deepEqual(b.upcoming.map((m) => m.id), ['mt-1', 'mt-4', 'mt-5']);
   assert.ok(b.otherActions.some((a) => a.id === 'ai-4'), 'North’s items too');
 });
 
