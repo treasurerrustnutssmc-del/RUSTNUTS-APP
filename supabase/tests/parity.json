@@ -300,6 +300,9 @@
     }
   ],
   "cases": [
+    { "name": "An FNG offers to ride in with other members", "as": "finn", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": true },
+    { "name": "A pending applicant cannot offer a ride-in", "as": "dylan", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "A ride-in must leave before the official start", "as": "rusty", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 0, "allowed": false, "refusal": "Leave before the ride starts or its first day ends." },
     {
       "name": "Secretary appoints a West member as Officer",
       "as": "torque",

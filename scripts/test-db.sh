@@ -74,6 +74,8 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_rides -f "$ROOT/supabase/tests/rides_test.sql"
+# Member meet-ups use isolated fixtures, with no changes to ride attendance.
+"${PSQL[@]}" -d rustnuts_rides -f "$ROOT/supabase/tests/ride_in_together_test.sql"
 # The ride crew, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_crew" >/dev/null
 "${PSQL[@]}" -d rustnuts_crew -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null

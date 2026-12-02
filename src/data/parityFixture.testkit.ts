@@ -17,6 +17,7 @@ import type {
   EndedReason, // Acting roles
 } from '../domain/types';
 import { runDemoAction, type DemoAction } from './demoActions';
+import { rideInDetailsProblem } from '../domain/rideInTogether';
 import { settleActing } from '../domain/acting'; // Acting roles
 // Stage 4
 import { addDays } from '../domain/dates';
@@ -771,6 +772,11 @@ function demoAnswerOf(c: ParityCase): string | null {
   const data = c.noRoadRules ? { ...fixed, roadRules: [], roadRulesSignoffs: [] } : fixed;
   const me = data.members.find((m) => m.id === c.as) ?? null;
   try {
+    if (c.action === 'offerRideIn') {
+      const ride = data.rides.find(r => r.id === c.ride)!;
+      const depart = new Date(Date.parse(ride.startsAt) - Number(c.minutesBefore) * 60000);
+      return rideInDetailsProblem({ me, ride, data }, 'Station car park', depart.toISOString(), new Date());
+    }
     if (STAGE4_ACTIONS.has(String(c.action))) {
       runStage4Action({ data, me, today }, resolveCase(c, today) as unknown as Stage4Action);
       return null;

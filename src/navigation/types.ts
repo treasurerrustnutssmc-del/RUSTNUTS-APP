@@ -34,6 +34,7 @@ export type RootParams = {
   Chapters: undefined;
   ChapterDetail: { chapterId: string };
   RideDetail: { rideId: string };
+  RideInTogether: { rideId: string };
   EditProfile: undefined;
   DeleteAccount: undefined; // Delete my account
   AskClub: undefined; // Ask the club, the club assistant

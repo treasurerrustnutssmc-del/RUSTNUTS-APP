@@ -55,7 +55,7 @@ import { colors, fonts, radius, rideColors, space, type } from '../theme';
 import { RideCheckinCard } from './checkin'; // Stage 4
 import { Big4Card } from './attendance'; // Attendance rules and Big 4 rides
 import { big4GoingProblem, isBig4 } from '../domain/big4';
-import { isFamily } from '../domain/access'; // Family view
+import { isApprovedMember, isFamily } from '../domain/access';
 import { RideWeatherSection, useRideWeatherChip } from './rideWeather'; // Ride weather
 import {
   Avatar,
@@ -679,6 +679,9 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
             </Pressable>
           ) : null}
         </Stack>
+        {isApprovedMember(me) ? (
+          <Button label="Ride in together" accessibilityLabel="Ride in together" icon="people-outline" kind="secondary" onPress={() => navigation.navigate('RideInTogether', { rideId: ride.id })} />
+        ) : null}
         {ride.notes ? <Body selectable>{ride.notes}</Body> : null}
         {/* Rides made in the app: Change, Call it off, Put it back on */}
         {mayChange || mayCallOff || mayPutBack ? (
