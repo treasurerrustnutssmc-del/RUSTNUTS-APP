@@ -10,6 +10,8 @@ import { APP_LINK_HOST, APP_LINK_PATH } from './domain/appLinks';
 const expo = JSON.parse(readFileSync(join(__dirname, '../app.json'), 'utf8')).expo;
 const eas = JSON.parse(readFileSync(join(__dirname, '../eas.json'), 'utf8'));
 const pkg = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8'));
+// Windows Python installers expose python; python3 may be only a Microsoft Store alias.
+const python = process.platform === 'win32' ? 'python' : 'python3';
 
 type PluginEntry = string | [string, Record<string, unknown>?];
 const plugins: PluginEntry[] = expo.plugins;
@@ -192,7 +194,7 @@ test('the key secret is turned back into a clean .p8 however it was pasted, and 
   const dir = mkdtempSync(join(tmpdir(), 'asc-'));
   const write = (value: string) => {
     const out = join(dir, 'AuthKey.p8');
-    const r = spawnSync('python3', [script, out], { env: { ...process.env, ASC_API_KEY_P8: value }, encoding: 'utf8' });
+    const r = spawnSync(python, [script, out], { env: { ...process.env, ASC_API_KEY_P8: value }, encoding: 'utf8' });
     return { ...r, out };
   };
   for (const pasted of [
@@ -240,14 +242,14 @@ test('an ipa missing a privacy manifest App Store Connect asks for is stopped be
   const ipa = (files: string[]) => {
     const out = join(dir, `t${n++}.ipa`);
     const make = spawnSync(
-      'python3',
+      python,
       ['-c', 'import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1],"w") as z:\n  [z.writestr(f,"x") for f in sys.argv[2:]]', out, ...files],
       { encoding: 'utf8' },
     );
     assert.equal(make.status, 0, make.stderr);
     return out;
   };
-  const check = (path: string) => spawnSync('python3', [script, path], { encoding: 'utf8' });
+  const check = (path: string) => spawnSync(python, [script, path], { encoding: 'utf8' });
   const app = 'Payload/Rustnuts.app/';
   const good = [
     `${app}Rustnuts`,
