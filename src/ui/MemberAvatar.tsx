@@ -23,7 +23,7 @@ export function MemberAvatar({ member, size = 44, compact = false, color }: {
         {known ? (
           <>
             <Image source={RUSTY} resizeMode="contain" tintColor={color.bg} style={styles.image} />
-            <View style={[styles.letterArea, { top: headSize * 0.14 + 2, height: headSize * 0.6 }]}>
+            <View style={[styles.letterArea, { top: headSize * 0.14 + 4, height: headSize * 0.6 }]}>
               <Text allowFontScaling={false} style={[styles.initials, { fontSize, lineHeight: fontSize + 1, color: colors.logoPlate }]}>{Array.from(identity.initials).join('\n')}</Text>
             </View>
           </>
