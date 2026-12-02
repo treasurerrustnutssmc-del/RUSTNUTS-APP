@@ -1458,6 +1458,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       ok(await supabase().rpc('hand_over_shop_order', { p_order: id }));
       await after();
     },
+    markShopOrderAtSupplier: async (id) => {
+      deny(shop.atSupplierProblem(visibleMe, id, data));
+      ok(await supabase().rpc('mark_shop_order_at_supplier', { p_order: id }));
+      await after();
+    },
+
     resendShopOrder: async (id) => {
       deny(shop.resendShopOrderProblem(visibleMe, id, data));
       let result: Awaited<ReturnType<ReturnType<typeof supabase>['functions']['invoke']>>;

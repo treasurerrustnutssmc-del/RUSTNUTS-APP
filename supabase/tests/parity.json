@@ -15506,6 +15506,83 @@
       "allowed": false
     },
     {
+      "name": "Shop: a President marks a paid order at the supplier",
+      "as": "rusty",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": true
+    },
+    {
+      "name": "Shop: a shop runner marks a paid order at the supplier",
+      "as": "spanner",
+      "action": "shopAtSupplier",
+      "order": "paid-hal",
+      "allowed": true
+    },
+    {
+      "name": "Shop: the NEC Secretary marks a paid order at the supplier",
+      "as": "lou",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": true
+    },
+    {
+      "name": "Shop: the Auditor marks an order at the supplier",
+      "as": "kim",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": false
+    },
+    {
+      "name": "Shop: the buyer marks their own order at the supplier",
+      "as": "torque",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": false
+    },
+    {
+      "name": "Shop: a member marks someone else's order at the supplier",
+      "as": "gravel",
+      "action": "shopAtSupplier",
+      "order": "paid-torque",
+      "allowed": false
+    },
+    {
+      "name": "Shop: a sent order marked at the supplier",
+      "as": "rusty",
+      "action": "shopAtSupplier",
+      "order": "sent-gravel",
+      "allowed": false
+    },
+    {
+      "name": "Shop: an order already at the supplier marked again",
+      "as": "rusty",
+      "action": "shopAtSupplier",
+      "order": "ats-hal",
+      "allowed": false
+    },
+    {
+      "name": "Shop: an order back from the supplier is marked collected",
+      "as": "rusty",
+      "action": "shopHandOver",
+      "order": "ats-hal",
+      "allowed": true
+    },
+    {
+      "name": "Shop: the buyer cancels an order that is at the supplier",
+      "as": "hal",
+      "action": "shopCancel",
+      "order": "ats-hal",
+      "allowed": false
+    },
+    {
+      "name": "Shop: the shop cancels an order that is at the supplier",
+      "as": "rusty",
+      "action": "shopCancel",
+      "order": "ats-hal",
+      "allowed": false
+    },
+    {
       "name": "Shop: the buyer cancels a sent order",
       "as": "gravel",
       "action": "shopCancel",
@@ -18479,6 +18556,12 @@
         "key": "paid-hal",
         "member": "hal",
         "status": "paid",
+        "delivery": "collect"
+      },
+      {
+        "key": "ats-hal",
+        "member": "hal",
+        "status": "at_supplier",
         "delivery": "collect"
       },
       {

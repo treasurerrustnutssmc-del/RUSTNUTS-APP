@@ -52,7 +52,7 @@ export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
   const designs = [...(data.shopDesigns ?? [])].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
   const garmentCount = (id: string) => (data.shopGarments ?? []).filter((g) => g.designId === id).length;
   const gaps = pictureGaps(data);
-  const nothingOpen = q.held.length + q.awaitingPayment.length + q.toHandOver.length === 0;
+  const nothingOpen = q.held.length + q.awaitingPayment.length + q.awaitingSupplier.length + q.atSupplier.length === 0;
 
   return (
     <Screen>
@@ -64,8 +64,13 @@ export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
       {nothingOpen ? <Notice tone="info">No open orders.</Notice> : null}
       <OrderList title="Not sent to Make" note="Saved in the app, but Make hasn’t taken them. Open one to send it again." orders={q.held} onOpen={open} />
       <OrderList title="Waiting for payment" note="Invoice emailed. A treasurer marks it paid when the money lands." orders={q.awaitingPayment} onOpen={open} />
-      <OrderList title="Paid, to post or hand over" orders={q.toHandOver} onOpen={open} />
-      <OrderList title="Done" orders={q.done.slice(0, DONE_SHOWN)} of={q.done.length} onOpen={open} />
+      <OrderList
+        title="Paid, to go to the supplier"
+        note="Open one and mark it at the supplier once you've checked it with them."
+        orders={q.awaitingSupplier}
+        onOpen={open}
+      />
+      <OrderList title="At the supplier" note="Being made up. Mark each posted or collected once it's back." orders={q.atSupplier} onOpen={open} />      <OrderList title="Done" orders={q.done.slice(0, DONE_SHOWN)} of={q.done.length} onOpen={open} />
 
       {runs ? (
         <>

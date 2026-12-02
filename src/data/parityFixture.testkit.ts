@@ -579,8 +579,8 @@ function withShop(data: ClubData, today: string): ClubData {
         postcode: ship ? '3020' : null, shippingMethod: ship ? 'standard' : null, subtotalCents: tee.priceCents,
         shippingCents: ship ? s.shipping.find((r) => r.state === 'VIC' && r.method === 'standard')?.cents ?? 0 : 0,
         status: o.status, makeSentAt: o.status === 'held' ? null : at, makeError: o.status === 'held' ? 'HTTP 500' : null,
-        paidOn: o.status === 'paid' || o.status === 'posted' || o.status === 'collected' ? melbourneDate(at) : null,
-        paidCents: o.status === 'paid' || o.status === 'posted' || o.status === 'collected' ? tee.priceCents : null,
+        paidOn: ['paid', 'at_supplier', 'posted', 'collected'].includes(o.status) ? melbourneDate(at) : null,
+        paidCents: ['paid', 'at_supplier', 'posted', 'collected'].includes(o.status) ? tee.priceCents : null,
         ledgerEntryId: null, handedOverOn: o.status === 'posted' || o.status === 'collected' ? melbourneDate(at) : null,
         cancelledAt: o.status === 'cancelled' ? at : null, cancelledBy: o.status === 'cancelled' ? o.member : null, orderedAt: at,
         lines: [{

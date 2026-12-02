@@ -198,6 +198,9 @@ test('tapping a notification opens what it’s about', () => {
   // "New shop order", for the shop runner: the order, to see what to get and send.
   assert.deepEqual(notificationTarget({ kind: 'shop-order', orderId: 'o1' }), { screen: 'ShopOrder', params: { orderId: 'o1' } });
   assert.equal(notificationTarget({ kind: 'shop-order' }), null, 'no order named');
+  // Ask for an agenda item: a new one for the Secretary, an answer for the member. Both open the meeting.
+  assert.deepEqual(notificationTarget({ kind: 'agenda', meetingId: 'mt1' }), { screen: 'Meeting', params: { meetingId: 'mt1' } });
+  assert.equal(notificationTarget({ kind: 'agenda' }), null, 'no meeting named');
   assert.equal(notificationTarget({ kind: 'applicant' }), null, 'nothing particular to open');
   assert.equal(notificationTarget(undefined), null);
 });

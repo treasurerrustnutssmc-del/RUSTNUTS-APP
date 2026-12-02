@@ -37,6 +37,7 @@ export const STATUS_LABEL: Record<ShopOrderStatus, string> = {
   held: 'Waiting to send',
   sent: 'Sent to the shop',
   paid: 'Paid',
+  at_supplier: 'At the supplier',
   posted: 'Posted',
   collected: 'Collected',
   cancelled: 'Cancelled',
@@ -318,16 +319,44 @@ export function payShopOrderProblem(me: Member | null, id: string, paidOn: strin
   return null;
 }
 
-/** Mirrors public.hand_over_shop_order: posted for a shipped order, collected for a collected one. */
+/**
+ * Mirrors public.hand_over_shop_order: posted for a shipped order, collected for a collected one.
+ * Once it is paid, whether it went through the supplier or came out of stock.
+ */
 export function handOverShopOrderProblem(me: Member | null, id: string, data: ClubData): string | null {
   const found = orderFor(me, id, data);
   if ('problem' in found) return found.problem;
   if (!runsShop(me, data)) return RUNS_SHOP_ONLY;
-  return found.order.status === 'paid' ? null : HAND_OVER_NEEDS_PAID;
+  return found.order.status === 'paid' || found.order.status === 'at_supplier' ? null : HAND_OVER_NEEDS_PAID;
 }
 
 export const handedOverStatus = (order: ShopOrder): ShopOrderStatus => (order.delivery === 'ship' ? 'posted' : 'collected');
 
+export const AT_SUPPLIER_NEEDS_PAID = 'Only a paid order can go to the supplier.';
+
+/**
+ * Mirrors public.mark_shop_order_at_supplier: the people who run the shop have checked a paid order with
+ * the supplier (the quality check) and it is now with them.
+ */
+export function atSupplierProblem(me: Member | null, id: string, data: ClubData): string | null {
+  const found = orderFor(me, id, data);
+  if ('problem' in found) return found.problem;
+  if (!runsShop(me, data)) return RUNS_SHOP_ONLY;
+  return found.order.status === 'paid' ? null : AT_SUPPLIER_NEEDS_PAID;
+}
+
+/** Where the order stands, in a line, for the person who ordered it. */
+export function memberStatusLine(order: ShopOrder): string {
+  switch (order.status) {
+    case 'held': return 'Kept in the app. The shop will send it on.';
+    case 'sent': return 'Invoice emailed. Waiting for your payment.';
+    case 'paid': return 'Paid. Waiting to go to the supplier.';
+    case 'at_supplier': return 'At the supplier. Being made up.';
+    case 'posted': return 'Posted.';
+    case 'collected': return 'Collected.';
+    case 'cancelled': return 'Cancelled.';
+  }
+}
 /** Mirrors public.cancel_shop_order. */
 export function cancelShopOrderProblem(me: Member | null, id: string, data: ClubData): string | null {
   const found = orderFor(me, id, data);
