@@ -643,6 +643,16 @@ export type Database = {
         Returns: string;
       };
       set_ride_called_off: { Args: { p_id: string; p_off: boolean }; Returns: undefined };
+      list_ride_ins: {
+        Args: { p_ride: string };
+        Returns: { id: string; hostId: string; place: string; departsAt: string; cancelledAt: string | null; guests: string[] }[];
+      };
+      offer_ride_in: {
+        Args: { p_ride: string; p_request: string; p_place: string; p_departs_at: string };
+        Returns: string;
+      };
+      set_ride_in_joined: { Args: { p_ride: string; p_offer: string; p_joined: boolean }; Returns: undefined };
+      cancel_ride_in: { Args: { p_ride: string; p_offer: string }; Returns: undefined };
       take_over_ride: { Args: { p_id: string }; Returns: undefined };
       set_ride_legs: { Args: { p_rides: string[] }; Returns: string | null };
       my_calendar_link: { Args: Record<string, never>; Returns: string };
