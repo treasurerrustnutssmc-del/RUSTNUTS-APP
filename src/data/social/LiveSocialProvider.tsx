@@ -104,6 +104,7 @@ import {
 import { SocialContext, type SocialContextValue } from './socialContext';
 import { reportContentProblem, type ContentReport, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
 import { findReportTarget } from './demoSocialActions';
+import { helpPostFromRow, helpPostPageFromJson, helpPostQueryArgs, helpPostSaveArgs, helpPostStatusArgs } from './helpPostsApi';
 
 /** A content report as content_reports() hands it over. */
 interface ContentReportJson {
@@ -138,6 +139,7 @@ async function call(fn: string, args: Record<string, unknown>): Promise<unknown>
 export function LiveSocialProvider({ children }: { children: React.ReactNode }) {
   const { me, data: club, today } = useClub();
   const [ready, setReady] = useState(false);
+  const [helpPostsRevision, setHelpPostsRevision] = useState(0);
   const [birthdays, setBirthdays] = useState<Birthday[]>([]);
   const [skills, setSkillsList] = useState<MemberSkills[]>([]);
   const [mechanics, setMechanics] = useState<Mechanic[]>([]);
@@ -273,6 +275,12 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
   }, [load]);
 
   const value: SocialContextValue = {
+    helpPostsRevision,
+    loadHelpPosts: async (query) => helpPostPageFromJson(await call('help_posts_page', helpPostQueryArgs(query))),
+    loadHelpPost: async (id) => helpPostFromRow(await call('help_post', { p_id: id })),
+    saveHelpPost: async (input) => { const id = (await call('save_help_post', helpPostSaveArgs(input))) as string; setHelpPostsRevision(v => v + 1); return id; },
+    setHelpPostStatus: async (id, action, expiresOn, chapterId) => { await call('set_help_post_status', helpPostStatusArgs(id, action, expiresOn, chapterId)); setHelpPostsRevision(v => v + 1); },
+    takeDownHelpPost: async (id) => { await call('take_down_help_post', { p_id: id }); setHelpPostsRevision(v => v + 1); },
     ready,
     birthdays,
     setBirthday: async (month, day) => {
@@ -463,7 +471,8 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
     // Member content rules
     myOpenReports,
     reportContent: async (kind, targetId, reason) => {
-      refuse(reportContentProblem(me, kind, findReportTarget(kind, targetId, { listings, buildUpdates, nominations, mechanics }, club), reason));
+      const helpPost = kind === 'help_post' ? helpPostFromRow(await call('help_post', { p_id: targetId })) : null;
+      refuse(reportContentProblem(me, kind, findReportTarget(kind, targetId, { listings, buildUpdates, nominations, mechanics, helpPosts: helpPost ? [helpPost] : [] }, club), reason));
       await call('report_content', { p_kind: kind, p_target: targetId, p_reason: reason });
       await loadMyReports();
     },
@@ -473,6 +482,7 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
     },
     resolveContentReport: async (id, remove) => {
       await call('resolve_content_report', { p_report: id, p_remove: remove });
+      setHelpPostsRevision(v => v + 1);
       await load();
     },
     refresh: load,

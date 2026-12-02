@@ -107,6 +107,9 @@ export function WhoCanHelpScreen({ navigation }: RootScreen<'WhoCanHelp'>) {
 
   return (
     <Screen onRefresh={isDemo ? undefined : () => Promise.all([refresh(), refreshClub()]).then(() => undefined)}>
+      <Card style={{ padding: 0, gap: 0 }}>
+        <ListRow title="Requests and offers" subtitle="Need a hand, a tool, a trailer or a lift" left={<IconBadge icon="hand-left-outline" tone="red" />} onPress={() => navigation.navigate('HelpPosts')} last />
+      </Card>
       <SectionTitle title="Members who can help" />
       <SkillGrid>
         {HELP_SKILLS.map((s) => (

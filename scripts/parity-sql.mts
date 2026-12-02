@@ -645,6 +645,12 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 };
 
 const call = (c: ParityCase & Record<string, any>): string => {
+  if (c.action === 'guestMeetupApprove') return `public.approve_guest_meetup(${id('r','guest-parity')},${id('gp','guest-parity')})`;
+  if (c.action === 'helpPostRead') return `pg_temp.help_read(${id('hp','help-parity')},${c.openOnly ? 'true' : 'false'})`;
+  if (c.action === 'helpPostChange') return `public.set_help_post_status(${id('hp','help-parity')},jsonb_build_object('action',${q(c.change)},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))})${c.newAudience === undefined ? '' : ` || jsonb_build_object('audience_chapter_id',${chapter(c.newAudience === 'club' ? null : c.newAudience)})`})`;
+  if (c.action === 'helpPostReport') return `public.report_content('help_post',${id('hp','help-parity')},'Not on')`;
+  if (c.action === 'helpPostRemove') return `public.take_down_help_post(${id('hp','help-parity')})`;
+  if (c.action === 'helpPostSave') return `public.save_help_post(jsonb_build_object('id',${c.edit ? id('hp','help-parity') : 'null'},'kind','request','category','tools','skill',null,'title','A hand with a bike','details','','area',null,'audience_chapter_id',${chapter(c.audience === 'club' ? null : c.audience ?? 'west')},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))}))`;
   if (c.action === 'setBookmark') return `public.set_member_bookmark(${q(c.kind)}, ${id(c.kind === 'route' ? 'rt' : 'msg', c.target)}, ${c.saved})`;
   if (SHOP_ACTIONS.has(String(c.action))) return shopCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   if (ADMIN_CASE_ACTIONS.has(String(c.action))) return adminCall(resolveCase(c, today) as ParityCase & Record<string, any>);
@@ -1427,6 +1433,14 @@ function actingExtras(c: ParityCase) {
 }
 
 sql('\\echo Parity: the demo and the database agree on who can do what');
+// Read APIs hide unavailable content rather than throwing. This test-only adapter turns that
+// absence into the same refusal used by the demo visibility cases, without widening authority.
+sql(`create function pg_temp.help_read(p_id uuid,p_open boolean) returns void language plpgsql as $$
+begin
+  if (case when p_open then not exists(select 1 from jsonb_array_elements(public.help_posts_page()->'items') x where x->>'id'=p_id::text)
+    else public.help_post(p_id) is null end) then raise exception 'That post is no longer available.'; end if;
+end $$;`);
+sql('grant execute on function pg_temp.help_read(uuid,boolean) to authenticated;');
 for (const c of fx.cases) {
   const name = q(c.name);
   const expected = demoAnswer(c);
@@ -1434,6 +1448,20 @@ for (const c of fx.cases) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  if (c.action === 'guestMeetupApprove') {
+    sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);
+    sql(`insert into public.charity_rides(ride_id,cause,jobs,website) values(${id('r','guest-parity')},'Public cause',array[]::text[],${c.unpublished ? 'false' : 'true'});`);
+    sql(`insert into private.ride_in_offers(id,ride_id,host_id,place,departs_at) values(${id('go','guest-parity')},${id('r','guest-parity')},${id('m',c.hostChanged ? 'gravel' : 'spanner')},${q(c.placeChanged ? 'Changed place' : 'Public station')},now()+interval '9 days');`);
+    sql(`insert into private.guest_meetup_publications(id,ride_id,offer_id,host_id,host_name,place,departs_at,contact_text,withdrawn_at) values(${id('gp','guest-parity')},${id('r','guest-parity')},${id('go','guest-parity')},${id('m','spanner')},'Host','Public station',now()+interval '9 days','',${c.withdrawn ? 'now()' : 'null'});`);
+  }
+  if (String(c.action).startsWith('helpPost')) {
+    const owner = String(c.owner ?? 'spanner');
+    sql(`insert into public.help_posts(id,owner_id,kind,category,title,audience_chapter_id,expires_on,status,taken_down_at)
+      values(${id('hp','help-parity')},${id('m',owner)},'request','tools','A hand with a bike',${chapter(c.audience === 'club' ? null : String(c.audience ?? 'west'))},
+      ${q(addDays(today,Number(c.postExpiresDays ?? 7)))}::date,${q(c.postStatus ?? 'open')},${c.removed ? 'now()' : 'null'});`);
+    if (c.block && c.as) sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${id('m',c.block === 'owner' ? owner : c.as)},${id('m',c.block === 'owner' ? c.as : owner)}) on conflict do nothing;`);
+    if (c.reported && c.as) sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot) values('help_post',${id('hp','help-parity')},${id('m',owner)},${id('m',c.as)},'A hand with a bike');`);
+  }
   for (const key of c.without ?? []) sql(`delete from public.positions where id = ${id('p', key)};`);
   actingExtras(c);
   if (c.noRoadRules) {

@@ -162,6 +162,8 @@ export function MeScreen({ navigation }: TabScreen<'Me'>) {
         <Card style={{ padding: 0, gap: 0 }}>
           <ListRow left={<IconBadge icon="bookmark-outline" />} title="Saved" subtitle="Your routes and messages for later"
             onPress={() => navigation.navigate('Saved')} />
+          {me.status !== 'family' ? <ListRow left={<IconBadge icon="calendar-outline" />} title="My plans" subtitle="Your rides, crew duties and open jobs"
+            onPress={() => navigation.navigate('MyPlans')} /> : null}
           <ListRow
             last
             left={<IconBadge icon="card-outline" tone="red" />}

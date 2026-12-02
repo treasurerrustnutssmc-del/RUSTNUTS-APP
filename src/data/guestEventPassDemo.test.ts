@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { club, member, ride } from '../domain/stage4.testkit';
+import { createDemoGuestPass } from './guestEventPassDemo';
+import { bookGuestPlace } from './charityActions';
+const now = '2026-11-01T00:00:00Z';
+const input = { name: 'PRIVATE', email: 'guest@example.invalid', phone: 'PRIVATE', riding: true, pillion: true, guests: 0, guestNames: '', job: null, notes: 'PRIVATE' };
+test('demo uses existing atomic booking rules, exact replay, current publication and own RSVP only', async () => {
+  let data = club({ rides: [ride('event')], charityRides: [{ rideId: 'event', cause: 'Public cause', about: '', closesOn: null, jobs: [], places: 2, website: true }] });
+  const offer = { id: 'offer', hostId: 'rider', place: 'Public station', departsAt: '2026-11-07T20:00:00Z', cancelledAt: null, guests: [] };
+  const hash = async (text: string) => createHash('sha256').update(text).digest('hex');
+  const api = createDemoGuestPass({ data: () => data, now: () => now, hash, offers: async () => [offer],
+    book: async (id, form) => { data = bookGuestPlace({ data, me: null, today: '2026-11-01', now }, id, form); return data.websiteSignups!.at(-1)!.id; } });
+  const credential = { version: 1 as const, rideId: 'event', requestId: 'request', token: 'a'.repeat(64), payloadFingerprint: await hash(JSON.stringify(input)) };
+  const [first, second] = await Promise.all([api.book(credential, input), api.book(credential, input)]);
+  assert.deepEqual(first, second);
+  assert.equal(data.websiteSignups!.length, 1);
+  await assert.rejects(api.book({ ...credential, token: 'b'.repeat(64) }, input), /cannot be reused/);
+  assert.equal(await api.state({ ...credential, token: 'b'.repeat(64) }), null);
+  await api.propose(member('rider'), 'event', offer, 'pub', 'Host', 'At the sign');
+  assert.deepEqual((await api.state(credential))!.meetups, []);
+  await assert.rejects(api.approve(member('rider'), 'event', 'pub'), /Only the charity organisers/);
+  await api.approve(member('sec'), 'event', 'pub');
+  assert.equal((await api.state(credential))!.meetups.length, 1);
+  await api.join(credential, 'pub', true, 'Visitor', 2);
+  assert.equal((await api.state(credential))!.meetup!.people, 2);
+  await assert.rejects(api.join(credential, 'pub', true, 'Visitor', 3), /party size/);
+  assert.equal(JSON.stringify(await api.state(credential)).includes('PRIVATE'), false);
+  await api.withdraw(member('rider'), 'event', 'pub');
+  assert.equal((await api.state(credential))!.meetup!.status, 'unavailable');
+  assert.equal(JSON.stringify(await api.state(credential)).includes('Public station'), false);
+  data = { ...data, websiteSignups: [] };
+  assert.equal((await api.state(credential))!.booking.status, 'removed');
+});

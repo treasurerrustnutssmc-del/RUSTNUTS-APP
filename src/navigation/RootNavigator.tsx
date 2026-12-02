@@ -24,6 +24,7 @@ import { MediaViewerScreen, PhotosScreen, RideWallScreen } from '../screens/phot
 import { PickWebsitePhotoScreen, WebsitePhotosScreen } from '../screens/sitePhotos'; // club photos on the website
 import { EditBikeScreen, EditContactScreen, EditProfileScreen, MeScreen } from '../screens/me';
 import { SavedItemsScreen, SavedMessageScreen } from '../screens/savedItems';
+import { MyPlansScreen } from '../screens/myPlans';
 import { DeleteAccountScreen } from '../screens/deleteAccount'; // Delete my account
 import { AskClubScreen } from '../screens/askClub'; // Ask the club
 import { OtterMinutesScreen } from '../screens/otterMinutes'; // Draft from Otter
@@ -37,6 +38,8 @@ import { BriefingScreen, EditBriefingScreen } from '../screens/briefing';
 import { AskSwapScreen, CallRideScreen, EditHubScreen, HubScreen, PlanRideScreen } from '../screens/ridePlanning';
 import { RideParticipationScreen } from '../screens/rideParticipation';
 import { GuestCharityScreen } from '../screens/guestCharity';
+import { GuestEventPassScreen } from '../screens/guestEventPass';
+import { GuestMeetupReviewScreen } from '../screens/guestMeetupReview';
 import { ParticipationDeskScreen } from '../screens/participationDesk';
 import { RideIncidentsScreen } from '../screens/rideIncidents';
 import { participationRideFromUrl } from '../domain/participationLinks';
@@ -86,6 +89,7 @@ import { AuditRecordsScreen, AuditReportScreen, AuditRequestScreen, AuditScreen,
 import { BirthdayScreen, OnThisDayScreen } from '../screens/social';
 import { EditMechanicScreen, MechanicScreen, MySkillsScreen, WhoCanHelpScreen } from '../screens/help';
 import { EditListingScreen, ListingScreen, SwapSellScreen } from '../screens/swap';
+import { HelpPostsScreen, HelpPostDetailScreen, HelpPostEditScreen } from '../screens/helpPosts';
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
 import { EditHistoryEntryScreen, EditHonourScreen, HistoryScreen } from '../screens/history';
 import { AwardScreen, BraggingScreen, NominateScreen, OpenAwardScreen } from '../screens/brag';
@@ -435,6 +439,7 @@ export function RootNavigator() {
         ) : (
           <>
             <Stack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="MyPlans" component={MyPlansScreen} options={{ title: 'My plans' }} />
             <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
             <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
@@ -442,6 +447,7 @@ export function RootNavigator() {
             <Stack.Screen name="ChapterDetail" component={ChapterDetailScreen} options={{ title: 'Chapter' }} />
             <Stack.Screen name="RideDetail" component={RideDetailScreen} options={{ title: 'Ride' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="RideInTogether" component={RideInTogetherScreen} options={{ title: 'Ride in together' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="GuestMeetupReview" component={GuestMeetupReviewScreen} options={{ title: 'Welcome event guests' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             <Stack.Screen name="EditBike" component={EditBikeScreen} options={({ route }) => ({ title: route.params?.bikeId ? 'Edit bike' : 'Add a bike' })} />
@@ -597,6 +603,9 @@ export function RootNavigator() {
             <Stack.Screen name="DocumentApproval" component={DocumentApprovalScreen} options={{ title: 'Record approval' }} />
             <Stack.Screen name="DocumentSignoffs" component={DocumentSignoffsScreen} options={{ title: 'Who’s signed' }} />
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
+            <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
+            <Stack.Screen name="HelpPostDetail" component={HelpPostDetailScreen} options={{ title: 'Help post' }} />
+            <Stack.Screen name="HelpPostEdit" component={HelpPostEditScreen} options={({ route }) => ({ title: route.params.id ? 'Edit help post' : 'Request or offer' })} />
             <Stack.Screen name="Mechanic" component={MechanicScreen} options={{ title: 'Workshop' }} />
             <Stack.Screen
               name="EditMechanic"
@@ -660,6 +669,7 @@ export function RootNavigator() {
           </>
         )}
         <Stack.Screen name="GuestCharity" component={GuestCharityScreen} options={{ title: 'Charity rides' }} />
+        <Stack.Screen name="GuestEventPass" component={GuestEventPassScreen} options={{ title: 'Your event pass' }} getId={({ params }) => params.rideId} />
         <Stack.Screen name="RideParticipation" component={RideParticipationScreen} options={{ title: 'Ride sign-in' }} />
       </Stack.Navigator>
       {/* Ride comms bubbles: over every screen while a ride's comms are on */}

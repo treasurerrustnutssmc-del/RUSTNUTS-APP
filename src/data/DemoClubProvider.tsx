@@ -247,7 +247,11 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     saveCharity: async (rideId, input) => keep(charity.saveCharity(fresh(), rideId, input)),
     signUpCharity: async (rideId, input) => keep(charity.signUpCharity(fresh(), rideId, input)),
     withdrawCharity: async (rideId) => keep(charity.withdrawCharity(fresh(), rideId)),
-    bookGuestPlace: async (rideId, input) => keep(charity.bookGuestPlace(fresh(), rideId, input)),
+    bookGuestPlace: async (rideId, input) => {
+      const next = charity.bookGuestPlace(fresh(), rideId, input);
+      keep(next);
+      return next.websiteSignups!.at(-1)!.id;
+    },
     listGuestCharityEvents: (rideId) => listGuestCharityEvents(rideId, fresh()),
     removeWebsiteSignup: async (id) => keep(charity.removeWebsiteSignup(fresh(), id)),
     askSwap: async (rideId, toId, note) => {

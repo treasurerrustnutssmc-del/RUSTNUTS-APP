@@ -16,6 +16,7 @@ export const SPONSORS_CACHE = 'public, max-age=900';
 /** Signed logo links outlive the cached list, so a cached page never shows a dead logo. */
 export const LOGO_URL_LIFE_S = 3600;
 import { PUBLIC_CLUB_EMAIL, publicGuestFields, type PublicGuestEvent } from './guestCharity.ts';
+import { guestPassEndpoint, type GuestPassEndpointDeps } from './guestPassEndpoint.ts';
 export const CLUB_EMAIL = PUBLIC_CLUB_EMAIL;
 
 export const ENQUIRY_WORDS = {
@@ -178,6 +179,7 @@ export interface CleanEnquiry {
 }
 
 export interface SiteApiDeps {
+  guestPass?: GuestPassEndpointDeps;
   /** public.list_sponsors() as anon. */
   listSponsors: () => Promise<SponsorRow[]>;
   /** public.public_rides() as anon. */
@@ -289,11 +291,20 @@ export function signupProblem(f: SignupForm): string | null {
 
 export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promise<SiteResponse> {
   const path = req.path.replace(/\/+$/, '') || '/';
-  const cors = corsFor(req.origin, path === '/charity-signup' || path === '/guest-charity-signup');
+  const cors = corsFor(req.origin, path === '/charity-signup' || path === '/guest-charity-signup' || path.startsWith('/guest-pass/'));
   const reply = (status: number, body: unknown, extra: Record<string, string> = {}): SiteResponse => ({
     status, body, headers: { ...cors, ...extra },
   });
   if (req.method === 'OPTIONS') return reply(204, null);
+
+  if (path.startsWith('/guest-pass/')) {
+    const headers = { 'cache-control': 'no-store' };
+    if (req.method !== 'POST') return reply(405, { error: 'POST an event pass request.' }, headers);
+    if (req.origin && !canBookFrom(req.origin)) return reply(403, { error: 'Event passes come from the club website or app.' }, headers);
+    if (!deps.guestPass) return reply(503, { error: 'Event passes are not available just now.' }, headers);
+    const result = await guestPassEndpoint(path.slice('/guest-pass/'.length), req.body, deps.guestPass);
+    return reply(result.status, result.body, headers);
+  }
 
   if (path === '/sponsors') {
     if (req.method !== 'GET') return reply(405, { error: 'GET the sponsors.' });

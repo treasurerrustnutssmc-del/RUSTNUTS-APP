@@ -16961,6 +16961,264 @@
       "member": "benched",
       "roadName": "Sprocket",
       "allowed": false
+    },
+    {
+      "name": "Help: chapter member reads an open request",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": true,
+      "openOnly": true
+    },
+    {
+      "name": "Help: other chapter cannot read a chapter post",
+      "action": "helpPostRead",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: other chapter reads whole-club posts",
+      "action": "helpPostRead",
+      "as": "crank",
+      "allowed": true,
+      "audience": "club"
+    },
+    {
+      "name": "Help: approved Introduced and Legacy retain member reading",
+      "action": "helpPostRead",
+      "as": "nick",
+      "allowed": true
+    },
+    {
+      "name": "Help: Legacy reads an open request",
+      "action": "helpPostRead",
+      "as": "hacker",
+      "allowed": true,
+      "openOnly": true
+    },
+    {
+      "name": "Help: pending reader cannot read",
+      "action": "helpPostRead",
+      "as": "dylan",
+      "allowed": false,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: suspended owner is hidden",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "owner": "benched",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: outgoing block hides content",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "block": "viewer",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: reverse block hides content",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "block": "owner",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: reported content is hidden",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "reported": true,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: expiry day itself is still open",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": true,
+      "postExpiresDays": 0,
+      "openOnly": true
+    },
+    {
+      "name": "Help: expired post leaves Open",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "postExpiresDays": -1,
+      "openOnly": true,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: owner retains expired history",
+      "action": "helpPostRead",
+      "as": "spanner",
+      "allowed": true,
+      "postExpiresDays": -1
+    },
+    {
+      "name": "Help: owner answers their request",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": true,
+      "change": "answered"
+    },
+    {
+      "name": "Help: owner closes their request",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": true,
+      "change": "closed"
+    },
+    {
+      "name": "Help: board cannot answer for owner",
+      "action": "helpPostChange",
+      "as": "rusty",
+      "allowed": false,
+      "change": "answered",
+      "refusal": "Only the member who posted it can do that."
+    },
+    {
+      "name": "Help: owner reopens with valid date",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": true,
+      "change": "reopen",
+      "postStatus": "closed"
+    },
+    {
+      "name": "Help: reopen refuses yesterday",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": false,
+      "change": "reopen",
+      "postStatus": "closed",
+      "expiresDays": -1,
+      "refusal": "Choose an open-until date from today to 90 days ahead."
+    },
+    {
+      "name": "Help: removed post cannot reopen",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": false,
+      "change": "reopen",
+      "removed": true,
+      "refusal": "That post has been taken down."
+    },
+    {
+      "name": "Help: new post accepts day ninety",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": true,
+      "expiresDays": 90
+    },
+    {
+      "name": "Help: new post refuses day ninety-one",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": false,
+      "expiresDays": 91,
+      "refusal": "Choose an open-until date from today to 90 days ahead."
+    },
+    {
+      "name": "Help: posting consent is required",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": false,
+      "rulesNotAgreed": true,
+      "refusal": "Agree to the club rules for chats and posts first."
+    },
+    {
+      "name": "Help: expired edits do not implicitly reopen",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": false,
+      "edit": true,
+      "postExpiresDays": -1,
+      "refusal": "Use Reopen to give an expired post a new date."
+    },
+    {
+      "name": "Help: eligible reader reports a post",
+      "action": "helpPostReport",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Help: other chapter cannot report guessed ID",
+      "action": "helpPostReport",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: reverse block prevents report snapshot leak",
+      "action": "helpPostReport",
+      "as": "torque",
+      "allowed": false,
+      "block": "owner",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: owner cannot report own post",
+      "action": "helpPostReport",
+      "as": "spanner",
+      "allowed": false,
+      "refusal": "You can’t report your own post."
+    },
+    {
+      "name": "Help: board can remove a reported post",
+      "action": "helpPostRemove",
+      "as": "rusty",
+      "allowed": true
+    },
+    {
+      "name": "Help: ordinary reader cannot take down",
+      "action": "helpPostRemove",
+      "as": "finn",
+      "allowed": false,
+      "refusal": "Only the member who posted it or the board can take it down."
+    },
+    {
+      "name": "Guest meet-up: organiser approves current host consent",
+      "action": "guestMeetupApprove", "as": "rusty", "allowed": true
+    },
+    {
+      "name": "Guest meet-up: ordinary host cannot approve themselves",
+      "action": "guestMeetupApprove", "as": "spanner", "allowed": false,
+      "refusal": "Only the charity organisers can approve guest meet-ups."
+    },
+    {
+      "name": "Guest meet-up: signed-out cannot approve",
+      "action": "guestMeetupApprove", "as": null, "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Guest meet-up: Family cannot approve",
+      "action": "guestMeetupApprove", "as": "josh", "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Guest meet-up: previous host consent cannot follow ownership change",
+      "action": "guestMeetupApprove", "as": "rusty", "hostChanged": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Guest meet-up: changed place needs new consent",
+      "action": "guestMeetupApprove", "as": "rusty", "placeChanged": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Guest meet-up: withdrawn publication cannot be approved",
+      "action": "guestMeetupApprove", "as": "rusty", "withdrawn": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Guest meet-up: private event cannot be approved",
+      "action": "guestMeetupApprove", "as": "rusty", "unpublished": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
     }
   ],
   "chapters": [

@@ -18,6 +18,7 @@ import type {
 } from '../domain/types';
 import { runDemoAction, type DemoAction } from './demoActions';
 import { rideInDetailsProblem } from '../domain/rideInTogether';
+import { guestMeetupManagerProblem } from '../domain/guestEventPass';
 import { bookmarkProblem, type BookmarkKind } from '../domain/memberBookmarks';
 import { settleActing } from '../domain/acting'; // Acting roles
 // Stage 4
@@ -33,6 +34,8 @@ import type { Conversation } from '../domain/chat';
 import { directId, runChatAction, type ChatAction, type ChatData } from './chat/demoChatActions';
 import { LEDGER_ACTIONS, runLedgerAction, type LedgerAction } from './ledgerActions'; // Stage 5B
 import { runSocialAction, type SocialAction, type SocialData } from './social/demoSocialActions'; // Stage 7: social extras
+import { loadHelpPost, loadHelpPosts, saveHelpPost, setHelpPostStatus, takeDownHelpPost, reportContent } from './social/demoSocialActions';
+import type { HelpPost, HelpPostAction, HelpPostInput } from '../domain/social/helpPosts';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -773,6 +776,45 @@ function demoAnswerOf(c: ParityCase): string | null {
   const data = c.noRoadRules ? { ...fixed, roadRules: [], roadRulesSignoffs: [] } : fixed;
   const me = data.members.find((m) => m.id === c.as) ?? null;
   try {
+    if (c.action === 'guestMeetupApprove') {
+      const now = new Date().toISOString();
+      const ride = { ...data.rides[0], id: 'guest-parity', category: 'west' as const, source: 'app' as const, website: true,
+        startsAt: new Date(Date.now() + 864000000).toISOString(), endsAt: null, allDay: false, cancelledAt: null };
+      const departure = new Date(Date.now() + 777600000).toISOString();
+      const offer = { id: 'guest-offer', hostId: c.hostChanged ? 'gravel' : 'spanner', place: c.placeChanged ? 'Changed place' : 'Public station',
+        departsAt: departure, cancelledAt: null, guests: [] };
+      const publication = { id: 'guest-publication', rideId: ride.id, offerId: offer.id, hostId: 'spanner', hostName: 'Host', place: 'Public station',
+        departsAt: departure, contactText: '', approved: false, withdrawn: c.withdrawn === true };
+      const context = { ...data, rides: [...data.rides, ride], charityRides: [...(data.charityRides ?? []),
+        { rideId: ride.id, cause: 'Public cause', about: '', jobs: [], places: null, closesOn: null, website: c.unpublished !== true }] };
+      return guestMeetupManagerProblem('approve', me, ride, context, publication, offer, now);
+    }
+    if (String(c.action).startsWith('helpPost')) {
+      const now = `${today}T01:00:00.000Z`;
+      const ownerId = String(c.owner ?? 'spanner');
+      const post: HelpPost = {
+        id: 'help-parity', ownerId, kind: 'request', category: 'tools', skill: null, title: 'A hand with a bike', details: '', area: null,
+        audienceChapterId: c.audience === 'club' ? null : String(c.audience ?? 'west'), expiresOn: addDays(today, Number(c.postExpiresDays ?? 7)),
+        status: (c.postStatus ?? 'open') as HelpPost['status'], createdAt: now, openedAt: now, updatedAt: now,
+        answeredAt: null, closedAt: null, takenDownAt: c.removed ? now : null,
+      };
+      const social = { ...fixtureSocial(today), helpPosts: [post] };
+      if (c.reported && me) social.contentReports.push({ id:'help-report',kind:'help_post',targetId:post.id,authorId:ownerId,reporterId:me.id,reason:null,snapshot:post.title,createdAt:now,resolvedAt:null,resolvedBy:null,outcome:null });
+      const blocks = c.block && me ? [{ blockerId:c.block === 'owner' ? ownerId : me.id, blockedId:c.block === 'owner' ? me.id : ownerId }] : [];
+      const ctx = { me,club:data,social,blocks,today,now };
+      if (c.action === 'helpPostRead') {
+        const visible = c.openOnly ? loadHelpPosts(ctx,{ scope:'open' }).items.some(p=>p.id===post.id) : !!loadHelpPost(ctx,post.id);
+        return visible ? null : 'That post is no longer available.';
+      }
+      if (c.action === 'helpPostChange') setHelpPostStatus(ctx,post.id,c.change as HelpPostAction,addDays(today,Number(c.expiresDays ?? 7)),c.newAudience === undefined ? undefined : c.newAudience === 'club' ? null : String(c.newAudience));
+      if (c.action === 'helpPostReport') reportContent(ctx,'help_post',post.id,'Not on');
+      if (c.action === 'helpPostRemove') takeDownHelpPost(ctx,post.id);
+      if (c.action === 'helpPostSave') {
+        const input: HelpPostInput = { ...post,id:c.edit ? post.id : null,expiresOn:addDays(today,Number(c.expiresDays ?? 7)) };
+        saveHelpPost(ctx,input);
+      }
+      return null;
+    }
     if (c.action === 'setBookmark') {
       const chat = fixtureChat();
       return bookmarkProblem(me, { kind: c.kind as BookmarkKind, targetId: String(c.target) }, c.saved === true,

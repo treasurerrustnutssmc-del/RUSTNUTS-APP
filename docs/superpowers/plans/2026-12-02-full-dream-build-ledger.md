@@ -16,7 +16,13 @@ Evidence paths below are relative to the repository root above. The source docum
 
 Every implementation batch needs its own bounded design/spec, red regression tests, demo/SQL rule parity where relevant, independent review, appropriate checks and a phone-size usability pass. Carry permissions into the read query, not merely the displayed list. Preserve Rusty artwork, temporary live location, explicit consent and ordinary club approvals.
 
-## Three independent next build lanes
+## Current implementation checkpoint
+
+The initial reconciliation below is historical source evidence, not current deployment status. Reviewed app changes are pushed through `bee559dddff545ab5ad4b9d0c5cab4072c996eb8`: reliable gallery cursors, search and older albums (V01/V07 first increments), Saved routes/messages (D08 first increment), and public charity discovery/booking (E06 first increment). Combined tests: 4,251 passed, one skipped; 136 fresh local migrations and 1,623 shared demo/SQL cases passed. Detailed limits are in `2026-12-02-second-batch-verification.md`.
+
+The sibling website branch `codex/charity-guest-journey-2026-12-02` is reviewed and pushed at `3b0b745366b72e1708cc8b53dce8f95cce281ff1`, connecting the same event and booking services. Active work is guest event passes/approved guest meet-ups (migration 100) and Help requests/offers (migration 110). Buddy portraits/bike recognition remain a later explicit slice. None of these batches has been deployed or submitted to stores.
+
+## Original three independent build lanes
 
 | Lane | Concrete first deliverable / completion evidence | Ownership boundary and follow-on | Build needs |
 | --- | --- | --- | --- |

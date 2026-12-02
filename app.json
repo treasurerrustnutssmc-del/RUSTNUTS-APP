@@ -266,6 +266,13 @@
       "expo-image",
       "expo-video",
       [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true,
+          "faceIDPermission": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Rustnuts uses your photos so you can share them in club chats.",

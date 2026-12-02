@@ -858,4 +858,22 @@ done
 "${PSQL[@]}" -d rustnuts_agenda_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_agenda_requests -f "$ROOT/supabase/tests/agenda_requests_test.sql"
 
+# Guest event capability passes and approved guest meet-ups, on an isolated schema.
+"${PSQL[@]}" -c "create database rustnuts_guest_event_passes" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_guest_event_passes -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/guest_event_passes_test.sql"
+
+# Member requests and offers, including expiry and both directions of member blocking.
+"${PSQL[@]}" -c "create database rustnuts_help_requests" >/dev/null
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_help_requests -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
+
 echo 'ALL DATABASE CHECKS PASSED'

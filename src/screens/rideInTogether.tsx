@@ -22,16 +22,17 @@ type MemberContext = RideInContext & { me: Member };
 const dayShown = (iso: string) => `${weekday(melbourneDate(iso))} ${melbourneDateShown(iso)}`;
 const asError = (e: unknown) => e instanceof Error ? e : new Error('Something went wrong. Try again.');
 
-export function RideInTogetherScreen({ route }: RootScreen<'RideInTogether'>) {
+export function RideInTogetherScreen({ route, navigation }: RootScreen<'RideInTogether'>) {
   const { me, data, isDemo } = useClub();
   const ride = data.rides.find(r => r.id === route.params.rideId);
   const ctx = useMemo(() => isApprovedMember(me) && ride ? { me, ride, data } : null, [me, ride, data]);
   if (!ctx) return <Screen><Notice tone="warn">This ride’s meet-ups are unavailable.</Notice></Screen>;
   // Private lists, unsent places and in-flight responses belong to this viewer and this ride.
-  return <MemberMeetups key={JSON.stringify([isDemo, ctx.me.id, ctx.ride.id])} ctx={ctx} isDemo={isDemo} />;
+  return <MemberMeetups key={JSON.stringify([isDemo, ctx.me.id, ctx.ride.id])} ctx={ctx} isDemo={isDemo}
+    openGuests={() => navigation.navigate('GuestMeetupReview', { rideId: ctx.ride.id })} />;
 }
 
-function MemberMeetups({ ctx, isDemo }: { ctx: MemberContext; isDemo: boolean }) {
+function MemberMeetups({ ctx, isDemo, openGuests }: { ctx: MemberContext; isDemo: boolean; openGuests: () => void }) {
   const { me, ride, data } = ctx;
   const [offers, setOffers] = useState<RideInOffer[] | null>(null);
   const [readError, setReadError] = useState<Error | null>(null);
@@ -130,6 +131,8 @@ function MemberMeetups({ ctx, isDemo }: { ctx: MemberContext; isDemo: boolean })
           : `Ride starts ${dayShown(ride.startsAt)} at ${melbourneTime(ride.startsAt)} Melbourne time.`}</Small>
         <Small>Meeting here is separate from your ride RSVP.</Small>
       </Stack>
+      {data.charityRides?.some(c => c.rideId === ride.id && c.website) && (ride.source === 'feed' || ride.website) ?
+        <Button label="Welcome event guests" kind="secondary" onPress={openGuests} /> : null}
 
       {!rideOpen ? (
         <Notice tone="warn" title={ride.cancelledAt ? 'Ride called off' : call ? callTitle(call) : 'Meet-ups closed'}>

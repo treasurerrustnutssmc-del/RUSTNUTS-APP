@@ -3,6 +3,7 @@ import { participationPending } from '../domain/rideParticipationPending';
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useClub } from '../data/ClubStore';
+import { useGuestEventPass } from '../data/GuestEventPassProvider';
 import { listParticipationEvents } from '../data/rideParticipationApi';
 import type { ParticipationEvent } from '../domain/participationContract';
 import { guestBookingProblem, guestEventWhen, PUBLIC_CLUB_EMAIL, type PublicGuestEvent } from '../domain/guestCharity';
@@ -77,6 +78,30 @@ const eventStatus = (event: PublicGuestEvent) => event.status === 'cancelled' ? 
   : event.status === 'finished' ? 'Finished' : !event.bookingOpen ? 'Bookings closed' : event.placesLeft === 0 ? 'Bike places full' : 'Bookings open';
 const noticeBody = { fontSize: 14, lineHeight: 20, color: colors.bone };
 
+function DeviceEventPasses({ open }: { open: (rideId: string) => void }) {
+  const api = useGuestEventPass();
+  const [rows, setRows] = useState<{ id: string; title: string }[]>([]);
+  const [error, setError] = useState('');
+  const version = useRef(0);
+  const refresh = useCallback(async () => {
+    const request = ++version.current; setRows([]); setError('');
+    try {
+      const ids = await api.known();
+      const results = await Promise.all(ids.map(async id => {
+        try { const state = await api.state(id); return { id, title: state?.event?.title ?? 'Check event pass' }; }
+        catch { return { id, title: 'Check event pass' }; }
+      }));
+      if (request === version.current) setRows(results);
+    } catch { if (request === version.current) setError('Couldn’t read the passes remembered on this device. Try again.'); }
+  }, [api]);
+  useFocusEffect(useCallback(() => { void refresh(); return () => { version.current++; }; }, [refresh]));
+  return <>
+    {error ? <><Notice tone="warn">{error}</Notice><Button label="Retry remembered passes" kind="secondary" onPress={refresh} /></> : null}
+    {rows.length ? <><H2>Your event passes</H2><Card>{rows.map((row, index) => <ListRow key={row.id} title={row.title}
+      subtitle="Your booking and guest meet-ups" last={index === rows.length - 1} onPress={() => open(row.id)} />)}</Card></> : null}
+  </>;
+}
+
 export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestCharity'>) {
   const rideId = route.params?.rideId;
   const { events, error, retry } = useGuestEvents(rideId);
@@ -93,20 +118,21 @@ export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestChari
   const recovery = pendingIds.map((id, index) => <Button key={id}
     label={pendingIds.length === 1 ? 'Check a previous sign-in on this device' : 'Check previous sign-in ' + (index + 1)}
     kind="secondary" onPress={() => navigation.navigate('RideParticipation', { rideId: id })} />);
-  const previous = rideId ? <Button label="Check previous sign-in" kind="secondary"
-    onPress={() => navigation.navigate('RideParticipation', { rideId })} /> : null;
+  const previous = rideId ? <><Button label="Your event pass" kind="secondary" onPress={() => navigation.navigate('GuestEventPass', { rideId })} />
+    <Button label="Check previous sign-in" kind="secondary" onPress={() => navigation.navigate('RideParticipation', { rideId })} /></> : null;
   const browse = rideId ? <Button label="Browse charity events" kind="quiet" onPress={() => navigation.push('GuestCharity', {})} /> : null;
-  if (error) return <Screen><H2>Charity events</H2><Notice tone="warn">{error}</Notice><Button label="Try again" onPress={retry} />{previous}{!rideId && recovery}{browse}<GuestContact /></Screen>;
+  if (error) return <Screen><H2>Charity events</H2><Notice tone="warn">{error}</Notice><Button label="Try again" onPress={retry} />{previous}{!rideId && <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />}{!rideId && recovery}{browse}<GuestContact /></Screen>;
   if (events === null) return <Screen><Body>Checking charity events…</Body>{previous}</Screen>;
   if (rideId) {
     const event = events.find(item => item.rideId === rideId);
     if (event) return <GuestRide key={event.rideId} event={event} refresh={retry}
-      onSign={() => navigation.navigate('RideParticipation', { rideId })} browse={browse} />;
+      onSign={() => navigation.navigate('RideParticipation', { rideId })} onPass={() => navigation.navigate('GuestEventPass', { rideId })} browse={browse} />;
     return <Screen onRefresh={retry}><Notice title="Event unavailable">This event is not currently published for guests. Check your invitation or contact the club.</Notice>{previous}{browse}<GuestContact /></Screen>;
   }
   return <Screen onRefresh={retry}>
     <H2>Charity rides & events</H2>
     <Body>Come along for a good cause. Browse the day, book your bike or offer to help — no club account needed.</Body>
+    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />
     {recovery}
     {events.length ? <Card>{events.map((event, index) => <ListRow key={event.rideId} lines="all" last={index === events.length - 1}
       title={event.title} subtitle={[event.cause, guestEventWhen(event), event.location, eventStatus(event)].filter(Boolean).join('\n')}
@@ -117,8 +143,10 @@ export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestChari
   </Screen>;
 }
 
-function GuestRide({ event, onSign, refresh, browse }: { event: PublicGuestEvent; onSign: () => void; refresh: () => Promise<void>; browse: React.ReactNode }) {
-  const { bookGuestPlace } = useClub();
+function GuestRide({ event, onSign, onPass, refresh, browse }: { event: PublicGuestEvent; onSign: () => void; onPass: () => void; refresh: () => Promise<void>; browse: React.ReactNode }) {
+  const pass = useGuestEventPass();
+  const [remember, setRemember] = useState(false);
+  const [storageWarning, setStorageWarning] = useState('');
   const [booking, setBooking] = useState(false);
   const [booked, setBooked] = useState<{ riding: boolean; pillion: boolean; job: string | null } | null>(null);
   const [name, setName] = useState('');
@@ -138,7 +166,8 @@ function GuestRide({ event, onSign, refresh, browse }: { event: PublicGuestEvent
     setBusy(true);
     setError('');
     try {
-      await bookGuestPlace(event.rideId, input, event.jobs);
+      const result = await pass.reserve(event.rideId, input, remember);
+      setStorageWarning(result.storageWarning);
       setName('');
       setEmail('');
       setBooked({ riding: input.riding, pillion: input.pillion, job: input.job });
@@ -161,6 +190,8 @@ function GuestRide({ event, onSign, refresh, browse }: { event: PublicGuestEvent
         : `You’re on the helper list for ${booked.job}.`} This records your booking only; it does not record a payment, a declaration or arrival.</Body></Notice>
       {booked.riding ? <Body>Each rider and passenger needs their own ride declaration. An adult completes the existing guardian form for a child.</Body> : <Body>Check in with the organiser for your helper job on the day. If you also plan to ride, contact the club about a bike place.</Body>}
       {booked.riding && event.declarationAvailable ? <Button label="Continue to ride declaration" onPress={onSign} /> : null}
+      {storageWarning ? <Notice tone="warn">{storageWarning}</Notice> : null}
+      <Button label="Open your event pass" kind="secondary" onPress={onPass} />
     </> : booking && event.bookingOpen ? <Card>
       <H2>{riding ? 'Book a bike' : 'Offer to help'}</H2>
       <Field label={riding ? 'Rider’s name' : 'Your name'} value={name} onChangeText={setName} maxLength={80} editable={!busy} />
@@ -170,6 +201,9 @@ function GuestRide({ event, onSign, refresh, browse }: { event: PublicGuestEvent
         options={[...(riding ? [{ value: '', label: 'Just riding' }] : []), ...event.jobs.map(j => ({ value: j, label: j }))]}
         value={job ?? (riding ? '' : null)} onChange={v => { if (!busy) setJob(v || null); }} /> : null}
       <Small>Your name and email go to the people running this event. To change a booking, email the club; another submission will not replace it.</Small>
+      {pass.canRemember ? <><Toggle label="Remember this ride on this device" value={remember} onChange={value => { if (!busy) setRemember(value); }} />
+        <Small>Use this only on your own device. Anyone who can open this app on the device can see this pass.</Small></>
+        : <Small>Your pass stays in this session. Keep it open to return to your booking and guest meet-ups.</Small>}
       {error ? <Notice tone="warn">{error}</Notice> : null}
       <Button label={riding ? 'Book places' : 'Register to help'} busy={busy} disabled={busy} onPress={reserve} />
       <Button label="Back to event" kind="secondary" disabled={busy} onPress={() => { setBooking(false); setError(''); }} />
@@ -183,6 +217,7 @@ function GuestRide({ event, onSign, refresh, browse }: { event: PublicGuestEvent
     </>}
     {event.status === 'on' && !event.declarationAvailable ? <Notice title="Ride declaration not open"><Body style={noticeBody}>You can browse the event{event.bookingOpen ? ' and make a booking' : ''} independently. Check back for the declaration or ask the organiser at the ride desk.</Body></Notice> : null}
     <Button label="Check previous sign-in" kind="quiet" disabled={busy} onPress={onSign} />
+    {!booked ? <Button label="Your event pass" kind="secondary" disabled={busy} onPress={onPass} /> : null}
     <GuestContact />
     {busy ? null : browse}
   </Screen>;

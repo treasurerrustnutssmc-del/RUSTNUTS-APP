@@ -40,4 +40,6 @@ Improve guest entry/escape on Welcome, SignIn, Join and Pending. Reuse GuestChar
 
 ## Later slices remain separate
 
+Follow-up proof: root's 320px app check found mixed JSX strings inside Notice were rendered without a Text wrapper. All four affected guest notices now use explicit themed Body (14px, bone, 20px line height); scoped lint and typecheck passed, and root confirmed the helper result is visibly correct. No declaration wording changed. The separately authorised website consumer is now implemented locally in `../rustnutssmc`; see its same-date public-charity-journey plan for 75 passing website tests and synthetic desktop/390/320px browser proof. Both slices remain subject to root's independent review and rollout gates.
+
 Event passes/recovery, guest meet-up publication/RSVP, volunteer buddy consent/photos/assignment, event contact requests and optional notifications require the next scoped contracts. This slice creates or activates none of them and changes no existing declarations.

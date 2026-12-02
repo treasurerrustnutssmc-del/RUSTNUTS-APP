@@ -16,6 +16,7 @@ import * as act from './demoChatActions';
 import { demoSession } from '../reviewMode';
 import { DEMO_PREVIEWS, demoChatData, demoPastRides } from './demoChatData';
 import { DEMO_MEDIA } from './demoMedia';
+import { DemoBlockContext } from './demoBlockContext';
 
 const toNewMedia = (a: Attachment): Omit<MessageMedia, 'id' | 'messageId' | 'position'> =>
   a.kind === 'gif'
@@ -192,5 +193,5 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     refresh: async () => {},
   };
 
-  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+  return <ChatContext.Provider value={value}><DemoBlockContext.Provider value={chat.blocks}>{children}</DemoBlockContext.Provider></ChatContext.Provider>;
 }

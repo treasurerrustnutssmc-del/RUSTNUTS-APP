@@ -10,6 +10,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { handleSiteApi, LOGO_URL_LIFE_S, type PublicCharityRide, type PublicDocument, type PublicNews, type PublicRide, type PublicSitePhotoRow, type SponsorRow } from '../_shared/siteApi.ts';
+import { readGuestPassBody } from '../_shared/guestPassEndpoint.ts';
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -25,10 +26,20 @@ Deno.serve(async (req) => {
     auth: { persistSession: false },
   });
 
-  const body = req.method === 'POST' ? await req.json().catch(() => null) : null;
+  const body = req.method === 'POST' ? path.startsWith('/guest-pass/') ? await readGuestPassBody(req) : await req.json().catch(() => null) : null;
   const out = await handleSiteApi(
     { method: req.method, path, origin: req.headers.get('origin'), body },
     {
+      guestPass: {
+        hash: async token => {
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+          return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+        },
+        rpc: async (name, args) => {
+          const result = await admin.rpc(name, args);
+          return { data: result.data, error: result.error ? { message: result.error.message } : null };
+        },
+      },
       listSponsors: async () => {
         const r = await asAnon.rpc('list_sponsors');
         if (r.error) throw new Error(r.error.message);

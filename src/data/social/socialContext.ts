@@ -13,6 +13,7 @@ import type { PickedMedia } from '../../domain/chat';
 import type { ContentReport, OpenReportRef, ReportKind } from '../../domain/reports'; // Member content rules
 import type { Ride, RideRoute } from '../../domain/types';
 import type { FeedItem, MediaSource } from '../chat/chatContext';
+import type { HelpPost, HelpPostAction, HelpPostInput, HelpPostPage, HelpPostQuery } from '../../domain/social/helpPosts';
 
 export interface SocialContextValue {
   /** False until the first load arrives. */
@@ -24,6 +25,13 @@ export interface SocialContextValue {
   /** Photos and videos from today's date in earlier years, newest first (club_photos' rules). */
   photosOnThisDay: () => Promise<FeedItem[]>;
   // Who can help
+  /** Invalidates current help pages/details after a local change. Contains no member data. */
+  helpPostsRevision: number;
+  loadHelpPosts: (query: HelpPostQuery) => Promise<HelpPostPage>;
+  loadHelpPost: (id: string) => Promise<HelpPost | null>;
+  saveHelpPost: (input: HelpPostInput) => Promise<string>;
+  setHelpPostStatus: (id: string, action: HelpPostAction, expiresOn?: string, audienceChapterId?: string | null) => Promise<void>;
+  takeDownHelpPost: (id: string) => Promise<void>;
   skills: MemberSkills[];
   setSkills: (skills: HelpSkill[]) => Promise<void>;
   /** Every workshop, archived ones included. */

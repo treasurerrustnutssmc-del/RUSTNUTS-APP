@@ -1,7 +1,7 @@
 // Demo build: made-up social data held in memory. Every action goes through demoSocialActions,
 // which applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useContext, useState } from 'react';
 import { memberProblem } from '../../domain/chat';
 import { melbourneDate } from '../../domain/rides';
 import { useChat } from '../chat/ChatProvider';
@@ -11,12 +11,15 @@ import { demoSession } from '../reviewMode';
 import * as act from './demoSocialActions';
 import { demoSocialData } from './demoSocialData';
 import { SocialContext, type SocialContextValue } from './socialContext';
+import { DemoBlockContext } from '../chat/demoBlockContext';
 
 export function DemoSocialProvider({ children }: { children: React.ReactNode }) {
   const { data, me, today, demoClearBio } = useClub();
   // Seeded for the demo session's day, the same instant the club and the chats are built for.
   const [social, setSocial] = useState<act.SocialData>(() => demoSocialData(melbourneDate(demoSession.now().toISOString())));
-  const ctx = (): act.SocialCtx => ({ social, club: data, me, today });
+  const [helpPostsRevision, setHelpPostsRevision] = useState(0);
+  const allDemoBlocks = useContext(DemoBlockContext);
+  const ctx = (): act.SocialCtx => ({ social, club: data, me, today, blocks: allDemoBlocks, now: demoSession.now().toISOString() });
   // Kept the same between renders, so a screen that loads on change doesn't load forever.
   // Like the database: nothing from anyone you've blocked.
   const notApproved = memberProblem(me) !== null;
@@ -37,6 +40,12 @@ export function DemoSocialProvider({ children }: { children: React.ReactNode }) 
     birthdays: social.birthdays,
     setBirthday: async (month, day) => setSocial(act.setBirthday(ctx(), month, day)),
     photosOnThisDay,
+    helpPostsRevision,
+    loadHelpPosts: async (query) => act.loadHelpPosts(ctx(), query),
+    loadHelpPost: async (id) => act.loadHelpPost(ctx(), id),
+    saveHelpPost: async (input) => { const r = act.saveHelpPost(ctx(), input); setSocial(r.social); setHelpPostsRevision(v => v + 1); return r.id; },
+    setHelpPostStatus: async (id, action, expiresOn, chapterId) => { setSocial(act.setHelpPostStatus(ctx(), id, action, expiresOn, chapterId)); setHelpPostsRevision(v => v + 1); },
+    takeDownHelpPost: async (id) => { setSocial(act.takeDownHelpPost(ctx(), id)); setHelpPostsRevision(v => v + 1); },
     skills: social.skills,
     setSkills: async (skills) => setSocial(act.setSkills(ctx(), skills)),
     mechanics: social.mechanics,
@@ -133,6 +142,7 @@ export function DemoSocialProvider({ children }: { children: React.ReactNode }) 
     resolveContentReport: async (id, remove) => {
       const result = act.resolveContentReport(ctx(), id, remove);
       setSocial(result.social);
+      setHelpPostsRevision(v => v + 1);
       // Removing a reported profile clears the bio on the club's own data.
       if (result.club !== data) {
         const r = social.contentReports.find((x) => x.id === id);

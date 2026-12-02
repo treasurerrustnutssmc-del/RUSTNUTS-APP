@@ -5,6 +5,7 @@
 import { memberProblem } from '../../domain/chat';
 import {
   archiveProblem,
+  isAnyBoard,
   cleanMechanic,
   mechanicProblem,
   skillsProblem,
@@ -82,8 +83,11 @@ import {
 import type { ClubData, Member, Ride } from '../../domain/types';
 import type { FeedItem } from '../chat/chatContext';
 import { NotAllowedError } from '../clubContext';
+import { canReadHelpPost, cleanHelpPost, helpPostProblem, helpPostsPage, helpPostTransitionProblem, transitionHelpPost,
+  HELP_POST_GONE, HELP_POST_REMOVED, type HelpPost, type HelpPostAction, type HelpPostInput, type HelpPostQuery } from '../../domain/social/helpPosts';
 
 export interface SocialData {
+  helpPosts?: import('../../domain/social/helpPosts').HelpPost[];
   /** Shared birthdays only: taking one off removes it here (the database keeps a "not shared" row). */
   birthdays: Birthday[];
   /** Photos from earlier years, for On this day (the demo's chats only go back a fortnight). */
@@ -112,6 +116,8 @@ export interface SocialData {
 }
 
 export interface SocialCtx {
+  /** Internal synthetic block state, including both directions. Never a production block list. */
+  blocks?: import('../../domain/chat').Block[];
   social: SocialData;
   club: ClubData;
   me: Member | null;
@@ -124,6 +130,41 @@ export interface SocialCtx {
 const refuse = (problem: string | null) => {
   if (problem) throw new NotAllowedError(problem);
 };
+
+export function loadHelpPosts(ctx: SocialCtx, query: HelpPostQuery) {
+  return helpPostsPage(ctx.me, ctx.social.helpPosts ?? [], ctx.club.members, ctx.blocks ?? [], myOpenContentReports(ctx.me?.id, ctx.social), query, ctx.now ?? new Date().toISOString());
+}
+export function loadHelpPost(ctx: SocialCtx, id: string, hideReported = true): HelpPost | null {
+  const p = ctx.social.helpPosts?.find(x => x.id === id);
+  if (!p || !canReadHelpPost(ctx.me, p, ctx.club.members.find(m => m.id === p.ownerId), ctx.blocks ?? [])) return null;
+  return hideReported && myOpenContentReports(ctx.me?.id, ctx.social).some(r => r.kind === 'help_post' && r.targetId === id) ? null : p;
+}
+export function saveHelpPost(ctx: SocialCtx, input: HelpPostInput): { social: SocialData; id: string } {
+  const posts = ctx.social.helpPosts ?? [];
+  const existing = posts.find(p => p.id === input.id);
+  const at = ctx.now ?? new Date().toISOString();
+  refuse(helpPostProblem(ctx.me, input, existing, at));
+  const id = input.id ?? `help-${posts.length + 1}-${Date.now().toString(36)}`;
+  const content = cleanHelpPost(input);
+  const post: HelpPost = existing ? { ...existing, ...content, id, updatedAt: at } : {
+    ...content, id, ownerId: ctx.me!.id, status: 'open', createdAt: at, openedAt: at, updatedAt: at,
+    answeredAt: null, closedAt: null, takenDownAt: null,
+  };
+  return { id, social: { ...ctx.social, helpPosts: existing ? posts.map(p => p.id === id ? post : p) : [...posts, post] } };
+}
+export function setHelpPostStatus(ctx: SocialCtx, id: string, action: HelpPostAction, expiresOn?: string, audienceChapterId?: string | null): SocialData {
+  const p = ctx.social.helpPosts?.find(x => x.id === id);
+  const at = ctx.now ?? new Date().toISOString();
+  refuse(helpPostTransitionProblem(ctx.me, p, action, expiresOn, audienceChapterId, at));
+  return { ...ctx.social, helpPosts: (ctx.social.helpPosts ?? []).map(x => x.id === id ? transitionHelpPost(x, action, expiresOn, audienceChapterId, at) : x) };
+}
+export function takeDownHelpPost(ctx: SocialCtx, id: string): SocialData {
+  refuse(memberProblem(ctx.me));
+  const p = ctx.social.helpPosts?.find(x => x.id === id);
+  refuse(!p ? HELP_POST_GONE : p.ownerId !== ctx.me!.id && !isAnyBoard(ctx.me, ctx.club.positions) ? 'Only the member who posted it or the board can take it down.' : p.takenDownAt ? HELP_POST_REMOVED : null);
+  const at = ctx.now ?? new Date().toISOString();
+  return { ...ctx.social, helpPosts: (ctx.social.helpPosts ?? []).map(x => x.id === id ? { ...x, takenDownAt: at, updatedAt: at } : x) };
+}
 
 /** Shares (or changes) my birthday; two nulls take it off. */
 export function setBirthday(ctx: SocialCtx, month: number | null, day: number | null): SocialData {
@@ -213,10 +254,14 @@ export function takeDownListing(ctx: SocialCtx, id: string): SocialData {
 export function findReportTarget(
   kind: ReportKind,
   id: string,
-  social: Pick<SocialData, 'listings' | 'buildUpdates' | 'nominations' | 'mechanics'>,
+  social: Pick<SocialData, 'listings' | 'buildUpdates' | 'nominations' | 'mechanics' | 'helpPosts'>,
   club: Pick<ClubData, 'members'>,
 ): ReportTarget | undefined {
   const lines = (...parts: (string | null | undefined)[]) => parts.filter((p) => !!p).join('\n');
+  if (kind === 'help_post') {
+    const p = social.helpPosts?.find(x => x.id === id);
+    return p && { kind, id, authorId: p.ownerId, gone: !!p.takenDownAt, snapshot: lines(p.title, p.details, p.area) };
+  }
   if (kind === 'listing') {
     const l = social.listings.find((x) => x.id === id);
     return l && { kind, id, authorId: l.sellerId, gone: !!l.takenDownAt, snapshot: lines(l.title, l.details) };
@@ -239,7 +284,8 @@ export function findReportTarget(
 
 /** Reports something; hands back the report's id. Reporting again changes the reason of an open report. */
 export function reportContent(ctx: SocialCtx, kind: string, targetId: string, reason: string): { social: SocialData; id: string } {
-  const target = (REPORT_KINDS as readonly string[]).includes(kind) ? findReportTarget(kind as ReportKind, targetId, ctx.social, ctx.club) : undefined;
+  const readable = kind !== 'help_post' || !!loadHelpPost(ctx, targetId, false);
+  const target = readable && (REPORT_KINDS as readonly string[]).includes(kind) ? findReportTarget(kind as ReportKind, targetId, ctx.social, ctx.club) : undefined;
   refuse(reportContentProblem(ctx.me, kind, target, reason));
   const me = ctx.me!;
   const at = ctx.now ?? new Date().toISOString();
@@ -268,6 +314,7 @@ export function resolveContentReport(ctx: SocialCtx, id: string, remove: boolean
   let club = ctx.club;
   if (remove) {
     const t = report.targetId;
+    if (report.kind === 'help_post') social = { ...social, helpPosts: (social.helpPosts ?? []).map(p => p.id === t && !p.takenDownAt ? { ...p, takenDownAt: at, updatedAt: at } : p) };
     if (report.kind === 'listing') social = { ...social, listings: social.listings.map((l) => (l.id === t && !l.takenDownAt ? { ...l, takenDownAt: at } : l)) };
     if (report.kind === 'build_update') social = { ...social, buildUpdates: social.buildUpdates.map((u) => (u.id === t && !u.takenDownAt ? { ...u, takenDownAt: at } : u)) };
     if (report.kind === 'nomination') social = { ...social, nominations: social.nominations.map((n) => (n.id === t && !n.withdrawnAt ? { ...n, withdrawnAt: at } : n)) };

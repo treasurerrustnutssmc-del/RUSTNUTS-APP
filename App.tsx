@@ -5,6 +5,7 @@ import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'reac
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
+import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 // Stage 7: social extras
 import { SocialProvider } from './src/data/social/SocialProvider';
 // Lane E: ride comms
@@ -86,19 +87,21 @@ export default function App() {
   // A new mode gets a fresh set of providers, so nothing of the live club lingers in the review demo.
   const content = fontsReady && mode !== 'loading' ? (
     <ClubProvider key={mode}>
+      <GuestEventPassProvider>
       <ChatProvider>
         {/* Lane E: ride comms */}
         <RideVoiceProvider>
           {/* Stage 7: social extras */}
           <SocialProvider>
             <MemberBookmarksProvider>
-              <ToastProvider>
-                <Shell />
-              </ToastProvider>
+                <ToastProvider>
+                  <Shell />
+                </ToastProvider>
             </MemberBookmarksProvider>
           </SocialProvider>
         </RideVoiceProvider>
       </ChatProvider>
+      </GuestEventPassProvider>
     </ClubProvider>
   ) : null;
   return (

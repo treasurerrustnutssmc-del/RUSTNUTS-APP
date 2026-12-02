@@ -37,6 +37,7 @@ export type RootParams = {
   RideInTogether: { rideId: string };
   EditProfile: undefined;
   Saved: undefined;
+  MyPlans: undefined;
   SavedMessage: { messageId: string };
   DeleteAccount: undefined; // Delete my account
   AskClub: undefined; // Ask the club, the club assistant
@@ -75,6 +76,8 @@ export type RootParams = {
   // Charity ride sign-ups
   Charity: { rideId: string };
   GuestCharity: { rideId?: string } | undefined;
+  GuestEventPass: { rideId: string };
+  GuestMeetupReview: { rideId: string };
   RideParticipation: { rideId: string };
   ParticipationDesk: { rideId: string };
   RideIncidents: { rideId: string };
@@ -145,6 +148,9 @@ export type RootParams = {
   Birthday: undefined;
   OnThisDay: undefined;
   WhoCanHelp: undefined;
+  HelpPosts: undefined;
+  HelpPostDetail: { id: string };
+  HelpPostEdit: { id?: string };
   Mechanic: { mechanicId: string };
   EditMechanic: { mechanicId?: string } | undefined;
   MySkills: undefined;

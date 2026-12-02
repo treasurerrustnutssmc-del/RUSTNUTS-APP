@@ -317,7 +317,7 @@ export interface ClubContextValue {
   signUpCharity: (rideId: string, input: SignupInput) => Promise<void>;
   withdrawCharity: (rideId: string) => Promise<void>;
   /** Public guest reservations use the event's published helper jobs and shared capacity. */
-  bookGuestPlace: (rideId: string, input: import('../domain/websiteSignups').WebsiteSignupInput, jobs?: string[]) => Promise<void>;
+  bookGuestPlace: (rideId: string, input: import('../domain/websiteSignups').WebsiteSignupInput, jobs?: string[]) => Promise<string | void>;
   listGuestCharityEvents: (rideId?: string) => Promise<import('../domain/guestCharity').PublicGuestEvent[]>;
   /** Removes a sign-up that came from the club website (the ride's organisers). */
   removeWebsiteSignup: (id: string) => Promise<void>;

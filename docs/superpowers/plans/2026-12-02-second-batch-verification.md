@@ -16,6 +16,8 @@ This checkpoint adds private Saved routes/messages, public charity discovery and
 - Gallery at 320px and 390px: caption search, zero-results recovery, Clear, separate Posted year and Ride year filters, 2025 album filtering, an older empty album, and photo-to-chat-to-Back navigation. Server-side tests cover matches beyond the initial page; the small demo gallery itself does not prove that large-volume case.
 - Native iOS/Android rendering and live deployment checks remain release gates. The demo uses synthetic data only.
 
+Follow-up in the frozen batch-two demo: root cancelled a synthetic shop order, archived it, found it with Show archived cancelled orders, restored it, and verified it stayed out of Open orders and Home Needs you. Home's total fell from 11 to 10; unrelated legacy merch reminders remained. This does not establish the cause of the real Dysco reminder. Root also created a North-hosted Whole club + Supported ride with Guests welcome and verified the combined badge wraps inside its card at 320px, with the title and actions readable.
+
 ## Website and release boundary
 
 The separate `rustnutssmc` website branch consumes the same new guest-event and booking endpoints; its patch, tests and phone review are tracked separately. Rollout order remains migration, site-api, then clients. No migration was run on the hosted database, no real booking/member record was changed, and no store submission or public update was made. New native guest-pass storage dependencies are outside this checkpoint. Current branch push/commit is a review checkpoint, not evidence that members received an update.

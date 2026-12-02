@@ -18,7 +18,7 @@ The Linux-oriented runner was adapted in temporary files only for Windows Postgr
 
 Follow-up: additive migration `20271101090000_route_gpx_bom.sql` now explicitly rejects a remaining BOM after dropping the single permitted leading BOM. The existing failing assertion was retained. Four positional `rides` fixtures in `live_ride_test.sql` were changed to named fields to tolerate the new ride metadata; their assertions were retained. Independent review passed. The frozen first-batch schema plus this fix completed the full runner on local PostgreSQL 17.12: **ALL DATABASE CHECKS PASSED**, exit 0. Temporary runner adaptations and the resumed segments are recorded under `.codex/tmp/rustnuts-pg-checks/full-run-02`; canonical Linux CI is still pending a pull request.
 
-Root also verified the actual photo-to-chat-to-Back interaction: it returns to Photos without reopening the photo viewer. Remaining first-batch phone checks are the archive Restore control and the final 320px long ride-label wrapping.
+Root also verified the actual photo-to-chat-to-Back interaction: it returns to Photos without reopening the photo viewer. Follow-up checks in the frozen second-batch demo completed the archive Restore interaction and 320px combined North / Whole club / Supported badge wrapping. Restoring the cancelled order keeps it out of Open orders and Home Needs you. These checks used synthetic data only.
 
 ## Release boundaries
 
