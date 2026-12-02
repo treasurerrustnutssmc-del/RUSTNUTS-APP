@@ -14,6 +14,7 @@ create table public.informal_plan_answers (
  answer text not null check(answer in ('in','maybe','out')), updated_at timestamptz not null default now(), primary key(plan_id,member_id)
 );
 create index informal_plans_order on public.informal_plans(starts_at,id);
+create index informal_plans_audience_chapter on public.informal_plans(audience_chapter_id);
 create index informal_plan_answer_member on public.informal_plan_answers(member_id,plan_id);
 alter table public.informal_plans enable row level security;
 alter table public.informal_plan_answers enable row level security;

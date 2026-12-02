@@ -27,6 +27,8 @@ create table private.guest_meetup_publications (
 );
 create index guest_meetup_publications_ride on private.guest_meetup_publications(ride_id,offer_id);
 create index guest_meetup_publications_host on private.guest_meetup_publications(host_id);
+create index guest_meetup_publications_offer on private.guest_meetup_publications(offer_id);
+create index guest_meetup_publications_approver on private.guest_meetup_publications(approved_by);
 create table private.guest_meetup_rsvps (
   pass_request_id uuid primary key references private.guest_event_passes(request_id) on delete cascade,
   publication_id uuid not null references private.guest_meetup_publications(id) on delete cascade,

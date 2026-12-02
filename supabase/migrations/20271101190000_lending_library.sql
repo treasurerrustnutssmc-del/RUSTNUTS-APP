@@ -10,6 +10,7 @@ create table public.lending_items (
  revision integer not null default 1 check(revision>0), created_at timestamptz not null default clock_timestamp(), updated_at timestamptz not null default clock_timestamp()
 );
 create index lending_items_owner_page on public.lending_items(owner_id,created_at desc,id desc);
+create index lending_items_audience_chapter on public.lending_items(audience_chapter_id);
 create index lending_items_catalogue_page on public.lending_items(created_at desc,id desc) where state='listed' and taken_down_at is null;
 create table public.lending_loans (
  id uuid primary key default gen_random_uuid(), item_id uuid not null references public.lending_items(id) on delete cascade,

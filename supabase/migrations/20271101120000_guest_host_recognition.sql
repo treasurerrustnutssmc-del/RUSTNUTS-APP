@@ -9,6 +9,7 @@ create table private.guest_meetup_media (
  created_at timestamptz not null default clock_timestamp(), ready_at timestamptz, revoked_at timestamptz
 );
 create index guest_meetup_media_parent on private.guest_meetup_media(publication_id);
+create index guest_meetup_media_host on private.guest_meetup_media(host_id);
 create table private.guest_meetup_recognition (
  id uuid primary key, publication_id uuid not null references private.guest_meetup_publications(id) on delete cascade,
  portrait_id uuid not null unique references private.guest_meetup_media(id) on delete cascade,
@@ -19,6 +20,7 @@ create table private.guest_meetup_recognition (
  check(portrait_id<>bike_id)
 );
 create unique index guest_recognition_current_version on private.guest_meetup_recognition(publication_id) where withdrawn_at is null;
+create index guest_meetup_recognition_approver on private.guest_meetup_recognition(approved_by);
 alter table private.guest_meetup_media enable row level security;
 alter table private.guest_meetup_recognition enable row level security;
 revoke all on private.guest_meetup_media,private.guest_meetup_recognition from public,anon,authenticated,service_role;
