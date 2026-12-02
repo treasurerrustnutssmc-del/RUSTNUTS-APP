@@ -11,6 +11,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { handleSiteApi, LOGO_URL_LIFE_S, type PublicCharityRide, type PublicDocument, type PublicNews, type PublicRide, type PublicSitePhotoRow, type SponsorRow } from '../_shared/siteApi.ts';
 import { readGuestPassBody } from '../_shared/guestPassEndpoint.ts';
+import { RECOGNITION_BUCKET, RECOGNITION_URL_SECONDS } from '../_shared/guestRecognition.ts';
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -31,6 +32,11 @@ Deno.serve(async (req) => {
     { method: req.method, path, origin: req.headers.get('origin'), body },
     {
       guestPass: {
+        signPhoto: async path => {
+          const r = await admin.storage.from(RECOGNITION_BUCKET).createSignedUrl(path, RECOGNITION_URL_SECONDS);
+          if (r.error || !r.data) throw new Error();
+          return r.data.signedUrl;
+        },
         hash: async token => {
           const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
           return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -46,7 +52,7 @@ Deno.serve(async (req) => {
         return (r.data ?? []) as SponsorRow[];
       },
       listRides: async () => {
-        const r = await asAnon.rpc('public_rides');
+        const r = await asAnon.rpc('public_rides_labeled');
         if (r.error) throw new Error(r.error.message);
         return (r.data ?? []) as PublicRide[];
       },

@@ -29,6 +29,9 @@ import { ZoomablePhoto } from '../ui/ZoomablePhoto';
 import { GallerySearchForm } from '../ui/GallerySearchForm';
 import { Button, Card, Choices, ConfirmButton, Ionicons, ListRow, Notice, Row, Screen, Small } from '../ui/primitives';
 import { WebsitePhotosRow } from './sitePhotos';
+import { mediaBookmarkRef } from '../domain/memberBookmarks';
+import { SaveItemButton } from '../ui/SaveItemButton';
+import { SavedContentStatus, useSavedContent } from '../ui/useSavedContent';
 
 const COLUMNS = 3;
 const GAP = 3;
@@ -305,7 +308,7 @@ function PhotoPage({ item, width, height, onZoomed }: { item: FeedItem; width: n
 }
 
 /** Save, and for a gallery item its take-down, under the viewer. */
-function ViewerActions({ item, onOpenChat, onTakenDown }: { item: FeedItem; onOpenChat: (chatId: string) => void; onTakenDown: () => void }) {
+function ViewerActions({ item, onOpenChat, onTakenDown, savedEntry }: { item: FeedItem; onOpenChat: (chatId: string) => void; onTakenDown: () => void; savedEntry?: boolean }) {
   const chat = useChat();
   const { me, data } = useClub();
   const { crew } = useSitePhotos();
@@ -345,7 +348,7 @@ function ViewerActions({ item, onOpenChat, onTakenDown }: { item: FeedItem; onOp
       {note ? <Small style={{ color: colors.danger, textAlign: 'center' }}>{note}</Small> : null}
       <Row style={{ gap: space.sm, justifyContent: 'center', flexWrap: 'wrap' }}>
         <Button
-          label="Save"
+          label="Save to phone"
           kind="quiet"
           icon="download-outline"
           busy={busy}
@@ -353,6 +356,7 @@ function ViewerActions({ item, onOpenChat, onTakenDown }: { item: FeedItem; onOp
           onPress={save}
           accessibilityLabel={item.kind === 'video' ? 'Save this video to your phone' : 'Save this photo to your phone'}
         />
+        <SaveItemButton item={mediaBookmarkRef(item)} refreshOnFocus={!savedEntry} />
         {item.conversationId ? (
           <Button label="Open the chat" kind="quiet" icon="chatbubbles-outline" onPress={() => onOpenChat(item.conversationId as string)} />
         ) : null}
@@ -371,18 +375,31 @@ function ViewerActions({ item, onOpenChat, onTakenDown }: { item: FeedItem; onOp
   );
 }
 
-export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer'>) {
-  const [items, setItems] = useState(route.params.items);
+export function MediaViewerScreen(props: RootScreen<'MediaViewer'>) {
+  return props.route.params.saved ? <SavedMediaViewer key={`${props.route.params.saved.kind}:${props.route.params.saved.targetId}`} {...props} /> : <MediaViewerContent {...props} initialItems={props.route.params.items ?? []} />;
+}
+
+function SavedMediaViewer(props: RootScreen<'MediaViewer'>) {
+  const item = props.route.params.saved!;
+  const state = useSavedContent(item);
+  if (!state.value || (state.value.kind !== 'gallery_media' && state.value.kind !== 'chat_media'))
+    return <SavedContentStatus state={state} item={item} onClose={() => props.navigation.goBack()} />;
+  return <MediaViewerContent {...props} initialItems={[state.value.media]} />;
+}
+
+function MediaViewerContent({ route, navigation, initialItems }: RootScreen<'MediaViewer'> & { initialItems: FeedItem[] }) {
+  const [items, setItems] = useState(initialItems);
   const { data } = useClub();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [index, setIndex] = useState(route.params.index);
+  const [index, setIndex] = useState(route.params.index ?? 0);
+  const [actionsHeight, setActionsHeight] = useState(140);
   // While a photo is zoomed, a drag moves about the photo instead of swiping to the next one.
   const [zoomed, setZoomed] = useState(false);
   const current = items[index];
   // Family chat: Family know people by the chat's names (data.chatPeople), not the directory.
   const who = current ? [...data.members, ...(data.chatPeople ?? [])].find((m) => m.id === current.authorId) : undefined;
-  const pageHeight = height - insets.top - insets.bottom - 120;
+  const pageHeight = Math.max(80, height - insets.top - insets.bottom - 64 - actionsHeight);
   return (
     <View style={[styles.viewer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.viewerTop}>
@@ -399,7 +416,8 @@ export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer
         horizontal
         pagingEnabled
         scrollEnabled={!zoomed}
-        initialScrollIndex={route.params.index}
+        initialScrollIndex={route.params.index ?? 0}
+        style={{ flex: 1 }}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         keyExtractor={photoItemKey}
         showsHorizontalScrollIndicator={false}
@@ -418,9 +436,10 @@ export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer
         }
       />
       {current ? (
-        <ViewerActions
+        <View onLayout={event => setActionsHeight(event.nativeEvent.layout.height)}><ViewerActions
           key={photoItemKey(current)}
           item={current}
+          savedEntry={!!route.params.saved}
           onOpenChat={(chatId) => navigation.popTo('Chat', { chatId })}
           onTakenDown={() => {
             const left = items.filter((m) => photoItemKey(m) !== photoItemKey(current));
@@ -428,7 +447,7 @@ export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer
             setItems(left);
             setIndex(Math.min(index, left.length - 1));
           }}
-        />
+        /></View>
       ) : null}
     </View>
   );

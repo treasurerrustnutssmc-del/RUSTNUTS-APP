@@ -7,10 +7,10 @@ import { space } from '../theme';
 import { Button, Small } from './primitives';
 
 /** Private desired-state save. Errors remain next to the action that failed. */
-export function SaveItemButton({ item }: { item: BookmarkRef }) {
+export function SaveItemButton({ item, refreshOnFocus = true }: { item: BookmarkRef; refreshOnFocus?: boolean }) {
   const saved = useMemberBookmarks();
   const refresh = saved.refresh;
-  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => { if (refreshOnFocus) void refresh(); }, [refresh, refreshOnFocus]));
   const on = isBookmarked(saved, item);
   const pending = saved.pending.includes(bookmarkKey(item));
   return <View style={{ gap: space.xs, maxWidth: '100%' }}>

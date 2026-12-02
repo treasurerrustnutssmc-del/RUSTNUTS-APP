@@ -549,6 +549,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/public_rides_test.sql"
+"${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/public_ride_labels_test.sql"
 
 # Rides made in the app (save_ride, set_ride_called_off), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_app_rides" >/dev/null
@@ -875,5 +876,20 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
+
+# New reader/writer lifecycles use separate fixtures on the full current schema.
+for feature in guest_host_recognition repeat_ride saved_source_extensions; do
+  database="rustnuts_${feature}"
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for f in "$ROOT"/supabase/migrations/*.sql; do
+    "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
+  if [[ "$feature" == guest_host_recognition ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_host_recognition_concurrency_test.sql"
+  fi
+done
 
 echo 'ALL DATABASE CHECKS PASSED'

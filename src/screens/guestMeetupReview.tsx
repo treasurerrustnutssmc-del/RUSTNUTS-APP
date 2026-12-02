@@ -11,6 +11,9 @@ import { melbourneDateShown, melbourneTime } from '../domain/rides';
 import { newClientRef } from '../domain/shopCart';
 import type { RootScreen } from '../navigation/types';
 import { Body, Button, Card, ConfirmButton, Field, H2, Notice, Screen, Small } from '../ui/primitives';
+import type { RecognitionReview } from '../domain/guestHostRecognition';
+import { HostRecognitionEditor, RecognitionReviewCard } from './guestHostRecognition';
+import { loadGuestMeetupReviewParts } from '../data/guestMeetupReviewLoad';
 
 export function GuestMeetupReviewScreen({ route }: RootScreen<'GuestMeetupReview'>) {
   const club = useClub();
@@ -22,6 +25,8 @@ function MeetupReview({ rideId }: { rideId: string }) {
   const club = useClub(); const api = useGuestEventPass();
   const ride = club.data.rides.find(r => r.id === rideId);
   const [rows, setRows] = useState<GuestMeetupReview[] | null>(null);
+  const [recognitions, setRecognitions] = useState<RecognitionReview[]>([]);
+  const [photosFailed, setPhotosFailed] = useState(false);
   const [offers, setOffers] = useState<RideInOffer[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,12 +44,12 @@ function MeetupReview({ rideId }: { rideId: string }) {
   const refresh = useCallback(async () => {
     if (writing.current) return;
     const version = ++request.current; const current = latest.current;
-    setRows(null); setOffers([]); setAttendees({}); setError(''); setNow(Date.now());
+    setRows(null); setRecognitions([]); setPhotosFailed(false); setOffers([]); setAttendees({}); setError(''); setNow(Date.now());
     const selected = current.data.rides.find(r => r.id === rideId);
     if (!selected || !isApprovedMember(current.me)) return;
     try {
-      const [reviews, meetings] = await Promise.all([api.review(rideId), listRideIns(current.isDemo, { data: current.data, me: current.me, ride: selected })]);
-      if (version === request.current) { setRows(reviews); setOffers(meetings); }
+      const result = await loadGuestMeetupReviewParts(() => api.review(rideId), () => listRideIns(current.isDemo, { data: current.data, me: current.me, ride: selected }), () => api.recognition.review(rideId));
+      if (version === request.current) { setRows(result.reviews); setOffers(result.meetings); setRecognitions(result.pictures); setPhotosFailed(result.photosFailed); }
     } catch (e) { if (version === request.current) setError(e instanceof Error ? e.message : 'Couldn’t load guest meet-ups. Try again.'); }
   }, [api, rideId, setAttendees, setError]);
   useFocusEffect(useCallback(() => { void refresh(); return () => { request.current++; }; }, [refresh]));
@@ -62,6 +67,7 @@ function MeetupReview({ rideId }: { rideId: string }) {
     <H2>Welcome event guests</H2><Body strong>{ride.title}</Body>
     <Small>Your member meet-up stays private until you offer the details below and a charity organiser approves them. Guests see only the approved host name, place, departure and contact guidance.</Small>
     {error ? <Notice tone="warn">{error}</Notice> : null}
+    {photosFailed ? <Notice tone="warn">Guest photos could not be checked. You can still manage meet-up details and guest parties. Refresh to retry photos.</Notice> : null}
     {notice ? <Notice>{notice}</Notice> : null}
     {rows === null && !error ? <Body>Checking meet-ups…</Body> : null}
     {ownOffer && rows !== null ? <Card>
@@ -81,6 +87,7 @@ function MeetupReview({ rideId }: { rideId: string }) {
       <H2>{row.place}</H2><Body>{row.hostName}</Body><Small>{melbourneDateShown(row.departsAt)} · {melbourneTime(row.departsAt)} Melbourne time</Small>
       {row.contactText ? <Body>{row.contactText}</Body> : null}
       <Small>{row.status === 'pending' ? 'Waiting for organiser approval' : row.status === 'approved' ? 'Approved for booked guests' : 'Unavailable to guests'}</Small>
+      {recognitions.filter(r => r.publicationId === row.id).map(r => <RecognitionReviewCard key={r.id} row={r} name={row.hostName} organiser={organiser} disabled={busy} act={act} />)}
       {organiser && row.status === 'pending' ? <Button label="Approve these exact details" disabled={busy} onPress={() => act(() => api.approve(rideId, row.id))} /> : null}
       {row.status !== 'unavailable' ? <ConfirmButton label="Withdraw guest meet-up" confirmLabel="Withdraw this meet-up" disabled={busy}
         confirmNote="Guests will lose these meeting details. Their event bookings stay unchanged." onConfirm={() => act(() => api.withdraw(rideId, row.id))} /> : null}
@@ -97,6 +104,7 @@ function MeetupReview({ rideId }: { rideId: string }) {
         } }
       }} />
       {attendees[row.id] ? attendees[row.id].length ? attendees[row.id].map((party, index) => <Body key={index}>{party.displayName} · {party.people} {party.people === 1 ? 'person' : 'people'}</Body>) : <Small>No guest parties are joining this meet-up.</Small> : null}
+      {row.hostId === club.me!.id && row.status !== 'unavailable' ? <HostRecognitionEditor publication={row.id} disabled={busy} onSaved={refresh} /> : null}
     </Card>)}
     <Button label="Refresh guest meet-ups" kind="secondary" disabled={busy} onPress={refresh} />
     {organiser ? <Card><H2>Revoke a lost guest pass</H2><Small>Ask for the booking reference shown on the guest’s pass. Revoking it removes access and meet-up attendance; the event booking stays on the list.</Small>

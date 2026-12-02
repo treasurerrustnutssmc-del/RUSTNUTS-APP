@@ -16,6 +16,10 @@ Deno.serve(async (req) => {
   });
   try {
     const result = await purgeAll({
+      sweep: async () => {
+        const r = await db.rpc('sweep_guest_meetup_media');
+        if (r.error) throw new Error('Guest photo cleanup is unavailable.');
+      },
       take: async (limit) => {
         const r = await db.rpc('purge_take', { p_limit: limit });
         if (r.error) throw new Error(r.error.message);

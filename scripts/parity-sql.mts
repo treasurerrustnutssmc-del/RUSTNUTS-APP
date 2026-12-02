@@ -646,12 +646,13 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 
 const call = (c: ParityCase & Record<string, any>): string => {
   if (c.action === 'guestMeetupApprove') return `public.approve_guest_meetup(${id('r','guest-parity')},${id('gp','guest-parity')})`;
+  if (c.action === 'guestRecognitionApprove') return `public.approve_guest_meetup_recognition(${id('gp','guest-parity')},${id('gr','guest-parity')})`;
   if (c.action === 'helpPostRead') return `pg_temp.help_read(${id('hp','help-parity')},${c.openOnly ? 'true' : 'false'})`;
   if (c.action === 'helpPostChange') return `public.set_help_post_status(${id('hp','help-parity')},jsonb_build_object('action',${q(c.change)},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))})${c.newAudience === undefined ? '' : ` || jsonb_build_object('audience_chapter_id',${chapter(c.newAudience === 'club' ? null : c.newAudience)})`})`;
   if (c.action === 'helpPostReport') return `public.report_content('help_post',${id('hp','help-parity')},'Not on')`;
   if (c.action === 'helpPostRemove') return `public.take_down_help_post(${id('hp','help-parity')})`;
   if (c.action === 'helpPostSave') return `public.save_help_post(jsonb_build_object('id',${c.edit ? id('hp','help-parity') : 'null'},'kind','request','category','tools','skill',null,'title','A hand with a bike','details','','area',null,'audience_chapter_id',${chapter(c.audience === 'club' ? null : c.audience ?? 'west')},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))}))`;
-  if (c.action === 'setBookmark') return `public.set_member_bookmark(${q(c.kind)}, ${id(c.kind === 'route' ? 'rt' : 'msg', c.target)}, ${c.saved})`;
+  if (c.action === 'setBookmark') return `public.set_member_bookmark(${q(c.kind)}, ${id(c.kind === 'route' ? 'rt' : c.kind === 'document' ? 'doc' : c.kind === 'listing' ? 'listing' : 'msg', c.target)}, ${c.saved})`;
   if (SHOP_ACTIONS.has(String(c.action))) return shopCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   if (ADMIN_CASE_ACTIONS.has(String(c.action))) return adminCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   const audit = auditCall(resolveCase(c, today) as ParityCase & Record<string, any>);
@@ -1448,11 +1449,15 @@ for (const c of fx.cases) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
-  if (c.action === 'guestMeetupApprove') {
+  if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
     sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);
     sql(`insert into public.charity_rides(ride_id,cause,jobs,website) values(${id('r','guest-parity')},'Public cause',array[]::text[],${c.unpublished ? 'false' : 'true'});`);
     sql(`insert into private.ride_in_offers(id,ride_id,host_id,place,departs_at) values(${id('go','guest-parity')},${id('r','guest-parity')},${id('m',c.hostChanged ? 'gravel' : 'spanner')},${q(c.placeChanged ? 'Changed place' : 'Public station')},now()+interval '9 days');`);
     sql(`insert into private.guest_meetup_publications(id,ride_id,offer_id,host_id,host_name,place,departs_at,contact_text,withdrawn_at) values(${id('gp','guest-parity')},${id('r','guest-parity')},${id('go','guest-parity')},${id('m','spanner')},'Host','Public station',now()+interval '9 days','',${c.withdrawn ? 'now()' : 'null'});`);
+    if (c.action === 'guestRecognitionApprove') {
+      for (const kind of ['portrait','bike']) sql(`insert into private.guest_meetup_media(id,publication_id,host_id,kind,path,content_hash,width,height,byte_size,ready_at) values(${id('gm',kind)},${id('gp','guest-parity')},${id('m','spanner')},${q(kind)},${q(kind+'.jpg')},repeat('a',64),80,60,200,${c.photoMissing && kind === 'bike' ? 'null' : 'now()'});`);
+      sql(`insert into private.guest_meetup_recognition(id,publication_id,portrait_id,bike_id,description,withdrawn_at) values(${id('gr','guest-parity')},${id('gp','guest-parity')},${id('gm','portrait')},${id('gm','bike')},'Blue bike',${c.photoWithdrawn ? 'now()' : 'null'});`);
+    }
   }
   if (String(c.action).startsWith('helpPost')) {
     const owner = String(c.owner ?? 'spanner');

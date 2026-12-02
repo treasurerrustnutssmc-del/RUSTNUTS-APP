@@ -10,6 +10,7 @@ import * as business from './businessActions';
 import * as planning from './planningActions'; // Ride planning extras
 import * as charity from './charityActions'; // Charity ride sign-ups
 import * as rides from './rideActions'; // Rides made in the app
+import { createRepeatRideDemo, listDemoPastRides, demoRepeatSource } from './repeatRideDemo';
 import * as busExtras from './busExtrasActions'; // Rusty Bus extras
 import * as act from './demoActions';
 import { buildDemoData, DEMO_ROUTE_GPX, demoTodayClubRide, demoTodayRide } from './demoData';
@@ -44,6 +45,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
   // The routes' GPX files, by route id, apart from the club data as the database keeps them.
   const routeFiles = useRef(new Map(Object.entries(DEMO_ROUTE_GPX)));
+  const repeatCreation = useRef(createRepeatRideDemo());
   const today = useClubToday(); // the club's day, wherever the phone is, moving on at Melbourne midnight
   // Acting roles: the club as it stands today, a stint past its until date ended. Every action,
   // guard and screen reads these rows, so writing them back is the demo's lazy close.
@@ -235,6 +237,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     registerHub: async (rideId, input) => keep(planning.registerHub(fresh(), rideId, input)),
     withdrawHub: async (rideId) => keep(planning.withdrawHub(fresh(), rideId)),
     // Rides made in the app
+    listPastRides: async (cursor) => listDemoPastRides(fresh(), cursor),
+    repeatRideSource: async (id) => demoRepeatSource(fresh(), id),
+    repeatRide: async (attempt) => {
+      const result = repeatCreation.current(fresh(), attempt);
+      keep(result.data);
+      return result.id;
+    },
     saveRide: async (input, id) => {
       const result = rides.saveRide(fresh(), input, id);
       keep(result.data);

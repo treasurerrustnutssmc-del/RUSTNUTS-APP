@@ -17,6 +17,8 @@ import { demoSession } from '../reviewMode';
 import { DEMO_PREVIEWS, demoChatData, demoPastRides } from './demoChatData';
 import { DEMO_MEDIA } from './demoMedia';
 import { DemoBlockContext } from './demoBlockContext';
+import { bookmarkTarget } from '../../domain/memberBookmarks';
+import { sourceMedia } from '../memberBookmarksContent';
 
 const toNewMedia = (a: Attachment): Omit<MessageMedia, 'id' | 'messageId' | 'position'> =>
   a.kind === 'gif'
@@ -76,6 +78,11 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       const conversation = withParent(chat.conversations.find(item => item.id === message?.conversationId), chat.conversations);
       return !message || message.removedAt || readProblem(me, conversation, club) || reportedMessageIds.includes(messageId) ||
         myBlocks.some(block => block.blockedId === message.authorId) ? null : message;
+    },
+    lookupMedia: async ref => {
+      const sources = { club, conversations: chat.conversations, messages: chat.messages, gallery: chat.gallery,
+        blocks: chat.blocks, reportedMessageIds, today };
+      return bookmarkTarget(me, ref, sources) ? sourceMedia(ref, sources) : null;
     },
     hasOlder: () => false,
     pageLoaded: () => true,

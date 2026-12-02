@@ -125,7 +125,7 @@ begin
   update public.members set approval = 'pending' where id = secretary;
   assert pg_temp.bookmark_list(secretary) = '[]';
   assert pg_temp.bookmark_try(secretary, format('select public.set_member_bookmark(''message'', %L, false)', board_message)) is null, 'revoked member can remove own reference';
-  assert pg_temp.bookmark_try(rider, 'select public.set_member_bookmark(''unknown'', gen_random_uuid(), true)') = 'Choose a route or message to save.';
+  assert pg_temp.bookmark_try(rider, 'select public.set_member_bookmark(''unknown'', gen_random_uuid(), true)') = 'Choose an item to save.';
   assert pg_temp.bookmark_try(rider, 'select public.set_member_bookmark(''route'', null, true)') = 'Choose an item to save.';
 end $$;
 rollback;

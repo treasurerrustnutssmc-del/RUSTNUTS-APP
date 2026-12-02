@@ -9,6 +9,7 @@ import type { BusInput } from '../domain/bus';
 import type { HubInput, RegisterInput } from '../domain/hubs'; // Ride planning extras
 import type { CharityInput, SignupInput } from '../domain/charity'; // Charity ride sign-ups
 import type { RideInput } from '../domain/newRide'; // Rides made in the app
+import type { PastRide, PastRideCursor, RepeatRideAttempt, RepeatRideSource } from '../domain/repeatRide';
 import type { CostInput, KmInput } from '../domain/busLog'; // Rusty Bus extras
 import type { ActionItemInput, MeetingInput } from '../domain/meetings';
 import type { Casting, VoteInput } from '../domain/votes';
@@ -304,6 +305,10 @@ export interface ClubContextValue {
   // Rides made in the app
   /** Makes a ride (no id) or changes a ride made in the app; resolves to the ride's id. */
   saveRide: (input: RideInput, id?: string) => Promise<string>;
+  listPastRides: (cursor: PastRideCursor | null) => Promise<PastRide[]>;
+  repeatRideSource: (id: string) => Promise<RepeatRideSource>;
+  /** Confirmed id before refreshing; retries use the same reviewed attempt. */
+  repeatRide: (attempt: RepeatRideAttempt) => Promise<string>;
   /** Calls an app ride off (off true) or puts it back on. */
   setRideCalledOff: (id: string, off: boolean) => Promise<void>;
   /** Takes a calendar ride over: it becomes a ride made in the app, and the calendar sync leaves it alone. */

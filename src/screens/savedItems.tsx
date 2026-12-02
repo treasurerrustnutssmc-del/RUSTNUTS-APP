@@ -20,7 +20,7 @@ export function SavedItemsScreen({ navigation }: RootScreen<'Saved'>) {
   const refresh = saved.refresh;
   const { me } = useClub();
   const insets = useSafeAreaInsets();
-  const [filter, setFilter] = useState<'all' | BookmarkKind>('all');
+  const [filter, setFilter] = useState<'all' | BookmarkKind | 'pictures'>('all');
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const active = useRef(false);
@@ -36,34 +36,43 @@ export function SavedItemsScreen({ navigation }: RootScreen<'Saved'>) {
       if (!active.current) return;
       if (!target) { setError('That item is no longer available. You can remove it from Saved.'); await saved.refresh(); return; }
       if (target.kind === 'route') navigation.navigate('Route', { routeId: target.targetId });
-      else navigation.navigate('SavedMessage', { messageId: target.targetId });
+      else if (target.kind === 'message') navigation.navigate('SavedMessage', { messageId: target.targetId });
+      else if (target.kind === 'document') navigation.navigate('Document', { id: target.targetId, saved: true });
+      else if (target.kind === 'listing') navigation.navigate('Listing', { listingId: target.targetId, saved: true });
+      else if (target.kind === 'gallery_media' || target.kind === 'chat_media') navigation.navigate('MediaViewer', { saved: { kind: target.kind, targetId: target.targetId } });
     } catch (cause) {
       if (active.current) { setError((cause as Error).message); await saved.refresh(); }
     } finally { if (active.current) setOpening(null); }
   };
-  const entries = !saved.loading && saved.entries ? saved.entries.filter(entry => filter === 'all' || entry.kind === filter) : [];
+  const entries = !saved.loading && saved.entries ? saved.entries.filter(entry => filter === 'all' || entry.kind === filter ||
+    (filter === 'pictures' && (entry.kind === 'gallery_media' || entry.kind === 'chat_media'))) : [];
   return <View style={styles.screen}>
     <FlatList data={entries} keyExtractor={bookmarkKey} refreshing={saved.loading} onRefresh={saved.refresh}
       contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.xxl }]}
       ListHeaderComponent={<Stack>
         <Body>Only you see your Saved items.</Body>
-        {me?.status === 'family' ? null : <Choices value={filter} onChange={setFilter}
-          options={[{ value: 'all', label: 'All' }, { value: 'route', label: 'Routes' }, { value: 'message', label: 'Messages' }]} />}
+        <Choices value={filter} onChange={setFilter} options={me?.status === 'family' ?
+          [{ value: 'all', label: 'All' }, { value: 'message', label: 'Messages' }, { value: 'pictures', label: 'Pictures' }] :
+          [{ value: 'all', label: 'All' }, { value: 'route', label: 'Routes' }, { value: 'message', label: 'Messages' },
+            { value: 'document', label: 'Documents' }, { value: 'pictures', label: 'Pictures' }, { value: 'listing', label: 'Swap' }]} />
         {saved.error || error ? <Notice tone="warn" title="Couldn’t open Saved">{error ?? saved.error}</Notice> : null}
         {saved.error || error ? <Button label="Try again" kind="secondary" onPress={() => { setError(null); void saved.refresh(); }} /> : null}
       </Stack>}
       ListEmptyComponent={saved.loading ? <Small>Checking your Saved items…</Small> : saved.error ? undefined :
         <Notice title={saved.entries?.length ? 'Nothing in this filter' : 'Keep it for later'}>
           {saved.entries?.length ? 'Choose another filter to see your other Saved items.' :
-            me?.status === 'family' ? 'Tap a message in Family chat, then choose Save for later.' : 'Choose Save for later on a route or tap a chat message to save it here.'}
+            me?.status === 'family' ? 'Choose Save for later on a Family chat message, photo or video.' : 'Choose Save for later on a route, message, document, picture or Swap listing.'}
         </Notice>}
       renderItem={({ item }) => <View style={styles.item}>
-        <Small>{item.kind === 'route' ? 'Route' : 'Message'}{item.target?.archived ? ' · Archived' : ''}</Small>
+        <Small>{item.kind === 'route' ? 'Route' : item.kind === 'message' ? 'Message' : item.kind === 'document' ? 'Document' :
+          item.kind === 'listing' ? 'Swap listing' : item.target?.mediaKind === 'video' ? 'Video' : 'Picture'}
+          {item.target?.archived ? ' · Archived' : item.target?.status ? ` · ${item.target.status}` : ''}</Small>
         <H2>{item.target?.title ?? 'Item unavailable'}</H2>
         {item.target?.excerpt ? <Body>{item.target.excerpt}</Body> : !item.target ?
           <Small>It was removed or you can no longer access it.</Small> : null}
-        <Row style={{ gap: space.sm }}>
-          {item.target ? <Button label={item.kind === 'route' ? 'Open route' : 'Read message'} icon="open-outline" kind="secondary" size="small"
+        <Row style={{ gap: space.sm, flexWrap: 'wrap' }}>
+          {item.target ? <Button label={item.kind === 'route' ? 'Open route' : item.kind === 'message' ? 'Read message' :
+            item.kind === 'document' ? 'Read document' : item.kind === 'listing' ? 'Open listing' : item.target.mediaKind === 'video' ? 'Open video' : 'Open picture'} icon="open-outline" kind="secondary" size="small"
             busy={opening === bookmarkKey(item)} disabled={opening !== null} onPress={() => void open(item)} /> : null}
           <Button label="Remove from Saved" icon="bookmark-outline" kind="quiet" size="small"
             busy={saved.pending.includes(bookmarkKey(item))} onPress={() => void saved.set(item, false)} />

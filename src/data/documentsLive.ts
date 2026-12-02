@@ -1,7 +1,9 @@
 // The live database's club_documents() read (snake_case JSON) as the app's document library.
 // Versions come without their text; the bodies loaded so far (by version id) are put back in.
 
-import type { ApprovingBody, ClubData, DocumentKind } from '../domain/types';
+import type { ApprovingBody, ClubData, DocumentKind, Member } from '../domain/types';
+import { markReviewedProblem, signDocumentProblem } from '../domain/documents';
+import { NotAllowedError } from './clubContext';
 
 export interface DocumentsJson {
   documents: {
@@ -41,3 +43,27 @@ export function toDocuments(json: DocumentsJson | null, bodies: Record<string, s
 
 /** Texts loaded this session, by version id. A version never changes, so they stay good. */
 export const loadedBodies: Record<string, string> = {};
+
+/** A Saved reader can have newer metadata than the provider; actions check the current library too. */
+export async function currentDocumentActionProblem(action: 'sign' | 'review', me: Member | null, targetId: string,
+  data: ClubData, today: string, read: () => Promise<DocumentsJson | null>): Promise<string | null> {
+  const current = { ...data, ...toDocuments(await read(), {}) };
+  return action === 'sign' ? signDocumentProblem(me, targetId, current, today) : markReviewedProblem(me, targetId, current, today);
+}
+
+/** An awaited preflight must never lend the initiating member's intent to a later auth session. */
+export async function runOwnedDocumentAction(memberId: string | null, currentOwner: () => { userId: string | null; generation: number },
+  preflight: () => Promise<string | null>, write: () => Promise<void>): Promise<void> {
+  const owner = currentOwner();
+  const assertOwner = () => {
+    const current = currentOwner();
+    if (!memberId || owner.userId !== memberId || current.userId !== owner.userId || current.generation !== owner.generation) {
+      throw new NotAllowedError('Your account changed. Open this document again.');
+    }
+  };
+  assertOwner();
+  const problem = await preflight();
+  assertOwner();
+  if (problem) throw new NotAllowedError(problem);
+  await write(); // No await between the ownership check and dispatch.
+}

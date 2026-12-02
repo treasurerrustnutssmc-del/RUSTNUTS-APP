@@ -2,10 +2,11 @@ import type { GuestPassReceipt, GuestPassState } from '../domain/guestEventPass'
 import type { WebsiteSignupInput } from '../domain/websiteSignups';
 import { GUEST_PASS_ERRORS } from '../../supabase/functions/_shared/guestPassEndpoint';
 import type { GuestPassCredential } from './guestPassCredentials';
+import type { RecognitionLink } from '../domain/guestHostRecognition';
 export function createGuestEventPassApi(base: string, request: typeof fetch = fetch) {
   async function post(path: string, credential: GuestPassCredential, extra: object = {}) {
     let response: Response;
-    let result: { ok?: boolean; error?: string; receipt?: GuestPassReceipt; state?: GuestPassState | null };
+    let result: { ok?: boolean; error?: string; receipt?: GuestPassReceipt; state?: GuestPassState | null; photo?: RecognitionLink };
     try {
       response = await request(base + '/functions/v1/site-api/guest-pass/' + path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
@@ -18,6 +19,11 @@ export function createGuestEventPassApi(base: string, request: typeof fetch = fe
     return result;
   }
   return {
+    photo: async (credential: GuestPassCredential, publication: string, recognition: string, media: string): Promise<RecognitionLink> => {
+      const result = await post('photo', credential, { publication, recognition, media });
+      if (!result.photo) throw new Error('These guest photos are unavailable. Refresh and try again.');
+      return result.photo;
+    },
     book: async (credential: GuestPassCredential, signup: WebsiteSignupInput): Promise<GuestPassReceipt> => {
       const result = await post('book', credential, { request: credential.requestId, signup });
       if (!result.receipt || result.receipt.rideId !== credential.rideId) throw new Error('Couldn’t confirm your booking. Check your event pass before retrying.');

@@ -184,7 +184,7 @@ export function FamilyMeScreen({ navigation }: TabScreen<'Me'>) {
       </Card>
 
       <Card style={{ padding: 0, gap: 0 }}>
-        <ListRow left={<IconBadge icon="bookmark-outline" />} title="Saved" subtitle="Your messages for later"
+        <ListRow left={<IconBadge icon="bookmark-outline" />} title="Saved" subtitle="Your messages and pictures for later"
           onPress={() => navigation.navigate('Saved')} />
         <ListRow
           last

@@ -19,6 +19,7 @@ import type {
 import { runDemoAction, type DemoAction } from './demoActions';
 import { rideInDetailsProblem } from '../domain/rideInTogether';
 import { guestMeetupManagerProblem } from '../domain/guestEventPass';
+import { recognitionApprovalProblem } from '../domain/guestHostRecognition';
 import { bookmarkProblem, type BookmarkKind } from '../domain/memberBookmarks';
 import { settleActing } from '../domain/acting'; // Acting roles
 // Stage 4
@@ -776,7 +777,7 @@ function demoAnswerOf(c: ParityCase): string | null {
   const data = c.noRoadRules ? { ...fixed, roadRules: [], roadRulesSignoffs: [] } : fixed;
   const me = data.members.find((m) => m.id === c.as) ?? null;
   try {
-    if (c.action === 'guestMeetupApprove') {
+    if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
       const now = new Date().toISOString();
       const ride = { ...data.rides[0], id: 'guest-parity', category: 'west' as const, source: 'app' as const, website: true,
         startsAt: new Date(Date.now() + 864000000).toISOString(), endsAt: null, allDay: false, cancelledAt: null };
@@ -787,7 +788,9 @@ function demoAnswerOf(c: ParityCase): string | null {
         departsAt: departure, contactText: '', approved: false, withdrawn: c.withdrawn === true };
       const context = { ...data, rides: [...data.rides, ride], charityRides: [...(data.charityRides ?? []),
         { rideId: ride.id, cause: 'Public cause', about: '', jobs: [], places: null, closesOn: null, website: c.unpublished !== true }] };
-      return guestMeetupManagerProblem('approve', me, ride, context, publication, offer, now);
+      const problem = guestMeetupManagerProblem('approve', me, ride, context, publication, offer, now);
+      if (c.action === 'guestRecognitionApprove') return recognitionApprovalProblem(problem === null || problem === 'That guest meet-up is unavailable.', problem === null, !c.photoWithdrawn && !c.photoMissing);
+      return problem;
     }
     if (String(c.action).startsWith('helpPost')) {
       const now = `${today}T01:00:00.000Z`;
@@ -818,7 +821,8 @@ function demoAnswerOf(c: ParityCase): string | null {
     if (c.action === 'setBookmark') {
       const chat = fixtureChat();
       return bookmarkProblem(me, { kind: c.kind as BookmarkKind, targetId: String(c.target) }, c.saved === true,
-        { club: data, conversations: chat.conversations, messages: chat.messages, blocks: chat.blocks, reportedMessageIds: [] });
+        { club: data, conversations: chat.conversations, messages: chat.messages, blocks: chat.blocks, reportedMessageIds: [],
+          listings: fixtureSocial(today).listings, reportedListingIds: [], today });
     }
     if (c.action === 'offerRideIn') {
       const ride = data.rides.find(r => r.id === c.ride)!;

@@ -81,6 +81,18 @@ export interface PublicRide {
   location: string | null;
   notes: string | null;
   cancelled_at: string | null;
+  labels?: string[];
+  host_category?: string | null;
+  guests_welcome?: boolean;
+}
+
+/** Only the deliberate public projection may leave this endpoint. */
+function publicRideFields(r: PublicRide): PublicRide {
+  return { id: r.id, title: r.title, starts_at: r.starts_at, ends_at: r.ends_at, all_day: r.all_day,
+    category: r.category, location: r.location, notes: r.notes, cancelled_at: r.cancelled_at,
+    ...(Array.isArray(r.labels) ? { labels: r.labels.filter(x => ['north','west','club','supported','non_nuts'].includes(x)) } : {}),
+    ...(r.host_category !== undefined ? { host_category: r.host_category === 'north' || r.host_category === 'west' ? r.host_category : null } : {}),
+    ...(r.guests_welcome !== undefined ? { guests_welcome: r.guests_welcome === true } : {}) };
 }
 
 export interface PublicCharityRide {
@@ -182,7 +194,7 @@ export interface SiteApiDeps {
   guestPass?: GuestPassEndpointDeps;
   /** public.list_sponsors() as anon. */
   listSponsors: () => Promise<SponsorRow[]>;
-  /** public.public_rides() as anon. */
+  /** public.public_rides_labeled() as anon; older injected adapters may omit added metadata. */
   listRides: () => Promise<PublicRide[]>;
   /** A signed URL for a logo in the sponsor-logos bucket, or null when it won't sign. */
   signLogo: (path: string) => Promise<string | null>;
@@ -327,7 +339,7 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
   if (path === '/rides') {
     if (req.method !== 'GET') return reply(405, { error: 'GET the rides.' });
     try {
-      return reply(200, { rides: await deps.listRides() }, { 'cache-control': SPONSORS_CACHE });
+      return reply(200, { rides: (await deps.listRides()).map(publicRideFields) }, { 'cache-control': SPONSORS_CACHE });
     } catch {
       return reply(503, { error: 'The ride list is not available just now.' }, { 'cache-control': 'no-store' });
     }

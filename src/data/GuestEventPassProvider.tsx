@@ -14,8 +14,19 @@ import { canRememberGuestPass, guestPassCrypto, guestPassStorage } from './guest
 import { listRideIns } from './rideInTogether';
 import { demoSession } from './reviewMode';
 import { friendlyError, supabase } from './supabase';
+import { createGuestHostRecognitionApi } from './guestHostRecognitionApi';
+import type { RecognitionPhoto, RecognitionReview, RecognitionLink } from '../domain/guestHostRecognition';
 
 interface ContextValue {
+  photo(rideId: string, publication: string, recognition: string, media: string): Promise<RecognitionLink>;
+  recognition: {
+    prepare(publication: string, request: string, kind: 'portrait' | 'bike', bytes: Uint8Array): Promise<RecognitionPhoto>;
+    propose(publication: string, request: string, portrait: string, bike: string, description: string, consent: boolean): Promise<void>;
+    review(rideId: string): Promise<RecognitionReview[]>;
+    approve(publication: string, recognition: string): Promise<void>;
+    withdraw(publication: string, recognition: string): Promise<void>;
+    photo(publication: string, recognition: string, media: string): Promise<RecognitionLink>;
+  };
   canRemember: boolean;
   known(): Promise<string[]>;
   reserve: ReturnType<typeof createGuestPassController>['reserve'];
@@ -39,8 +50,8 @@ function PassSession({ children }: { children: React.ReactNode }) {
   const club = useClub();
   // A stable service input, read only by asynchronous actions, never while constructing the API.
   const [source] = useState(() => clubSource(club));
-  useLayoutEffect(() => { source.update(club); }, [club, source]);
   const [api] = useState(() => createPassApi(club.isDemo, source.read));
+  useLayoutEffect(() => { source.update(club); api.sourceChanged(); }, [club, source, api]);
   return <Context.Provider value={api}>{children}</Context.Provider>;
 }
 export function useGuestEventPass() { const value = useContext(Context); if (!value) throw new Error('Guest event pass provider missing'); return value; }
@@ -50,8 +61,9 @@ function clubSource(initial: ReturnType<typeof useClub>) {
   return { read: () => current, update: (next: typeof initial) => { current = next; } };
 }
 
-function createPassApi(isDemo: boolean, read: () => ReturnType<typeof useClub>): ContextValue {
+function createPassApi(isDemo: boolean, read: () => ReturnType<typeof useClub>): ContextValue & { sourceChanged(): void } {
     const live = createGuestEventPassApi(SUPABASE_URL);
+    const liveRecognition = createGuestHostRecognitionApi(SUPABASE_URL, async () => (await supabase().auth.getSession()).data.session?.access_token ?? null);
     const demo = createDemoGuestPass({
       data: () => read().data, now: () => new Date().toISOString(), hash: guestPassCrypto.sha256,
       book: async (rideId, input: WebsiteSignupInput) => {
@@ -79,6 +91,25 @@ function createPassApi(isDemo: boolean, read: () => ReturnType<typeof useClub>):
       return result.data as T;
     }
     return {
+      sourceChanged: () => { if (isDemo) demo.sourceChanged(); },
+      photo: async (rideId, publication, version, media) => transport.photo(await credential(rideId), publication, version, media),
+      recognition: {
+        prepare: (publication, request, kind, bytes) => isDemo ? demo.recognition.prepare(read().me, publication, request, kind, bytes) : liveRecognition.prepare(publication, request, kind, bytes),
+        propose: async (publication, request, portrait, bike, description, consent) => {
+          if (isDemo) await demo.recognition.propose(read().me, publication, request, portrait, bike, description, consent);
+          else await rpc('propose_guest_meetup_recognition', { p_publication: publication, p_request: request, p_portrait: portrait, p_bike: bike, p_description: description, p_consent: consent });
+        },
+        review: rideId => isDemo ? demo.recognition.review(read().me, rideId) : rpc('guest_meetup_recognition_review', { p_ride: rideId }),
+        approve: async (publication, version) => {
+          if (isDemo) await demo.recognition.approve(read().me, publication, version);
+          else await rpc('approve_guest_meetup_recognition', { p_publication: publication, p_recognition: version });
+        },
+        withdraw: async (publication, version) => {
+          if (isDemo) await demo.recognition.withdraw(read().me, publication, version);
+          else await rpc('withdraw_guest_meetup_recognition', { p_publication: publication, p_recognition: version });
+        },
+        photo: (publication, version, media) => isDemo ? demo.recognition.memberPhoto(read().me, publication, version, media) : liveRecognition.read(publication, version, media),
+      },
       canRemember: !isDemo && canRememberGuestPass,
       known: async () => [...new Set([...controller.known(), ...(index ? await index.list() : [])])],
       reserve: controller.reserve, credential: controller.credential, forget: controller.forget,

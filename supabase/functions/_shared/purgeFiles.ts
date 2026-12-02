@@ -15,6 +15,8 @@ export interface FailedFile {
 }
 
 export interface PurgeDeps {
+  /** Optional recognition sweep; account deletion queues must still drain if it fails. */
+  sweep?: () => Promise<void>;
   /** Up to `limit` queued files, marked taken by the database. */
   take: (limit: number) => Promise<QueuedFile[]>;
   /** Deletes the paths from the bucket. A path Storage no longer has is not an error. Throws when the call fails. */
@@ -24,6 +26,7 @@ export interface PurgeDeps {
 }
 
 export interface PurgeResult {
+  sweepFailed?: boolean;
   rounds: number;
   removed: number;
   failed: number;
@@ -58,6 +61,7 @@ function errorText(e: unknown): string {
 
 export async function purgeAll(deps: PurgeDeps): Promise<PurgeResult> {
   const result: PurgeResult = { rounds: 0, removed: 0, failed: 0 };
+  if (deps.sweep) { try { await deps.sweep(); } catch { result.sweepFailed = true; } }
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const files = await deps.take(TAKE);
     if (files.length === 0) break;

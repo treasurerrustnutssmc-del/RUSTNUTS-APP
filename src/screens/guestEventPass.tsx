@@ -9,6 +9,7 @@ import { melbourneDateShown, melbourneTime } from '../domain/rides';
 import type { RootScreen } from '../navigation/types';
 import { openLink } from '../ui/openLink';
 import { Body, Button, Card, Choices, ConfirmButton, Field, H2, Notice, Screen, Small } from '../ui/primitives';
+import { GuestHostRecognition } from './guestHostRecognition';
 
 export function GuestEventPassScreen({ route, navigation }: RootScreen<'GuestEventPass'>) {
   const { rideId } = route.params;
@@ -70,6 +71,7 @@ export function GuestEventPassScreen({ route, navigation }: RootScreen<'GuestEve
           <H2>{meetup.place}</H2><Body>Meet {meetup.hostName}</Body>
           <Small>{melbourneDateShown(meetup.departsAt)} · {melbourneTime(meetup.departsAt)} Melbourne time</Small>
           {meetup.contactText ? <Body>{meetup.contactText}</Body> : null}
+          {meetup.recognition ? <GuestHostRecognition rideId={rideId} meetup={meetup} /> : null}
           <Button label={state.meetup?.id === meetup.id ? 'Update my party' : state.meetup ? 'Meet this group instead' : 'Meet this group'} busy={busy} disabled={busy}
             onPress={() => change(() => api.join(rideId, meetup.id, true, name, Number(people)))} />
         </Card>)}

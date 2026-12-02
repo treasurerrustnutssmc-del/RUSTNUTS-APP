@@ -23,6 +23,7 @@ import { saveCharityProblem, signupProblem, withdrawCharityProblem } from '../do
 import { saveCharityArgs, signUpCharityArgs } from './charityLive'; // Charity ride sign-ups
 import { callOffProblem, putBackProblem, RIDE_GONE, saveRideProblem, takeOverProblem } from '../domain/newRide'; // Rides made in the app
 import { saveRideArgs, setRideCalledOffArgs, setRideLegsArgs, takeOverRideArgs } from './rideLive';
+import { loadPastRides, loadRepeatRideSource, saveRepeatRide } from './repeatRideApi';
 import { setLegsProblem } from '../domain/rideLegs'; // Rides made in the app
 import { bookGuestPlace } from './guestBooking';
 import { listGuestCharityEvents } from './guestCharityApi';
@@ -112,10 +113,9 @@ import { reportPdfBytes } from './reportPdfFile';
 import { addBoardFileProblem, BF_BIG, BF_UPLOAD, boardFileKind, boardFileName, boardFilePath, removeBoardFileProblem } from '../domain/boardFiles';
 import { boardFileBytes } from './boardFilePick';
 import {
-  cleanDocumentInput, cleanVersionInput, createDocumentProblem, markReviewedProblem, publishVersionProblem, recordApprovalProblem,
-  signDocumentProblem,
+  cleanDocumentInput, cleanVersionInput, createDocumentProblem, publishVersionProblem, recordApprovalProblem,
 } from '../domain/documents'; // Stage 5C
-import { loadedBodies } from './documentsLive'; // Stage 5C
+import { currentDocumentActionProblem, loadedBodies, runOwnedDocumentAction, type DocumentsJson } from './documentsLive'; // Stage 5C
 // Stage 5D: board and admin
 import * as conduct from '../domain/conduct';
 import * as merch from '../domain/merch';
@@ -161,6 +161,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Whose data is on screen, the signed-in person, and whether it's the saved copy (read in callbacks). */
   const showing = useRef<string | null>(null);
   const currentUser = useRef<string | null>(null);
+  const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
   const showSaved = useCallback((uid: string, saved: { data: ClubData; savedAt: string }) => {
@@ -245,6 +246,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       const uid = startupUser(s.session?.user.id ?? null, error, await clubCache.lastUser());
       if (cancelled) return;
       setUserId(uid);
+      if (uid !== currentUser.current) authGeneration.current++;
       currentUser.current = uid;
       setAuthEmail(s.session?.user.email ?? null);
       // Open on the copy saved on the phone while the fresh load comes in.
@@ -262,7 +264,10 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       // Lane E: offline. A renewed login matters only when signal is back after opening on the saved copy.
       if (event === 'TOKEN_REFRESHED' && !onSavedCopy.current) return;
       const uid = session?.user.id ?? null;
-      if (uid !== currentUser.current) setSavedAt(null);
+      if (uid !== currentUser.current) {
+        authGeneration.current++;
+        setSavedAt(null);
+      }
       currentUser.current = uid;
       setUserId(uid);
       setAuthEmail(session?.user.email ?? null);
@@ -275,6 +280,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     });
     return () => {
       cancelled = true;
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- Invalidate the latest action when the auth subscription ends; this is not a node ref.
+      authGeneration.current++;
       sub.subscription.unsubscribe();
     };
   }, [reload, showSaved, forget]);
@@ -319,6 +326,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Signing out, or after deleting the account: nothing of theirs stays on the phone. */
   const leave = async () => {
     forget(); // Lane E: offline
+    authGeneration.current++;
     currentUser.current = null;
     setUserId(null); // Lane E: offline
     setJustApplied(false);
@@ -1045,6 +1053,9 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       await after();
     },
     // Rides made in the app
+    listPastRides: (cursor) => loadPastRides(supabase(), cursor),
+    repeatRideSource: (id) => loadRepeatRideSource(supabase(), id),
+    repeatRide: (attempt) => saveRepeatRide(supabase(), attempt),
     saveRide: async (input, id) => {
       const existing = id === undefined ? undefined : data.rides.find((r) => r.id === id);
       deny(signedInProblem(visibleMe));
@@ -1304,13 +1315,17 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       await after();
     },
     markDocumentReviewed: async (documentId) => {
-      deny(markReviewedProblem(visibleMe, documentId, data, today));
-      ok(await supabase().rpc('mark_document_reviewed', { p_document: documentId }));
+      await runOwnedDocumentAction(visibleMe?.id ?? null, () => ({ userId: currentUser.current, generation: authGeneration.current }),
+        () => currentDocumentActionProblem('review', visibleMe, documentId, data, today,
+          async () => ok(await supabase().rpc('club_documents')).data as DocumentsJson | null),
+        async () => { ok(await supabase().rpc('mark_document_reviewed', { p_document: documentId })); });
       await after();
     },
     signDocument: async (versionId) => {
-      deny(signDocumentProblem(visibleMe, versionId, data, today));
-      ok(await supabase().rpc('sign_document', { p_version: versionId }));
+      await runOwnedDocumentAction(visibleMe?.id ?? null, () => ({ userId: currentUser.current, generation: authGeneration.current }),
+        () => currentDocumentActionProblem('sign', visibleMe, versionId, data, today,
+          async () => ok(await supabase().rpc('club_documents')).data as DocumentsJson | null),
+        async () => { ok(await supabase().rpc('sign_document', { p_version: versionId })); });
       await after();
     },
     loadDocumentBody: async (versionId) => {

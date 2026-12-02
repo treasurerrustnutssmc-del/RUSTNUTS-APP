@@ -2,6 +2,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { FeedItem } from '../data/chat/chatContext';
+import type { BookmarkMediaRef } from '../domain/memberBookmarks';
 import type { PickedMedia } from '../domain/chat';
 import type { CrewRole, PositionRole } from '../domain/types';
 import type { NeedsYouKind } from '../domain/boardLayout';
@@ -64,13 +65,15 @@ export type RootParams = {
   PickRoute: { rideId: string };
   // ride briefings
   Briefing: { rideId: string };
+  RidePreparation: { rideId: string };
   EditBriefing: { rideId: string };
   PlanRide: { rideId: string };
   CallRide: { rideId: string };
   Hub: { rideId: string };
   EditHub: { rideId: string };
   // Rides made in the app: a new ride, or changing one made in the app
-  EditRide: { rideId?: string; nextLegOf?: string } | undefined;
+  EditRide: { rideId?: string; nextLegOf?: string; repeatOf?: string } | undefined;
+  PastRides: undefined;
   // Rides ridden in legs: linking rides as the legs of one trip
   RideLegs: { rideId: string };
   // Charity ride sign-ups
@@ -140,7 +143,7 @@ export type RootParams = {
   /** From a ride wall: the ride, which may be older than the album picker's 30 days. */
   AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string } | undefined;
   RideWall: { rideId: string };
-  MediaViewer: { items: FeedItem[]; index: number };
+  MediaViewer: { items?: FeedItem[]; index?: number; saved?: BookmarkMediaRef };
   // Website-and-app task 23: club photos on the website
   WebsitePhotos: undefined;
   PickWebsitePhoto: undefined;
@@ -155,7 +158,7 @@ export type RootParams = {
   EditMechanic: { mechanicId?: string } | undefined;
   MySkills: undefined;
   SwapSell: undefined;
-  Listing: { listingId: string };
+  Listing: { listingId: string; saved?: boolean };
   EditListing: { listingId?: string } | undefined;
   Builds: undefined;
   BuildThread: { bikeId: string };
@@ -213,7 +216,7 @@ export type RootParams = {
   Documents: undefined;
   BoardFiles: undefined;
   BoardFolder: { chapterId: string | null; role: PositionRole | null };
-  Document: { id: string; version?: string };
+  Document: { id: string; version?: string; saved?: boolean };
   NewDocument: undefined;
   PublishDocument: { id: string };
   DocumentApproval: { versionId: string };

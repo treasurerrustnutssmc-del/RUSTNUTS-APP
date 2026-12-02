@@ -9,6 +9,8 @@ import { useChat } from '../data/chat/ChatProvider';
 import { PickProblem, pickMedia } from '../data/chat/media';
 import { useClub } from '../data/ClubStore';
 import { useSocial } from '../data/social/SocialProvider';
+import { SaveItemButton } from '../ui/SaveItemButton';
+import { SavedContentStatus, useSavedContent } from '../ui/useSavedContent';
 import type { MediaSource } from '../data/chat/chatContext';
 import type { PickedMedia } from '../domain/chat';
 import { formatAuDate } from '../domain/dates';
@@ -269,20 +271,29 @@ function PhotoPager({ listing }: { listing: Listing }) {
   );
 }
 
-export function ListingScreen({ route, navigation }: RootScreen<'Listing'>) {
+export function ListingScreen(props: RootScreen<'Listing'>) {
+  return props.route.params.saved ? <SavedListing key={props.route.params.listingId} {...props} /> : <ListingContent key={props.route.params.listingId} {...props} />;
+}
+function SavedListing(props: RootScreen<'Listing'>) {
+  const item = { kind: 'listing' as const, targetId: props.route.params.listingId };
+  const state = useSavedContent(item);
+  if (state.value?.kind !== 'listing') return <SavedContentStatus state={state} item={item} />;
+  return <ListingContent {...props} loadedListing={state.value.listing} />;
+}
+function ListingContent({ route, navigation, loadedListing }: RootScreen<'Listing'> & { loadedListing?: Listing }) {
   const { me, data } = useClub();
   const { ready, listings, markListingSold, takeDownListing } = useSocial();
   const chat = useChat();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!ready) {
+  if (!ready && !loadedListing) {
     return (
       <Screen>
         <ActivityIndicator color={colors.redText} />
       </Screen>
     );
   }
-  const l = listings.find((x) => x.id === route.params.listingId);
+  const l = loadedListing ?? listings.find((x) => x.id === route.params.listingId);
   const blocked = !!l && chat.blocks.some((b) => (b.blockerId === me?.id && b.blockedId === l.sellerId) || (b.blockerId === l.sellerId && b.blockedId === me?.id));
   if (!l || l.takenDownAt || !me || blocked) {
     return (
@@ -310,15 +321,16 @@ export function ListingScreen({ route, navigation }: RootScreen<'Listing'>) {
       <Card>
         <H2>{l.title}</H2>
         <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
-          {l.soldAt ? <Chip label="Sold" tone="bone" /> : null}
+          {l.soldAt ? <Chip label={l.kind === 'wanted' ? 'Found' : 'Sold'} tone="bone" /> : null}
           <Chip label={priceLabel(l)} tone={l.kind === 'sell' ? 'red' : l.kind === 'wanted' ? 'redOutline' : 'steel'} />
           {l.kind === 'sell' ? <Chip label="For sale" tone="steel" /> : null}
         </View>
         {l.details ? <Body selectable>{l.details}</Body> : null}
         <KeyValue label={l.kind === 'wanted' ? 'Wanted by' : 'Listed by'} value={sellerLine(l, data)} />
         <KeyValue label="Listed" value={listedOn(l)} />
-        {l.soldAt ? <KeyValue label="Sold" value={formatAuDate(melbourneDate(l.soldAt))} /> : null}
+        {l.soldAt ? <KeyValue label={l.kind === 'wanted' ? 'Found' : 'Sold'} value={formatAuDate(melbourneDate(l.soldAt))} /> : null}
       </Card>
+      {me.approval === 'approved' && me.status !== 'family' ? <SaveItemButton item={{ kind: 'listing', targetId: l.id }} refreshOnFocus={!route.params.saved} /> : null}
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
 

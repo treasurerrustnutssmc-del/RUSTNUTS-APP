@@ -5,6 +5,8 @@
 import { rideLabelText } from '../domain/rideLabels';
 import { RecentRideIncidents } from './rideIncidents';
 import { PastParticipationDesks } from './participationDesk';
+import { repeatSourceProblem } from '../domain/repeatRide';
+import { canPrepareRide } from '../domain/ridePreparation';
 import { canRecordRideIncident } from '../domain/rideIncidents';
 import React, { useId, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -230,12 +232,13 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
           {managesAnyCategory(me, data) ? (
             <Card style={{ padding: 0, gap: 0 }}>
               <ListRow
-                last
                 left={<IconBadge icon="add-circle-outline" tone="red" />}
                 title="New ride"
                 subtitle={<Text style={styles.metaTime}>Put a ride on, for members and the website</Text>}
                 onPress={() => navigation.navigate('EditRide')}
               />
+              <ListRow last left={<IconBadge icon="repeat-outline" />} title="Past rides" subtitle="Choose a ride to do again"
+                onPress={() => navigation.navigate('PastRides')} />
             </Card>
           ) : null}
           <Disclosure title={RIDE_TOOLS.title} summary={RIDE_TOOLS.summary} open={toolsOpen} onToggle={() => setToolsOpen((o) => !o)}>
@@ -685,6 +688,8 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
           <Button label="Ride in together" accessibilityLabel="Ride in together" icon="people-outline" kind="secondary" onPress={() => navigation.navigate('RideInTogether', { rideId: ride.id })} />
         ) : null}
         {ride.notes ? <Body selectable>{ride.notes}</Body> : null}
+        {repeatSourceProblem(me, ride, data) === null ? <Button label="Do this again" icon="repeat-outline" kind="secondary"
+          onPress={() => navigation.navigate('EditRide', { repeatOf: ride.id })} /> : null}
         {/* Rides made in the app: Change, Call it off, Put it back on */}
         {mayChange || mayCallOff || mayPutBack ? (
           <Row style={{ gap: space.sm, flexWrap: 'wrap' }}>
@@ -872,6 +877,9 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
         onChoose={() => navigation.navigate('PickRoute', { rideId: ride.id })}
         onReplay={() => navigation.navigate('RideReplay', { rideId: ride.id })}
       />
+
+      {canPrepareRide(me, ride, data) ? <Button label="Ride preparation" kind="secondary" icon="list-outline"
+        onPress={() => navigation.navigate('RidePreparation', { rideId: ride.id })} /> : null}
 
       <BriefingSection
         ride={ride}

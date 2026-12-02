@@ -3,7 +3,7 @@
 // calendar. The rules and words are in src/domain/newRide.ts; the database applies the same ones.
 
 import { primaryRideCategory, rideLabels, toggleRideLabel } from '../domain/rideLabels';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { formatAuDate, parseAuDate, typeDate, weekday } from '../domain/dates';
@@ -16,6 +16,9 @@ import { melbourneHhmm } from '../domain/business';
 import { lastDay, melbourneDate } from '../domain/rides';
 import { legsOf, linkableRides, nextLegDraft, setLegsProblem, tripAfterSave } from '../domain/rideLegs';
 import { typeTime } from '../domain/ridePlan';
+import { repeatRideDraft, repeatRideProblem, repeatSourceProblem, type RepeatRideAttempt, type RepeatRideSource } from '../domain/repeatRide';
+import { RepeatRideLoader, RepeatRideReview, RepeatedStops } from './repeatRide';
+import { createRepeatSession, createRepeatSubmission, reviewedRepeat, type RepeatRideSession } from './repeatRideUi';
 import type { RideCategory } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,34 +48,65 @@ function useAction() {
   return { busy, error, setError, run };
 }
 
-export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'>) {
-  const { me, data, saveRide, setRideLegs } = useClub();
+export function EditRideScreen(props: RootScreen<'EditRide'>) {
+  const repeatOf = props.route.params?.repeatOf;
+  if (repeatOf) {
+    if (props.route.params?.rideId || props.route.params?.nextLegOf) return <Screen><Notice tone="warn">Open Do this again from the original ride.</Notice></Screen>;
+    return <RepeatRideEditor key={repeatOf} {...props} sourceId={repeatOf} />;
+  }
+  return <EditRideForm {...props} />;
+}
+
+/** The request survives source loading and authority presentation changes for this mounted screen. */
+function RepeatRideEditor(props: RootScreen<'EditRide'> & { sourceId: string }) {
+  const { me } = useClub();
+  const [session] = useState(() => createRepeatSession(me?.id ?? null, props.sourceId));
+  return <RepeatRideLoader rideId={props.sourceId}>{source => <EditRideForm {...props} repeatSource={source} repeatSession={session} />}</RepeatRideLoader>;
+}
+
+function EditRideForm({ route: nav, navigation, repeatSource, repeatSession }: RootScreen<'EditRide'> & { repeatSource?: RepeatRideSource; repeatSession?: RepeatRideSession }) {
+  const { me, data, saveRide, setRideLegs, repeatRide, refresh } = useClub();
   const toast = useToast();
   const rideId = nav.params?.rideId;
   const ride = rideId ? data.rides.find((r) => r.id === rideId) : undefined;
   // Start the next leg: a new ride filled in from the trip it follows, linked as its next leg on save.
   const nextLegOf = !rideId ? nav.params?.nextLegOf : undefined;
   const draft = nextLegOf && data.rides.some((r) => r.id === nextLegOf) ? nextLegDraft(nextLegOf, data) : null;
+  const repeated = repeatSource ? repeatRideDraft(repeatSource) : null;
   const allowed = RIDE_CATEGORIES.filter((c) => managesCategory(me, c, data));
   const ownSlug = data.chapters.find((c) => c.id === me?.chapterId)?.slug;
   const firstCategory: RideCategory =
-    (draft && allowed.includes(draft.category) ? draft.category : null) ?? allowed.find((c) => c === ownSlug) ?? allowed[0] ?? 'club';
+    repeated?.category ?? (draft && allowed.includes(draft.category) ? draft.category : null) ?? allowed.find((c) => c === ownSlug) ?? allowed[0] ?? 'club';
 
-  const [title, setTitle] = useState(ride?.title ?? draft?.title ?? '');
+  const [title, setTitle] = useState(ride?.title ?? repeated?.title ?? draft?.title ?? '');
   const [allDay, setAllDay] = useState(ride?.allDay ?? false);
   const [dateText, setDateText] = useState(ride ? formatAuDate(melbourneDate(ride.startsAt)) : draft?.dateIso ? formatAuDate(draft.dateIso) : '');
   const [timeText, setTimeText] = useState(ride && !ride.allDay ? melbourneHhmm(ride.startsAt) : '');
   const [hasEnd, setHasEnd] = useState(!!ride?.endsAt);
   const [endDateText, setEndDateText] = useState(ride?.endsAt ? formatAuDate(ride.allDay ? lastDay(ride) : melbourneDate(ride.endsAt)) : '');
   const [endTimeText, setEndTimeText] = useState(ride?.endsAt && !ride.allDay ? melbourneHhmm(ride.endsAt) : '');
-  const [labels, setLabels] = useState<RideCategory[]>(ride ? rideLabels(ride) : draft?.labels ?? [firstCategory]);
+  const [labels, setLabels] = useState<RideCategory[]>(ride ? rideLabels(ride) : repeated?.labels ?? draft?.labels ?? [firstCategory]);
   const category = primaryRideCategory(labels) ?? firstCategory;
-  const [guestsWelcome, setGuestsWelcome] = useState(ride?.guestsWelcome ?? draft?.guestsWelcome ?? false);
-  const [location, setLocation] = useState(ride?.location ?? '');
-  const [notes, setNotes] = useState(ride?.notes ?? '');
-  const [website, setWebsite] = useState(ride?.website ?? true);
+  const [guestsWelcome, setGuestsWelcome] = useState(ride?.guestsWelcome ?? repeated?.guestsWelcome ?? draft?.guestsWelcome ?? false);
+  const [location, setLocation] = useState(ride?.location ?? repeated?.location ?? '');
+  const [notes, setNotes] = useState(ride?.notes ?? repeated?.notes ?? '');
+  const [website, setWebsite] = useState(ride?.website ?? repeated?.website ?? true);
+  const [copyRoute, setCopyRoute] = useState(false);
+  const [copyStops, setCopyStops] = useState(false);
+  const [review, setReview] = useState<RepeatRideAttempt | null>(() => repeatSession?.submission.state.attempt ?? null);
+  const [submission] = useState(() => repeatSession?.submission ?? createRepeatSubmission());
+  const [repeatBusy, setRepeatBusy] = useState(false);
   const { busy, error, setError, run } = useAction();
+  const savedRideId = submission.state.savedId;
+  const repeatProblem = repeatSource && repeatSession ? repeatSession.accessProblem(me, repeatSource, data) : null;
+  useEffect(() => {
+    const savedRide = savedRideId ? data.rides.find(r => r.id === savedRideId) : undefined;
+    if (savedRide && !repeatProblem && repeatSourceProblem(me, savedRide, data) === null) navigation.replace('RideDetail', { rideId: savedRide.id });
+  }, [savedRideId, repeatProblem, me, data, navigation]);
 
+  // Keep hooks, review and the submission session mounted while access is absent. No private draft is rendered.
+  if (repeatProblem) return <Screen><Notice tone="warn">{repeatProblem}</Notice>
+    <Small>This draft stays on this screen. If creation has started, its request is kept until access is restored.</Small></Screen>;
   if (!me) return null;
   if (rideId && !ride) {
     return (
@@ -135,8 +169,35 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
       if (!ride) navigation.replace('RideDetail', { rideId: id });
     }, () => { if (ride) navigation.goBack(); });
 
+  const reviewDraft = () => {
+    if (!repeatSource) return;
+    setError(null);
+    try {
+      const built = input();
+      const choices = { routeId: copyRoute ? repeatSource.routeId : null, copyStops, planUpdatedAt: copyStops ? repeatSource.planUpdatedAt : null };
+      const problem = repeatRideProblem(me, repeatSource, built, choices, data, nowIso());
+      if (problem) throw new Error(problem);
+      setReview(reviewedRepeat(repeatSource, built, choices));
+    } catch (e) { setError((e as Error).message); }
+  };
+  const createRepeated = async () => {
+    if (!review || repeatBusy || submission.state.busy) return;
+    setRepeatBusy(true); setError(null);
+    try {
+      const id = await submission.submit(review, repeatRide);
+      if (id) await refresh();
+    } catch (e) { setError((e as Error).message); }
+    finally { setRepeatBusy(false); }
+  };
+  if (repeatSource && review) return <RepeatRideReview source={repeatSource} attempt={review}
+    busy={repeatBusy} uncertain={submission.state.uncertain} savedId={savedRideId} error={error}
+    onCreate={() => void createRepeated()} onEdit={() => { setReview(null); setError(null); }} />;
+
   return (
-    <Screen>
+    <Screen key="draft">
+      {repeatSource ? <Notice title={`New ride from ${repeatSource.ride.title}`}>
+        Set a new date and time, then review the details. The original ride stays as it is. Leaving this screen discards this draft.
+      </Notice> : null}
       {draft && nextLegOf ? (
         <Notice title={`Leg ${draft.legNo}`}>
           {`Once saved, this ride becomes leg ${draft.legNo}, after ${draft.after}. Check the date and set the start time.`}
@@ -237,7 +298,7 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
           onChangeText={set(setNotes)}
           multiline
           placeholder="KSU 8:30. Breakfast at Daylesford, home by lunch."
-          hint={`Optional. ${MAX_RIDE_NOTES} characters at most. Members only.`}
+          hint={repeatSource ? `Check old dates and instructions before reusing these notes. ${MAX_RIDE_NOTES} characters at most. Members only.` : `Optional. ${MAX_RIDE_NOTES} characters at most. Members only.`}
         />
         <Toggle
           label="Show on the website"
@@ -246,11 +307,20 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
           onChange={set(setWebsite)}
         />
       </Card>
+      {repeatSource ? <Card>
+        <Label>Route and planned stops</Label>
+        {repeatSource.route && !repeatSource.route.archivedAt ? <Toggle label="Use this route" description={repeatSource.route.name} value={copyRoute} onChange={set(setCopyRoute)} /> :
+          <Small>{repeatSource.route?.archivedAt ? `${repeatSource.route.name} has been archived. Choose a current route after creating the ride.` : repeatSource.routeId ? 'The old route is unavailable. Choose a route after creating the ride.' : 'This ride has no route to reuse.'}</Small>}
+        {repeatSource.stops.length ? <>
+          <Toggle label="Copy planned stops" description={`${repeatSource.stops.length} planned ${repeatSource.stops.length === 1 ? 'stop' : 'stops'}. Times start blank.`} value={copyStops} onChange={set(setCopyStops)} />
+          {copyStops ? <RepeatedStops source={repeatSource} /> : null}
+        </> : <Small>No planned stops to copy.</Small>}
+      </Card> : null}
       <View accessibilityLiveRegion="polite" role="alert">
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </View>
-      <Button label={ride ? 'Save changes' : 'Create ride'} icon="checkmark" busy={busy} onPress={save} />
-      {ride ? null : <Small style={{ textAlign: 'center' }}>Members see it in Rides straight away. Those who asked for new-ride alerts hear about it.</Small>}
+      <Button label={repeatSource ? 'Review new ride' : ride ? 'Save changes' : 'Create ride'} icon="checkmark" busy={busy} onPress={repeatSource ? reviewDraft : save} />
+      {ride ? null : <Small style={{ textAlign: 'center' }}>{repeatSource ? 'Nothing is created until you review and choose Create ride.' : 'Members see it in Rides straight away. Those who asked for new-ride alerts hear about it.'}</Small>}
     </Screen>
   );
 }

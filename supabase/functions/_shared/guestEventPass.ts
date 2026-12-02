@@ -1,6 +1,7 @@
 import { publicGuestFields, type PublicGuestEvent } from './guestCharity.ts';
+import { recognitionFields, type GuestRecognition } from './guestRecognition.ts';
 export interface GuestPassReceipt { reference: string; rideId: string; expiresAt: string }
-export interface GuestMeetup { id: string; hostName: string; place: string; departsAt: string; contactText: string }
+export interface GuestMeetup { id: string; hostName: string; place: string; departsAt: string; contactText: string; recognition?: GuestRecognition }
 export interface GuestMeetupReview extends GuestMeetup { offerId: string; hostId: string; status: 'pending' | 'approved' | 'unavailable' }
 export interface GuestPassState extends GuestPassReceipt {
   booking: { status: 'reserved' | 'removed'; riding: boolean; pillion: boolean; guests: number; partySize: number; job: string | null };
@@ -9,7 +10,8 @@ export interface GuestPassState extends GuestPassReceipt {
   meetup: { id: string; status: 'joined' | 'unavailable'; displayName: string; people: number } | null;
 }
 export const guestReceiptFields = (r: GuestPassReceipt): GuestPassReceipt => ({ reference: r.reference, rideId: r.rideId, expiresAt: r.expiresAt });
-export const guestMeetupFields = (m: GuestMeetup): GuestMeetup => ({ id: m.id, hostName: m.hostName, place: m.place, departsAt: m.departsAt, contactText: m.contactText });
+export const guestMeetupFields = (m: GuestMeetup): GuestMeetup => ({ id: m.id, hostName: m.hostName, place: m.place, departsAt: m.departsAt, contactText: m.contactText,
+  ...(m.recognition ? { recognition: recognitionFields(m.recognition) } : {}) });
 /** Keep the Edge response an explicit allowlist even if a future RPC gains internal columns. */
 export function guestPassFields(s: GuestPassState): GuestPassState {
   return { ...guestReceiptFields(s), booking: { status: s.booking.status, riding: s.booking.riding, pillion: s.booking.pillion,

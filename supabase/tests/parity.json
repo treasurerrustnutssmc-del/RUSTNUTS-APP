@@ -309,6 +309,14 @@
     { "name": "Saved hides a removed message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "club-gone", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
     { "name": "Saved direct message for its participant", "as": "rusty", "action": "setBookmark", "kind": "message", "target": "dm-hello", "saved": true, "allowed": true },
     { "name": "Saved cannot grant access to another private chat", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "dm-hello", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved current document for an approved member", "as": "gravel", "action": "setBookmark", "kind": "document", "target": "fees", "saved": true, "allowed": true },
+    { "name": "Saved document refuses pending Family", "as": "josh", "action": "setBookmark", "kind": "document", "target": "fees", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved document refuses a pending member", "as": "dylan", "action": "setBookmark", "kind": "document", "target": "const", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved document removal survives suspension", "as": "benched", "action": "setBookmark", "kind": "document", "target": "fees", "saved": false, "allowed": true },
+    { "name": "Saved listing follows current source access", "as": "gravel", "action": "setBookmark", "kind": "listing", "target": "gravels-panniers", "saved": true, "allowed": true },
+    { "name": "Saved listing refuses pending Family", "as": "josh", "action": "setBookmark", "kind": "listing", "target": "gravels-panniers", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved removed listing is unavailable", "as": "gravel", "action": "setBookmark", "kind": "listing", "target": "gravels-old-jacket", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved removed listing can be forgotten after suspension", "as": "benched", "action": "setBookmark", "kind": "listing", "target": "gravels-old-jacket", "saved": false, "allowed": true },
     { "name": "An FNG offers to ride in with other members", "as": "finn", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": true },
     { "name": "A pending applicant cannot offer a ride-in", "as": "dylan", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": false, "refusal": "Only approved members can do that." },
     { "name": "A ride-in must leave before the official start", "as": "rusty", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 0, "allowed": false, "refusal": "Leave before the ride starts or its first day ends." },
@@ -17180,6 +17188,37 @@
       "as": "finn",
       "allowed": false,
       "refusal": "Only the member who posted it or the board can take it down."
+    },
+    {
+      "name": "Guest recognition: organiser approves exact current photos", "action": "guestRecognitionApprove", "as": "rusty", "allowed": true
+    },
+    {
+      "name": "Guest recognition: host cannot approve their own photos", "action": "guestRecognitionApprove", "as": "spanner", "allowed": false,
+      "refusal": "Only the charity organisers can approve guest photos."
+    },
+    {
+      "name": "Guest recognition: signed-out cannot approve", "action": "guestRecognitionApprove", "as": null, "allowed": false,
+      "refusal": "Only the charity organisers can approve guest photos."
+    },
+    {
+      "name": "Guest recognition: Family cannot approve", "action": "guestRecognitionApprove", "as": "josh", "allowed": false,
+      "refusal": "Only the charity organisers can approve guest photos."
+    },
+    {
+      "name": "Guest recognition: changed host invalidates photos", "action": "guestRecognitionApprove", "as": "rusty", "hostChanged": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest recognition: withdrawn photos cannot be approved", "action": "guestRecognitionApprove", "as": "rusty", "photoWithdrawn": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest recognition: unfinished photo cannot be approved", "action": "guestRecognitionApprove", "as": "rusty", "photoMissing": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest recognition: unpublished event hides photos", "action": "guestRecognitionApprove", "as": "rusty", "unpublished": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
     },
     {
       "name": "Guest meet-up: organiser approves current host consent",

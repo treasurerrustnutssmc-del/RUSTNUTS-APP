@@ -4,6 +4,7 @@
 import { createContext, useContext } from 'react';
 import type { Block, Conversation, Message, MessageMedia, PickedMedia } from '../../domain/chat';
 import type { Album, GalleryItem } from '../../domain/gallery';
+import type { BookmarkMediaRef } from '../../domain/memberBookmarks';
 import type { SeenRead } from '../../domain/chatSeen';
 import type { Ride, RideCategory } from '../../domain/types';
 import type { PhotoBefore, PhotoCursor } from './photoCursor';
@@ -36,7 +37,7 @@ export interface FeedItem extends MessageMedia {
   /** Exact pagination boundary from the server; independent of the display timestamp. */
   cursor?: PhotoCursor;
   /** Added straight to the gallery (src/domain/gallery.ts): its album and caption. */
-  gallery?: { rideId: string | null; caption: string | null } | null;
+  gallery?: { rideId: string | null; caption: string | null; albumTitle?: string | null } | null;
 }
 
 /** What Add to the gallery sends. */
@@ -115,6 +116,8 @@ export interface ChatContextValue {
   messages: (chatId: string) => Message[];
   /** Reads one current message without inserting it into a paginated chat history. */
   lookupMessage: (messageId: string) => Promise<Message | null>;
+  /** Exact current source, without inserting a lone old item into a paginated feed. */
+  lookupMedia: (ref: BookmarkMediaRef) => Promise<FeedItem | null>;
   hasOlder: (chatId: string) => boolean;
   /** True once a chat's newest page has arrived since it was last opened. */
   pageLoaded: (chatId: string) => boolean;

@@ -35,6 +35,7 @@ import { RideInTogetherScreen } from '../screens/rideInTogether';
 import { PickCrewScreen } from '../screens/pickCrew';
 import { EditRouteScreen, PickRouteScreen, RouteScreen, RoutesScreen } from '../screens/routes';
 import { BriefingScreen, EditBriefingScreen } from '../screens/briefing';
+import { RidePreparationScreen } from '../screens/ridePreparation';
 import { AskSwapScreen, CallRideScreen, EditHubScreen, HubScreen, PlanRideScreen } from '../screens/ridePlanning';
 import { RideParticipationScreen } from '../screens/rideParticipation';
 import { GuestCharityScreen } from '../screens/guestCharity';
@@ -45,6 +46,7 @@ import { RideIncidentsScreen } from '../screens/rideIncidents';
 import { participationRideFromUrl } from '../domain/participationLinks';
 import { CharityScreen, EditCharityScreen } from '../screens/charity'; // Charity ride sign-ups
 import { EditRideScreen, RideLegsScreen } from '../screens/editRide'; // Rides made in the app, and rides ridden in legs
+import { PastRidesScreen } from '../screens/repeatRide';
 import { EditRoadRulesScreen, RoadRulesScreen, RoadRulesSignoffsScreen } from '../screens/roadRules';
 import { RoadRulesDiagramScreen, RoadRulesDiagramsScreen, RoadRulesGuideScreen, RoadRulesRuleScreen } from '../screens/roadRulesGuide';
 import { BookBusScreen, BusBookingScreen, BusScreen, ChangeBusScreen } from '../screens/bus';
@@ -473,6 +475,7 @@ export function RootNavigator() {
             <Stack.Screen name="PickRoute" component={PickRouteScreen} options={{ title: 'Choose route' }} />
             {/* ride briefings */}
             <Stack.Screen name="Briefing" component={BriefingScreen} options={{ title: 'Briefing card' }} />
+            <Stack.Screen name="RidePreparation" component={RidePreparationScreen} options={{ title: 'Ride preparation' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditBriefing" component={EditBriefingScreen} options={{ title: 'Edit briefing' }} />
             <Stack.Screen name="PlanRide" component={PlanRideScreen} options={{ title: 'Plan the ride' }} />
             <Stack.Screen name="CallRide" component={CallRideScreen} options={{ title: 'Ride’s off or postponed' }} />
@@ -482,9 +485,10 @@ export function RootNavigator() {
             <Stack.Screen
               name="EditRide"
               component={EditRideScreen}
-              options={({ route }) => ({ title: route.params?.rideId ? 'Change the ride' : route.params?.nextLegOf ? 'Next leg' : 'New ride' })}
+              options={({ route }) => ({ title: route.params?.rideId ? 'Change the ride' : route.params?.repeatOf ? 'Do this again' : route.params?.nextLegOf ? 'Next leg' : 'New ride' })}
             />
             <Stack.Screen name="RideLegs" component={RideLegsScreen} options={{ title: 'The legs' }} />
+            <Stack.Screen name="PastRides" component={PastRidesScreen} options={{ title: 'Past rides' }} />
             {/* Charity ride sign-ups */}
             <Stack.Screen name="Charity" component={CharityScreen} options={{ title: 'Charity ride' }} />
             <Stack.Screen name="ParticipationDesk" component={ParticipationDeskScreen} options={{ title: 'Sign-in desk' }} />

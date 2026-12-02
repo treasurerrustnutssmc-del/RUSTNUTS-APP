@@ -388,6 +388,10 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       return message.removedAt || reportedMessageIds.includes(messageId) ||
         blocks.some(block => block.blockerId === meId && block.blockedId === message.authorId) ? null : message;
     },
+    lookupMedia: async ref => {
+      const raw = await rpc<FeedJson | null>('bookmark_source_media', { p_kind: ref.kind, p_target: ref.targetId });
+      return raw ? toFeedItem({ ...raw, author_id: raw.author_id ?? '' }) : null;
+    },
     hasOlder: (chatId) => older[chatId] ?? false,
     pageLoaded: (chatId) => fresh[chatId] === true,
     seenReads: (chatId) => seen[chatId],

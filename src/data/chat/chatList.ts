@@ -119,7 +119,7 @@ function itemsOf(m: Message): FeedItem[] {
 export const galleryFeedItem = (g: GalleryItem): FeedItem => ({
   id: g.id, messageId: '', kind: g.kind, path: g.path, posterPath: g.posterPath, width: g.width, height: g.height,
   durationMs: g.durationMs, position: 0, conversationId: null, authorId: g.uploadedBy ?? '', createdAt: g.createdAt,
-  gallery: { rideId: g.rideId, caption: g.caption },
+  gallery: { rideId: g.rideId, caption: g.caption, ...(g.albumTitle !== undefined ? { albumTitle: g.albumTitle } : {}) },
 });
 
 const blockedIds = (chat: ChatData, meId: string) => new Set(chat.blocks.filter((b) => b.blockerId === meId).map((b) => b.blockedId));
