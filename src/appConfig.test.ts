@@ -512,3 +512,16 @@ test('every alert sound a member can pick is bundled with the phone build, short
     assert.ok((wav.length - 44) / 88200 < 30, `${file} under 30 s`);
   }
 });
+
+test('Android store builds go to Google Play as a draft production release, one finished build by its id', () => {
+  const wf = readFileSync(join(__dirname, '../.github/workflows/store-build.yml'), 'utf8');
+  const options = wf.match(/options: \[(.*)\]/)?.[1].split(',').map((o) => o.trim()) ?? [];
+  assert.ok(options.includes('android-submit'), 'offers android-submit');
+  assert.match(wf, /eas build:list --platform android --build-profile production --status finished/);
+  assert.match(wf, /eas submit --platform android[^\n]*--id "\$BUILD_ID"/);
+  assert.match(wf, /newer Android build is still building/, 'never sends an older build while a newer one is building');
+  // A draft never goes live by itself: someone adds notes and presses Send for review in Play Console.
+  assert.deepEqual(eas.submit.production.android, { track: 'production', releaseStatus: 'draft' });
+  // The build step must not also start a new build when only submitting.
+  assert.match(wf, /inputs\.platform != 'android-submit'/);
+});

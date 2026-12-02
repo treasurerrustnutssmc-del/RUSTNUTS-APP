@@ -11,6 +11,10 @@
 #   ios-submit uploads the newest finished iPhone store build to App Store Connect / TestFlight,
 #              after checking its .ipa has every privacy manifest Apple asks for (needs ascAppId in
 #              eas.json).
+#   android-submit uploads the newest finished Android store build to Google Play as a DRAFT
+#              production release, with the "eas-play-upload" service account key that's stored on
+#              expo.dev (Credentials > Android > Play Store submissions). Someone still adds release
+#              notes and presses Send for review in Play Console.
 # ios-simulator is a test iPhone build for the iOS Simulator: it needs no Apple account, and the job
 # waits for it, so a red job means the iPhone app doesn't compile.
 # android-preview is the tester APK (preview channel) for Jeff's S25 and the test crew. Make one
@@ -25,7 +29,7 @@ on:
       platform:
         description: Which phones
         type: choice
-        options: [android, ios, all, ios-simulator, android-preview, ios-setup, ios-submit]
+        options: [android, ios, all, ios-simulator, android-preview, ios-setup, ios-submit, android-submit]
         default: android
 
 jobs:
@@ -105,7 +109,29 @@ jobs:
           eas submit --platform ios --profile production --id "$BUILD_ID" --non-interactive
       # The build itself runs on EAS; --no-wait ends this job once it's queued. The build page link
       # is in the log. Env vars (Google Maps key) come from the EAS "production" environment.
-      - if: inputs.platform != 'ios-setup' && inputs.platform != 'ios-submit'
+      # Same rules as ios-submit: the newest FINISHED Android store build, by its id, never one still
+      # building. Lands as a draft on the production track (eas.json), so nothing goes live from here.
+      - name: Upload the latest Android build to Google Play (draft)
+        if: inputs.platform == 'android-submit'
+        run: |
+          eas build:list --platform android --build-profile production --status finished --limit 1 --json --non-interactive > "$RUNNER_TEMP/android-finished.json"
+          eas build:list --platform android --build-profile production --limit 1 --json --non-interactive > "$RUNNER_TEMP/android-newest.json"
+          read -r BUILD_ID VERSION_CODE < <(node -e "
+            const [finished] = require(process.argv[1]);
+            const [newest] = require(process.argv[2]);
+            if (newest && newest.id !== (finished && finished.id) && /^(NEW|IN_QUEUE|IN_PROGRESS)$/i.test(newest.status)) {
+              console.error('::error::A newer Android build is still building; run android-submit again once it has finished on expo.dev');
+              process.exit(1);
+            }
+            if (!finished) {
+              console.error('::error::No finished Android store build yet; run android first and wait for it to finish on expo.dev');
+              process.exit(1);
+            }
+            console.log(finished.id, finished.appBuildVersion);
+          " "$RUNNER_TEMP/android-finished.json" "$RUNNER_TEMP/android-newest.json") || exit 1
+          echo "Sending Android build $VERSION_CODE ($BUILD_ID) to Google Play as a draft production release"
+          eas submit --platform android --profile production --id "$BUILD_ID" --non-interactive
+      - if: inputs.platform != 'ios-setup' && inputs.platform != 'ios-submit' && inputs.platform != 'android-submit'
         env:
           PLATFORM: ${{ inputs.platform }}
         run: |

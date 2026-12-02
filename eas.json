@@ -13,7 +13,7 @@
   },
   "submit": {
     "production": {
-      "android": { "track": "internal", "releaseStatus": "draft" },
+      "android": { "track": "production", "releaseStatus": "draft" },
       "ios": {
         "appleId": "apps@rustnutssmc.com.au",
         "appName": "Rustnuts SMC",
