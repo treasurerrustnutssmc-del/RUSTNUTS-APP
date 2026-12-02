@@ -687,6 +687,11 @@ const call = (c: ParityCase & Record<string, any>): string => {
       return `public.set_member_status(${id('m', c.member)}, ${q(c.status)}, ${c.byRequest ? 'true' : 'false'})`;
     case 'removeBike':
       return `public.remove_bike(${id('b', c.bike)})`;
+    case 'offerRideIn': {
+      const ride = id('r', c.ride);
+      const depart = `(select starts_at from public.rides where id = ${ride}) - make_interval(mins => ${Number(c.minutesBefore)})`;
+      return `public.offer_ride_in(${ride}, ${id('offer', c.name)}, 'Station car park', ${depart})`;
+    }
     case 'rsvp':
       return `public.set_rsvp(${id('r', c.ride)}, ${q(c.answer)})`;
     case 'crew':
