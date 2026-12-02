@@ -103,6 +103,7 @@ function IncidentPage({ isDemo, ctx, authority }: { isDemo: boolean; ctx: Incide
     </>}
     {view === 'saved' && <>
       <Notice tone="ok" title="Incident recorded">Use the usual ride communications for any follow-up. Saving this report does not contact anyone.</Notice>
+      <Small>If you gave someone a ride-safety direction, give them its reason and scope in writing. They have 14 days from written notice to ask for an independent review under clauses 7.9 and 14.6A–B. They can contact the relevant Secretary, or another non-conflicted Secretary or Association Committee member if needed.</Small>
       <Button kind="secondary" label="View private reports" onPress={() => setView('reports')} />
       <Button kind="quiet" label="Record another incident" onPress={() => setView('form')} />
     </>}
