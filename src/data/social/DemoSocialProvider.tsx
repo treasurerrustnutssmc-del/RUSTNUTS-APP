@@ -1,7 +1,11 @@
 // Demo build: made-up social data held in memory. Every action goes through demoSocialActions,
 // which applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
-import React, { useCallback, useContext, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { newClientRef } from '../../domain/shopCart';
+import { planPage, planView, type PlanAccess } from '../../domain/social/informalPlans';
+import { createPlan, editPlan, answerPlan, cancelPlan, emptyPlanStore } from './informalPlansDemo';
+import type { PlanSubmissions } from './informalPlansApi';
 import { memberProblem } from '../../domain/chat';
 import { melbourneDate } from '../../domain/rides';
 import { useChat } from '../chat/ChatProvider';
@@ -13,13 +17,19 @@ import { demoSocialData } from './demoSocialData';
 import { SocialContext, type SocialContextValue } from './socialContext';
 import { DemoBlockContext } from '../chat/demoBlockContext';
 
-export function DemoSocialProvider({ children }: { children: React.ReactNode }) {
+export function DemoSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
   const { data, me, today, demoClearBio } = useClub();
   // Seeded for the demo session's day, the same instant the club and the chats are built for.
   const [social, setSocial] = useState<act.SocialData>(() => demoSocialData(melbourneDate(demoSession.now().toISOString())));
   const [helpPostsRevision, setHelpPostsRevision] = useState(0);
+  const [plansRevision, setPlansRevision] = useState(0);
+  const currentMember = useRef(me);
+  const socialRef = useRef(social);
+  useLayoutEffect(()=>{currentMember.current=me;socialRef.current=social;},[me,social]);
   const allDemoBlocks = useContext(DemoBlockContext);
   const ctx = (): act.SocialCtx => ({ social, club: data, me, today, blocks: allDemoBlocks, now: demoSession.now().toISOString() });
+  const planAccess = (): PlanAccess => ({ me, members:data.members,blocks:allDemoBlocks,reports:social.contentReports.filter(r=>r.reporterId===me?.id&&!r.resolvedAt) });
+  const updatePlans = (store: ReturnType<typeof emptyPlanStore>) => { const next = {...socialRef.current,informalPlans:store}; socialRef.current=next;setSocial(next);setPlansRevision(v=>v+1); };
   // Kept the same between renders, so a screen that loads on change doesn't load forever.
   // Like the database: nothing from anyone you've blocked.
   const notApproved = memberProblem(me) !== null;
@@ -36,6 +46,19 @@ export function DemoSocialProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const value: SocialContextValue = {
+    plansRevision,
+    pendingPlan: () => me ? submissions.pending(me.id) : null,
+    loadPlans: async q => { const s=socialRef.current.informalPlans??emptyPlanStore();return planPage(s.plans,s.answers,planAccess(),q,demoSession.now().toISOString()); },
+    loadPlan: async id => { const s=socialRef.current.informalPlans??emptyPlanStore();const p=s.plans.find(p=>p.id===id);return p?planView(p,s.answers,planAccess()):null; },
+    createPlan: async input => {
+      if(memberProblem(me)) throw new Error(memberProblem(me)!);
+      return submissions.submit(me!.id,input,newClientRef,()=>currentMember.current?.id===me!.id&&!memberProblem(currentMember.current),async(key,saved)=>{
+        const result=createPlan(socialRef.current.informalPlans??emptyPlanStore(),planAccess(),key,saved,demoSession.now().toISOString());updatePlans(result.store);return result.id;
+      });
+    },
+    editPlan: async(id,revision,input)=>updatePlans(editPlan(socialRef.current.informalPlans??emptyPlanStore(),planAccess(),id,revision,input,demoSession.now().toISOString())),
+    answerPlan: async(id,revision,answer)=>updatePlans(answerPlan(socialRef.current.informalPlans??emptyPlanStore(),planAccess(),id,revision,answer,demoSession.now().toISOString())),
+    cancelPlan: async(id,revision)=>updatePlans(cancelPlan(socialRef.current.informalPlans??emptyPlanStore(),planAccess(),id,revision,demoSession.now().toISOString())),
     ready: true,
     birthdays: social.birthdays,
     setBirthday: async (month, day) => setSocial(act.setBirthday(ctx(), month, day)),
@@ -143,6 +166,7 @@ export function DemoSocialProvider({ children }: { children: React.ReactNode }) 
       const result = act.resolveContentReport(ctx(), id, remove);
       setSocial(result.social);
       setHelpPostsRevision(v => v + 1);
+        setPlansRevision(v => v + 1);
       // Removing a reported profile clears the bio on the club's own data.
       if (result.club !== data) {
         const r = social.contentReports.find((x) => x.id === id);

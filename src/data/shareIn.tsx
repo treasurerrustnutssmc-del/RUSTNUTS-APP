@@ -11,15 +11,22 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator } from 'expo-image-manipulator';
 import type * as Sharing from 'expo-sharing';
 import { createVideoPlayer } from 'expo-video';
-import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
-import { mediaProblem, type PickedMedia } from '../domain/chat';
-import { itemFromPayload, letsGoOfShare, sharedDraft, type IncomingPayload, type SharedItem, type SharedMedia, type ShareWaitStage } from '../domain/shareIn';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AppState, Platform, View } from 'react-native';
+import type { PickedMedia } from '../domain/chat';
+import { itemFromPayload, letsGoOfShare, type IncomingPayload, type SharedMedia, type ShareWaitStage } from '../domain/shareIn';
+import { canAddToGallery } from '../domain/gallery';
+import { createGalleryAuthority } from '../domain/gallerySubmission';
+import { useClub } from './ClubStore';
+import { prepareShareBatch } from './prepareShareBatch';
+import { receiveShareBatch } from './receiveShareBatch';
+import { useShareInbox } from './shareInbox';
+import { supabase } from './supabase';
+import { Button } from '../ui/primitives';
+import { space } from '../theme';
 import type { RootParams } from '../navigation/types';
 
 export const SHARE_UNREADABLE = 'That couldn’t be opened. Try sharing it again.';
-const VIDEO_LENGTH_UNKNOWN = 'A video’s length couldn’t be read, so it was left out.';
-const UNREADABLE_ITEM = 'One of those couldn’t be opened, so it was left out.';
 
 const canReceive = Platform.OS !== 'web' && requireOptionalNativeModule('ExpoSharing') != null;
 
@@ -36,11 +43,11 @@ function clearShelf() {
   }
 }
 
-async function ownCopy(m: SharedMedia, index: number): Promise<SharedMedia> {
+async function ownCopy(m: SharedMedia, id: string): Promise<SharedMedia> {
   const dir = shelf();
   dir.create({ intermediates: true, idempotent: true });
   const source = new File(m.uri);
-  const copy = new File(dir, `${Date.now()}-${index}${source.extension || (m.kind === 'video' ? '.mp4' : '.jpg')}`);
+  const copy = new File(dir, `${id}${source.extension || (m.kind === 'video' ? '.mp4' : '.jpg')}`);
   await source.copy(copy);
   return { ...m, uri: copy.uri, fileSize: m.fileSize ?? copy.size };
 }
@@ -82,34 +89,6 @@ async function measure(m: SharedMedia): Promise<PickedMedia> {
   return { ...m, ...(await videoLength(m.uri)) };
 }
 
-/** The draft "Share to the club" opens with: what came across, measured, and notes on the rest. */
-async function readyDraft(items: SharedItem[]): Promise<RootParams['ShareIn']> {
-  const draft = sharedDraft(items);
-  const notes = [...draft.notes];
-  const note = (n: string) => {
-    if (!notes.includes(n)) notes.push(n);
-  };
-  const media: PickedMedia[] = [];
-  for (const [i, m] of draft.media.entries()) {
-    // Too big is refused before a copy is made.
-    const early = m.fileSize != null ? mediaProblem({ ...m, width: 0, height: 0, durationMs: null }) : null;
-    if (early) {
-      note(early);
-      continue;
-    }
-    try {
-      const measured = await measure(await ownCopy(m, i));
-      const problem = measured.kind === 'video' && measured.durationMs === null ? VIDEO_LENGTH_UNKNOWN : mediaProblem(measured);
-      if (problem) note(problem);
-      else media.push(measured);
-    } catch {
-      note(UNREADABLE_ITEM);
-    }
-  }
-  if (!draft.text && media.length === 0 && notes.length === 0) notes.push(SHARE_UNREADABLE);
-  return { text: draft.text, media, notes };
-}
-
 /** Before a link is looked up (or when it can't be, with no signal), what the other app handed over. */
 const unresolved = (p: Sharing.SharePayload): IncomingPayload => ({
   ...p,
@@ -124,28 +103,49 @@ function Listener() {
   const { useIncomingShare } = require('expo-sharing') as typeof Sharing; // eslint-disable-line @typescript-eslint/no-require-imports
   const share = useIncomingShare();
   const navigation = useNavigation<NativeStackNavigationProp<RootParams>>();
-  const busy = useRef(false);
-  const [finished, setFinished] = useState(0); // runs the check again for anything shared meanwhile
-  const { sharedPayloads, resolvedSharedPayloads, isResolving, error, clearSharedPayloads, refreshSharePayloads } = share;
+  const { me, isDemo } = useClub();
+  const { inbox, owner } = useShareInbox();
+  const [authority] = useState(createGalleryAuthority);
+  const ownerId = me?.id ?? null;
+  const permitted = canAddToGallery(me);
+  useLayoutEffect(() => {
+    authority.update(ownerId, permitted, String(isDemo));
+  }, [authority, ownerId, permitted, isDemo]);
+  useLayoutEffect(() => () => authority.invalidate(), [authority]);
+  useEffect(() => {
+    if (isDemo) return;
+    const { data } = supabase().auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || session?.user.id !== ownerId) authority.update(null, false, String(isDemo));
+      else authority.update(ownerId, permitted, String(isDemo));
+    });
+    return () => data.subscription.unsubscribe();
+  }, [authority, isDemo, ownerId, permitted]);
+  const delivered = useRef<Sharing.SharePayload[] | null>(null);
+  const { sharedPayloads, clearSharedPayloads, refreshSharePayloads } = share;
 
-  useEffect(clearShelf, []); // copies from last time were either sent or left behind
+  useEffect(() => { if (!shelfStarted) { clearShelf(); shelfStarted = true; } }, []);
 
   useEffect(() => {
-    if (busy.current || isResolving) return;
-    const payloads: IncomingPayload[] = error ? sharedPayloads.map(unresolved) : resolvedSharedPayloads;
-    if (payloads.length === 0) return;
-    busy.current = true;
+    if (!permitted || !ownerId || !sharedPayloads.length || delivered.current === sharedPayloads) return;
+    let guard;
+    try { guard = authority.capture(ownerId); } catch { return; }
+    delivered.current = sharedPayloads;
+    // Raw payloads already carry file URI, kind and MIME. Capture each observed delivery before
+    // Expo's unrelated, unsequenced resolution or slow video measurement can replace its state.
+    const items = sharedPayloads.map(payload => itemFromPayload(unresolved(payload)));
     // Cleared and read again, so sharing the same thing twice still opens.
     clearSharedPayloads();
     refreshSharePayloads();
-    readyDraft(payloads.map(itemFromPayload))
-      .catch(() => ({ text: '', media: [], notes: [SHARE_UNREADABLE] }))
-      .then((params) => navigation.navigate('ShareIn', params))
-      .finally(() => {
-        busy.current = false;
-        setFinished((n) => n + 1);
-      });
-  }, [finished, sharedPayloads, resolvedSharedPayloads, isResolving, error]); // eslint-disable-line react-hooks/exhaustive-deps
+    void receiveShareBatch(items, {
+      inbox, owner, ownerId, guard,
+      opened: batchId => { guard(); navigation.navigate('ShareIn', { batchId }); },
+      prepare: async (received, memberId, current) => {
+        const batch = await prepareShareBatch(received, memberId, current, { copy: ownCopy, measure }); current();
+        if (Platform.OS === 'ios' && batch.files.length > 1) batch.notes.push('iPhone shares can mix up files with the same name. Check the previews; share those files separately if they look duplicated.');
+        return batch;
+      },
+    }).catch(() => undefined); // The original owner's reservation shows a retry note; no stale navigation.
+  }, [sharedPayloads, owner, ownerId, permitted, authority, inbox, navigation, clearSharedPayloads, refreshSharePayloads]);
 
   return null;
 }
@@ -212,9 +212,19 @@ function letGo() {
 }
 
 export function IncomingShare() {
-  return canReceive ? (
-    <Contained>
-      <Listener />
-    </Contained>
-  ) : null;
+  const { state, inbox, owner } = useShareInbox();
+  const navigation = useNavigation<NativeStackNavigationProp<RootParams>>();
+  const resume = () => {
+    if (!state.active) inbox.usePending(owner, true);
+    const active = inbox.snapshot(owner).active;
+    if (!active) return;
+    if (active.destination === 'gallery') navigation.navigate('AddToGallery', { sharedBatchId: active.batch.id, draftId: active.batch.id });
+    else navigation.navigate('ShareIn', { batchId: active.batch.id });
+  };
+  return <>
+    {canReceive ? <Contained><Listener /></Contained> : null}
+    {state.active || state.pending ? <View style={{ paddingHorizontal: space.lg }}><Button label={state.pending ? 'Your shared files · another share waiting' : 'Continue your shared files'} kind="secondary" icon="images-outline" onPress={resume} /></View> : null}
+  </>;
 }
+
+let shelfStarted = false;

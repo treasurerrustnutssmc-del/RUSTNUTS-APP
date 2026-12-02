@@ -1,188 +1,142 @@
-// Add to the gallery: photos and videos straight into Photos, filed under a ride or Club life, with
-// an optional caption and an "OK for the website" tick that the website crew then check.
-// Rules: src/domain/gallery.ts. Spec: docs/superpowers/specs/2026-11-23-club-gallery-design.md
-
-import { Image } from 'expo-image';
-import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+// One explicit batch, retained above navigation until its publication result is known.
+import { useIsFocused } from '@react-navigation/native';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
 import { pickMedia, PickProblem } from '../data/chat/media';
-import type { PickedMedia } from '../domain/chat';
+import { useShareInbox } from '../data/shareInbox';
 import { formatAuDate } from '../domain/dates';
-import { addProblem, albumChoices, CLUB_LIFE, GALLERY_CONSENT_LINE, GALLERY_MAX, type Album } from '../domain/gallery';
+import { albumChoices, canAddToGallery, CLUB_LIFE, GALLERY_CONSENT_LINE, GALLERY_MAX, type Album } from '../domain/gallery';
+import { galleryDraftLocked, type GalleryDraft, type GallerySession } from '../domain/gallerySubmission';
 import { melbourneDate } from '../domain/rides';
+import { incomingGalleryDraft, type IncomingBatch } from '../domain/shareInbox';
+import { newClientRef } from '../domain/shopCart';
 import { CAPTION_MAX } from '../domain/sitePhotos';
 import type { RootScreen } from '../navigation/types';
-import { colors, fonts, MAX_CONTENT_WIDTH, space } from '../theme';
-import { Button, Card, Field, Ionicons, ListRow, Notice, Screen, SectionTitle, Small, Stack, Toggle } from '../ui/primitives';
+import { colors } from '../theme';
+import { Body, Button, Card, Field, Ionicons, ListRow, Notice, Screen, SectionTitle, Small, Toggle } from '../ui/primitives';
+import { PendingShareChoice, SharedFiles } from './sharedFiles';
+import { galleryUiAction } from './galleryAsync';
 
-const COLUMNS = 4;
-/** Counts adds this session, so Photos reloads even when two adds bring the same number. */
 let adds = 0;
-const GAP = 4;
-
-export function AddToGalleryScreen({ navigation, route }: RootScreen<'AddToGallery'>) {
-  const { me, data, today } = useClub();
+export function AddToGalleryScreen(props: RootScreen<'AddToGallery'>) {
+  const { me } = useClub();
+  const { state, owner } = useShareInbox();
   const chat = useChat();
-  const { width } = useWindowDimensions();
-  const cell = Math.floor((Math.min(width, MAX_CONTENT_WIDTH) - space.lg * 2 - GAP * (COLUMNS - 1)) / COLUMNS);
+  const [visitId] = useState(() => props.route.params?.draftId ?? newClientRef());
+  useLayoutEffect(() => { if (!props.route.params?.draftId) props.navigation.setParams({ draftId: visitId }); }, [props.navigation, props.route.params?.draftId, visitId]);
+  if (!canAddToGallery(me)) return <Screen><Notice>Your upload is available to the original approved account.</Notice></Screen>;
+  const unsettled = chat.galleryUnsettled();
+  const id = unsettled?.draftId ?? props.route.params?.draftId ?? visitId;
+  const batch = state.active?.batch.id === id ? state.active.batch : undefined;
+  if (props.route.params?.sharedBatchId && !batch && !unsettled) return <Screen><Notice>This share is no longer open. Share the files again to start another batch.</Notice></Screen>;
+  return <GalleryForm key={`${owner}:${id}`} {...props} draftId={id} retained={unsettled?.session} batch={batch} />;
+}
+
+function GalleryForm({ navigation, route, draftId, retained, batch }: RootScreen<'AddToGallery'> & { draftId: string; retained?: GallerySession; batch?: IncomingBatch }) {
+  const { data, today } = useClub();
+  const chat = useChat();
+  const { inbox, owner } = useShareInbox();
   const passedId = route.params?.rideId;
-  // The app's ride list starts today; the database lists the last 30 days.
+  const [session] = useState(() => {
+    const initial: GalleryDraft = batch ? incomingGalleryDraft(batch) : { rideId: passedId ?? albumChoices(data.rides, today)[0]?.id ?? null, albumChosen: true,
+      caption: '', websiteOk: false, consent: false, files: [], requireRecentAlbum: false };
+    return retained ?? chat.gallerySession(draftId, initial);
+  });
+  const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
+  const { draft } = state;
+  const busy = state.phase === 'staging' || state.phase === 'publishing';
+  const locked = galleryDraftLocked(state);
   const [loaded, setLoaded] = useState<Album[] | null>(null);
-  const albums = albumChoices(loaded ?? data.rides, today);
-  const [files, setFiles] = useState<PickedMedia[]>([]);
-  const [rideId, setRideId] = useState<string | null>(passedId ?? albums[0]?.id ?? null);
-  const picked = useRef(!!passedId);
+  const [albumError, setAlbumError] = useState<string | null>(null);
+  const [loadKey, setLoadKey] = useState(0);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const picked = useRef(!!passedId || !!batch || state.phase !== 'idle' || draft.files.length > 0);
+  const live = useRef(true);
+  const focused = useIsFocused();
+  const focus = useRef(focused);
+  useLayoutEffect(() => { focus.current = focused; }, [focused]);
+  useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
-    let live = true;
-    chat
-      .galleryAlbums()
-      .then((list) => {
-        if (!live) return;
-        setLoaded(list);
-        if (!picked.current) setRideId(albumChoices(list, today)[0]?.id ?? null);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-    // Once per visit: a later pick by the member must not be overwritten.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const [caption, setCaption] = useState('');
-  const [websiteOk, setWebsiteOk] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  if (!me) return null;
-
-  const room = GALLERY_MAX - files.length;
-  const pick = (source: 'library' | 'camera') => {
-    setError(null);
-    pickMedia(source, room)
-      .then((more) => setFiles((now) => [...now, ...more].slice(0, GALLERY_MAX)))
-      .catch((e) => setError(e instanceof PickProblem ? e.message : 'That couldn’t be opened. Try another.'));
-  };
-  // A ride passed in from its wall may be older than the picker's 30 days: keep it on the list.
-  const passed: Album | undefined = passedId
-    ? (data.rides.find((r) => r.id === passedId) ??
-      (route.params?.rideTitle && route.params.rideStartsAt
-        ? { id: passedId, title: route.params.rideTitle, startsAt: route.params.rideStartsAt, cancelledAt: null }
-        : undefined))
-    : undefined;
-  const shownAlbums = passed && !albums.some((r) => r.id === passed.id) ? [passed, ...albums] : albums;
-  const choose = (id: string | null) => {
-    picked.current = true;
-    setRideId(id);
-  };
-
-  const send = async () => {
-    const input = { rideId, caption, websiteOk, consent, count: files.length };
-    const cant = addProblem(me, input, shownAlbums);
-    if (cant) return setError(cant);
-    setBusy(true);
-    setError(null);
+    let current = true;
     try {
-      const n = await chat.addToGallery({ rideId, caption, websiteOk, consent, files });
-      setBusy(false);
-      navigation.navigate('Photos', { added: n, at: ++adds });
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+      const guard = session.capture();
+      void galleryUiAction(guard, () => chat.galleryAlbums(guard), list => {
+        if (!current) return;
+        setLoaded(list);
+        if (!picked.current) session.edit({ rideId: albumChoices(list, today)[0]?.id ?? null, albumChosen: true });
+      }, error => { if (current) setAlbumError(error instanceof Error ? error.message : 'Albums couldn’t be loaded. Try again.'); }).catch(() => undefined);
+    } catch { /* A changing owner cannot load or restore the old form. */ }
+    return () => { current = false; };
+    // This read belongs to the mounted owner/draft; provider rerenders do not restart it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadKey]);
+  const albums = albumChoices(loaded ?? [], today);
+  const passed: Album | undefined = passedId ? data.rides.find(r => r.id === passedId) ?? (route.params?.rideTitle && route.params.rideStartsAt
+    ? { id: passedId, title: route.params.rideTitle, startsAt: route.params.rideStartsAt, cancelledAt: null } : undefined) : undefined;
+  const shown = passed && !albums.some(r => r.id === passed.id) ? [passed, ...albums] : albums;
+  const albumName = draft.rideId === null ? CLUB_LIFE : shown.find(r => r.id === draft.rideId)?.title ?? 'Selected ride';
+  const choose = (rideId: string | null) => { picked.current = true; session.edit({ rideId, albumChosen: true }); };
+  const pick = async (source: 'library' | 'camera') => {
+    if (picking || locked) return;
+    setPicking(true); setPickError(null);
+    try {
+      await galleryUiAction(session.capture(), () => pickMedia(source, GALLERY_MAX - draft.files.length), more => {
+        if (!live.current) return;
+        const current = session.snapshot().draft.files;
+        session.edit({ files: [...current, ...more.map((media, i) => ({ id: newClientRef(), label: `${media.kind === 'video' ? 'Video' : 'Photo'} ${current.length + i + 1}`, media }))].slice(0, GALLERY_MAX) });
+      }, error => { if (live.current) setPickError(error instanceof PickProblem ? error.message : 'That couldn’t be opened. Try another.'); });
+    } catch { /* Access changed while the native picker was open. */ }
+    finally { if (live.current) setPicking(false); }
+  };
+  const openPhotos = (count: number) => { if (batch) inbox.finish(owner, batch.id); navigation.popTo('Photos', { added: count, at: ++adds }); };
+  const send = async () => {
+    try {
+      await galleryUiAction(session.capture(), () => session.submit(), result => {
+        if (result && live.current && focus.current) openPhotos(result.count);
+      });
+    } catch { /* The provider retains the result; a stale form must not navigate. */ }
   };
 
-  return (
-    <Screen>
-      <Card>
-        <SectionTitle title={files.length ? `${files.length} picked` : 'Photos and videos'} />
-        {files.length ? (
-          <View style={styles.grid}>
-            {files.map((f, i) => (
-              <View key={`${f.uri}-${i}`} style={{ width: cell, height: cell }}>
-                <Image source={{ uri: f.uri }} style={[StyleSheet.absoluteFill, styles.thumb]} contentFit="cover" accessibilityLabel={f.kind === 'video' ? 'Picked video' : 'Picked photo'} />
-                {f.kind === 'video' ? (
-                  <View style={styles.play} pointerEvents="none">
-                    <Ionicons name="play" size={16} color={colors.bone} />
-                  </View>
-                ) : null}
-                <Pressable
-                  onPress={() => setFiles((now) => now.filter((_, j) => j !== i))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Take out ${f.kind === 'video' ? 'video' : 'photo'} ${i + 1}`}
-                  style={styles.remove}
-                  hitSlop={8}
-                >
-                  <Ionicons name="close" size={16} color={colors.bone} />
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <Small>Up to {GALLERY_MAX} at a time. Videos can be up to 60 seconds.</Small>
-        )}
-        {room > 0 ? (
-          <Stack gap={space.sm}>
-            <Button label="From your phone" kind="secondary" icon="images-outline" onPress={() => pick('library')} disabled={busy} />
-            <Button label="Camera" kind="secondary" icon="camera-outline" onPress={() => pick('camera')} disabled={busy} />
-          </Stack>
-        ) : null}
-      </Card>
+  if (state.receipt) return <Screen>
+    <Notice title="Added to the gallery">{state.receipt.count} {state.receipt.count === 1 ? 'file has' : 'files have'} been added. This upload is confirmed.</Notice>
+    <PendingShareChoice />
+    <Button label="View Photos" icon="images-outline" onPress={() => openPhotos(state.receipt!.count)} />
+  </Screen>;
 
-      <SectionTitle title="Album" />
-      <Card style={{ padding: 0 }}>
-        {shownAlbums.map((r) => (
-          <ListRow
-            key={r.id}
-            title={r.title}
-            subtitle={formatAuDate(melbourneDate(r.startsAt))}
-            checked={rideId === r.id}
-            right={<Tick on={rideId === r.id} />}
-            onPress={() => choose(r.id)}
-          />
-        ))}
-        <ListRow title={CLUB_LIFE} subtitle="Not from a ride" checked={rideId === null} right={<Tick on={rideId === null} />} onPress={() => choose(null)} last />
-      </Card>
-
-      <Card>
-        <Field label="Caption (optional)" value={caption} onChangeText={setCaption} maxLength={CAPTION_MAX} placeholder="Coming down off the Otways" />
-        <Toggle
-          label="OK for the website"
-          description="The Social Media Officer or their crew check it before it goes on the club website. Captions only, never names."
-          value={websiteOk}
-          onChange={(v) => {
-            setWebsiteOk(v);
-            if (!v) setConsent(false);
-          }}
-        />
-        {websiteOk ? <Toggle label={GALLERY_CONSENT_LINE} value={consent} onChange={setConsent} /> : null}
-      </Card>
-
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-      <Stack>
-        <Button
-          label={files.length > 1 ? `Add ${files.length} to the gallery` : 'Add to the gallery'}
-          icon="cloud-upload-outline"
-          onPress={send}
-          busy={busy}
-          disabled={busy || files.length === 0 || (websiteOk && !consent)}
-        />
-        {busy ? <Text style={styles.wait}>Uploading. Videos take a little longer.</Text> : null}
-      </Stack>
-    </Screen>
-  );
+  return <Screen>
+    <PendingShareChoice locked={locked} beforeReplace={() => session.discard()} />
+    {state.phase === 'uncertain' ? <Notice title="Check this upload">The reply didn’t confirm the result. Keep this batch as it is and check it again. Don’t add these files as a new batch.</Notice> : null}
+    <Card>
+      <SectionTitle title={draft.files.length ? `${draft.files.length} picked` : 'Photos and videos'} />
+      {draft.files.length ? <SharedFiles files={draft.files} statuses={state.files} locked={locked || picking} remove={id => session.edit({ files: draft.files.filter(file => file.id !== id) })} /> : <Small>Up to {GALLERY_MAX} at a time. Videos can be up to 60 seconds.</Small>}
+      {!locked && draft.files.length < GALLERY_MAX ? <>
+        <Button label="From your phone" kind="secondary" icon="images-outline" onPress={() => { void pick('library'); }} disabled={picking} />
+        <Button label="Camera" kind="secondary" icon="camera-outline" onPress={() => { void pick('camera'); }} disabled={picking} />
+      </> : null}
+    </Card>
+    <SectionTitle title="Album" />
+    {batch && !draft.albumChosen ? <Small>Choose one album for every file in this batch.</Small> : null}
+    {albumError ? <><Notice tone="danger">{albumError}</Notice><Button kind="secondary" label="Try loading albums again" onPress={() => { setLoaded(null); setAlbumError(null); setLoadKey(n => n + 1); }} disabled={locked} /></> : loaded === null ? <Small>Loading albums…</Small> : <Card style={{ padding: 0 }}>
+      {shown.map(album => <ListRow key={album.id} title={album.title} subtitle={formatAuDate(melbourneDate(album.startsAt))} checked={draft.albumChosen && draft.rideId === album.id} right={<Tick on={draft.albumChosen && draft.rideId === album.id} />} onPress={locked ? undefined : () => choose(album.id)} />)}
+      <ListRow title={CLUB_LIFE} subtitle="Not from a ride" checked={draft.albumChosen && draft.rideId === null} right={<Tick on={draft.albumChosen && draft.rideId === null} />} onPress={locked ? undefined : () => choose(null)} last />
+    </Card>}
+    {batch?.text && !locked ? <Card><Body numberOfLines={6}>{batch.text}</Body><Button label="Use shared text as caption" kind="secondary" onPress={() => session.edit({ caption: batch.text })} /><Small>Captions can be up to {CAPTION_MAX} characters. Edit longer text below.</Small></Card> : null}
+    <Card>
+      <Field label="Caption (optional)" value={draft.caption} editable={!locked} onChangeText={caption => session.edit({ caption })} hint={`${draft.caption.trim().length}/${CAPTION_MAX} characters`} placeholder="Coming down off the Otways" />
+      {locked ? <Small>{draft.websiteOk ? 'Website permission chosen, subject to the photo crew’s approval.' : 'For the club gallery. Website permission is off.'}</Small> : <>
+        <Toggle label="OK for the website" description="The Social Media Officer or their crew check it before it goes on the club website. Captions only, never names." value={draft.websiteOk} onChange={websiteOk => session.edit({ websiteOk, consent: websiteOk ? draft.consent : false })} />
+        {draft.websiteOk ? <Toggle label={GALLERY_CONSENT_LINE} value={draft.consent} onChange={consent => session.edit({ consent })} /> : null}
+      </>}
+    </Card>
+    {pickError ? <Notice tone="danger">{pickError}</Notice> : null}
+    {state.error ? <Notice tone="danger">{state.error}</Notice> : null}
+    <Button label={state.phase === 'uncertain' ? 'Check this upload' : `Add ${draft.files.length || ''} to ${draft.albumChosen ? albumName : 'the gallery'}`} icon={state.phase === 'uncertain' ? 'refresh-outline' : 'cloud-upload-outline'} onPress={() => { void send(); }} busy={busy} disabled={busy || picking || (state.phase !== 'uncertain' && (!draft.files.length || !draft.albumChosen || loaded === null || !!albumError || (draft.websiteOk && !draft.consent)))} />
+    {busy ? <Small>Uploading. Videos take a little longer. Nothing is added until every selected file is ready.</Small> : null}
+    {busy || state.phase === 'uncertain' ? <Small>Keep the app open until this upload is confirmed.</Small> : null}
+    {!locked ? <Button label={batch ? 'Discard this share' : 'Discard this batch'} kind="quiet" onPress={() => { if (session.discard()) { if (batch) inbox.finish(owner, batch.id); navigation.navigate('Tabs', { screen: 'Home' }); } }} /> : null}
+  </Screen>;
 }
 
-/** Which album is picked: a filled tick, or an empty ring. */
-function Tick({ on }: { on: boolean }) {
-  return <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.redBright : colors.boneMute} />;
-}
-
-const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  thumb: { borderRadius: 3, backgroundColor: colors.steel },
-  play: { position: 'absolute', left: 4, bottom: 4, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10, padding: 2 },
-  remove: { position: 'absolute', top: 3, right: 3, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.65)' },
-  wait: { fontFamily: fonts.body, color: colors.boneMute, textAlign: 'center' },
-});
+function Tick({ on }: { on: boolean }) { return <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.redBright : colors.boneMute} />; }

@@ -85,8 +85,10 @@ import type { FeedItem } from '../chat/chatContext';
 import { NotAllowedError } from '../clubContext';
 import { canReadHelpPost, cleanHelpPost, helpPostProblem, helpPostsPage, helpPostTransitionProblem, transitionHelpPost,
   HELP_POST_GONE, HELP_POST_REMOVED, type HelpPost, type HelpPostAction, type HelpPostInput, type HelpPostQuery } from '../../domain/social/helpPosts';
+import { canReadPlan } from '../../domain/social/informalPlans';
 
 export interface SocialData {
+  informalPlans?: import('./informalPlansDemo').PlanStore;
   helpPosts?: import('../../domain/social/helpPosts').HelpPost[];
   /** Shared birthdays only: taking one off removes it here (the database keeps a "not shared" row). */
   birthdays: Birthday[];
@@ -254,10 +256,14 @@ export function takeDownListing(ctx: SocialCtx, id: string): SocialData {
 export function findReportTarget(
   kind: ReportKind,
   id: string,
-  social: Pick<SocialData, 'listings' | 'buildUpdates' | 'nominations' | 'mechanics' | 'helpPosts'>,
+  social: Pick<SocialData, 'listings' | 'buildUpdates' | 'nominations' | 'mechanics' | 'helpPosts' | 'informalPlans'>,
   club: Pick<ClubData, 'members'>,
 ): ReportTarget | undefined {
   const lines = (...parts: (string | null | undefined)[]) => parts.filter((p) => !!p).join('\n');
+  if (kind === 'informal_plan') {
+    const p = social.informalPlans?.plans.find(x=>x.id===id);
+    return p && {kind,id,authorId:p.ownerId,gone:!!p.takenDownAt,snapshot:lines(p.title,p.details,p.place)};
+  }
   if (kind === 'help_post') {
     const p = social.helpPosts?.find(x => x.id === id);
     return p && { kind, id, authorId: p.ownerId, gone: !!p.takenDownAt, snapshot: lines(p.title, p.details, p.area) };
@@ -284,7 +290,8 @@ export function findReportTarget(
 
 /** Reports something; hands back the report's id. Reporting again changes the reason of an open report. */
 export function reportContent(ctx: SocialCtx, kind: string, targetId: string, reason: string): { social: SocialData; id: string } {
-  const readable = kind !== 'help_post' || !!loadHelpPost(ctx, targetId, false);
+  const plan = ctx.social.informalPlans?.plans.find(p=>p.id===targetId);
+  const readable = (kind !== 'help_post' || !!loadHelpPost(ctx, targetId, false)) && (kind!=='informal_plan' || !!plan && canReadPlan(plan,{me:ctx.me,members:ctx.club.members,blocks:ctx.blocks??[],reports:[]}));
   const target = readable && (REPORT_KINDS as readonly string[]).includes(kind) ? findReportTarget(kind as ReportKind, targetId, ctx.social, ctx.club) : undefined;
   refuse(reportContentProblem(ctx.me, kind, target, reason));
   const me = ctx.me!;
@@ -314,6 +321,7 @@ export function resolveContentReport(ctx: SocialCtx, id: string, remove: boolean
   let club = ctx.club;
   if (remove) {
     const t = report.targetId;
+    if (report.kind === 'informal_plan' && social.informalPlans) social = {...social,informalPlans:{...social.informalPlans,plans:social.informalPlans.plans.map(p=>p.id===t&&!p.takenDownAt?{...p,takenDownAt:at,updatedAt:at,revision:p.revision+1}:p)}};
     if (report.kind === 'help_post') social = { ...social, helpPosts: (social.helpPosts ?? []).map(p => p.id === t && !p.takenDownAt ? { ...p, takenDownAt: at, updatedAt: at } : p) };
     if (report.kind === 'listing') social = { ...social, listings: social.listings.map((l) => (l.id === t && !l.takenDownAt ? { ...l, takenDownAt: at } : l)) };
     if (report.kind === 'build_update') social = { ...social, buildUpdates: social.buildUpdates.map((u) => (u.id === t && !u.takenDownAt ? { ...u, takenDownAt: at } : u)) };

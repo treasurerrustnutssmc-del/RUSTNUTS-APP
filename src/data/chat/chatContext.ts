@@ -10,6 +10,7 @@ import type { Ride, RideCategory } from '../../domain/types';
 import type { PhotoBefore, PhotoCursor } from './photoCursor';
 import type { AlbumCursor, AlbumSearch, GallerySearch } from '../../domain/gallerySearch';
 import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from './gallerySearch';
+import type { GalleryDraft, GallerySession } from '../../domain/gallerySubmission';
 
 export interface ChatSummary {
   conversation: Conversation;
@@ -169,11 +170,14 @@ export interface ChatContextValue {
   rideWall: (rideId: string) => Promise<{ ride: Ride; chatId: string | null; media: FeedItem[] }>;
   /** The gallery: adds photos and videos straight to Photos; gives how many went in. */
   addToGallery: (add: GalleryAdd) => Promise<number>;
+  /** Provider-owned foreground receipt/staging state, retained when its form leaves the stack. */
+  gallerySession: (draftId: string, initial: GalleryDraft) => GallerySession;
+  galleryUnsettled: () => { draftId: string; session: GallerySession } | null;
   removeGalleryItem: (id: string) => Promise<void>;
   /** What members ticked "OK for the website", waiting for the website crew. Empty for anyone else. */
   galleryForSite: () => Promise<GalleryItem[]>;
   /** Rides from the last 30 days the Add form can file under (the app's own ride list starts today). */
-  galleryAlbums: () => Promise<Album[]>;
+  galleryAlbums: (guard: import('../../domain/gallerySubmission').GalleryGuard) => Promise<Album[]>;
   approveGalleryForSite: (id: string, caption: string) => Promise<void>;
   declineGalleryForSite: (id: string) => Promise<void>;
   mediaUrl: (path: string) => Promise<MediaSource>;

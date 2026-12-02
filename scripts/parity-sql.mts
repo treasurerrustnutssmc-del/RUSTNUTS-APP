@@ -645,6 +645,17 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 };
 
 const call = (c: ParityCase & Record<string, any>): string => {
+  if (String(c.action).startsWith('informalPlan')) {
+    const day = addDays(today, c.ended ? -1 : 1);
+    const input = `jsonb_build_object('title','Coffee','details','','place',${q(c.newPlace ?? 'Town cafe')},'starts_at',${q(day+'T01:00:00.000Z')},'ends_at',${q(day+'T03:00:00.000Z')},'audience_chapter_id',${chapter((c.newAudience ?? c.audience) === 'club' ? null : c.newAudience ?? c.audience ?? 'west')})`;
+    const planId = id('ip','plan-parity');
+    const revision = Number(c.expected ?? 1);
+    if (c.action === 'informalPlanRead') return `pg_temp.informal_plan_read(${planId})`;
+    if (c.action === 'informalPlanCreate') return `public.create_informal_plan(${id('ipr','new-plan-parity')},${input})`;
+    if (c.action === 'informalPlanEdit') return `public.edit_informal_plan(${planId},${revision},${input})`;
+    if (c.action === 'informalPlanAnswer') return `public.answer_informal_plan(${planId},${revision},${c.answer === null ? 'null' : q(c.answer)})`;
+    if (c.action === 'informalPlanCancel') return `public.cancel_informal_plan(${planId},${revision})`;
+  }
   if (c.action === 'guestMeetupApprove') return `public.approve_guest_meetup(${id('r','guest-parity')},${id('gp','guest-parity')})`;
   if (c.action === 'guestRecognitionApprove') return `public.approve_guest_meetup_recognition(${id('gp','guest-parity')},${id('gr','guest-parity')})`;
   if (c.action === 'helpPostRead') return `pg_temp.help_read(${id('hp','help-parity')},${c.openOnly ? 'true' : 'false'})`;
@@ -1442,6 +1453,11 @@ begin
     else public.help_post(p_id) is null end) then raise exception 'That post is no longer available.'; end if;
 end $$;`);
 sql('grant execute on function pg_temp.help_read(uuid,boolean) to authenticated;');
+sql(`create function pg_temp.informal_plan_read(p_id uuid) returns void language plpgsql as $$
+begin
+  if public.informal_plan(p_id) is null then raise exception 'That catch-up is unavailable.'; end if;
+end $$;`);
+sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
 for (const c of fx.cases) {
   const name = q(c.name);
   const expected = demoAnswer(c);
@@ -1458,6 +1474,15 @@ for (const c of fx.cases) {
       for (const kind of ['portrait','bike']) sql(`insert into private.guest_meetup_media(id,publication_id,host_id,kind,path,content_hash,width,height,byte_size,ready_at) values(${id('gm',kind)},${id('gp','guest-parity')},${id('m','spanner')},${q(kind)},${q(kind+'.jpg')},repeat('a',64),80,60,200,${c.photoMissing && kind === 'bike' ? 'null' : 'now()'});`);
       sql(`insert into private.guest_meetup_recognition(id,publication_id,portrait_id,bike_id,description,withdrawn_at) values(${id('gr','guest-parity')},${id('gp','guest-parity')},${id('gm','portrait')},${id('gm','bike')},'Blue bike',${c.photoWithdrawn ? 'now()' : 'null'});`);
     }
+  }
+  if (String(c.action).startsWith('informalPlan')) {
+    const owner = String(c.owner ?? 'spanner');
+    const day = addDays(today, c.ended ? -1 : 1);
+    sql(`insert into public.informal_plans(id,owner_id,request_id,original_input,title,details,place,starts_at,ends_at,audience_chapter_id,schedule_locked,cancelled_at,taken_down_at)
+      values(${id('ip','plan-parity')},${id('m',owner)},${id('ipr','fixture-plan-parity')},'{}','Coffee','','Town cafe',${q(day+'T01:00:00.000Z')},${q(day+'T03:00:00.000Z')},
+      ${chapter(c.audience === 'club' ? null : String(c.audience ?? 'west'))},${c.locked ? 'true' : 'false'},${c.cancelled ? 'now()' : 'null'},${c.removed ? 'now()' : 'null'});`);
+    if (c.block && c.as) sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${id('m',c.block === 'owner' ? owner : c.as)},${id('m',c.block === 'owner' ? c.as : owner)}) on conflict do nothing;`);
+    if (c.reported && c.as) sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot) values('informal_plan',${id('ip','plan-parity')},${id('m',owner)},${id('m',c.as)},'Coffee');`);
   }
   if (String(c.action).startsWith('helpPost')) {
     const owner = String(c.owner ?? 'spanner');

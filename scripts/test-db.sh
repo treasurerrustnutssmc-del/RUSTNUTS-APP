@@ -878,7 +878,7 @@ done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
 
 # New reader/writer lifecycles use separate fixtures on the full current schema.
-for feature in guest_host_recognition repeat_ride saved_source_extensions; do
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission informal_plans; do
   database="rustnuts_${feature}"
   "${PSQL[@]}" -c "create database $database" >/dev/null
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -889,6 +889,12 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions; do
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
   if [[ "$feature" == guest_host_recognition ]]; then
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_host_recognition_concurrency_test.sql"
+  fi
+  if [[ "$feature" == gallery_submission ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-gallery-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == informal_plans ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-informal-plan-concurrency.mjs" "$database"
   fi
 done
 

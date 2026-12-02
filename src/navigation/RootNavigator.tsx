@@ -92,6 +92,7 @@ import { BirthdayScreen, OnThisDayScreen } from '../screens/social';
 import { EditMechanicScreen, MechanicScreen, MySkillsScreen, WhoCanHelpScreen } from '../screens/help';
 import { EditListingScreen, ListingScreen, SwapSellScreen } from '../screens/swap';
 import { HelpPostsScreen, HelpPostDetailScreen, HelpPostEditScreen } from '../screens/helpPosts';
+import { InformalPlansScreen, InformalPlanScreen, InformalPlanEditScreen } from '../screens/informalPlans';
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
 import { EditHistoryEntryScreen, EditHonourScreen, HistoryScreen } from '../screens/history';
 import { AwardScreen, BraggingScreen, NominateScreen, OpenAwardScreen } from '../screens/brag';
@@ -608,6 +609,9 @@ export function RootNavigator() {
             <Stack.Screen name="DocumentSignoffs" component={DocumentSignoffsScreen} options={{ title: 'Who’s signed' }} />
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
             <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
+            <Stack.Screen name="InformalPlans" component={InformalPlansScreen} options={{ title: 'Catch-ups' }} />
+            <Stack.Screen name="InformalPlan" component={InformalPlanScreen} options={{ title: 'Catch-up' }} />
+            <Stack.Screen name="InformalPlanEdit" component={InformalPlanEditScreen} options={({ route }) => ({ title: route.params.id ? 'Edit catch-up' : 'New catch-up' })} />
             <Stack.Screen name="HelpPostDetail" component={HelpPostDetailScreen} options={{ title: 'Help post' }} />
             <Stack.Screen name="HelpPostEdit" component={HelpPostEditScreen} options={({ route }) => ({ title: route.params.id ? 'Edit help post' : 'Request or offer' })} />
             <Stack.Screen name="Mechanic" component={MechanicScreen} options={{ title: 'Workshop' }} />

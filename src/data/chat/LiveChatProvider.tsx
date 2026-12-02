@@ -43,6 +43,12 @@ import {
 } from './liveChat';
 import type { SeenRead } from '../../domain/chatSeen';
 import { prepareUpload, prepareVoiceUpload, type Upload } from './media';
+import { galleryOwnerAction } from './galleryOwnerAction';
+import { galleryTransport } from './galleryTransport';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
+import { submitGalleryBatch, type GallerySubmissionClient } from './gallerySubmissionApi';
+import { useGallerySessions } from './useGallerySessions';
+import { GALLERY_ACCOUNT_CHANGED, type GalleryGuard } from '../../domain/gallerySubmission';
 import { clearChatNotifications } from '../clearChatNotifications';
 
 const PAGE = 40;
@@ -298,9 +304,9 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const chatOf = (messageId: string) =>
     Object.entries(pages).find(([, msgs]) => msgs.some((m) => m.id === messageId))?.[0];
 
-  const upload = async (chatId: string, file: Upload, uploaded: string[]): Promise<string> => {
+  const upload = async (chatId: string, file: Upload, uploaded: string[], client = db()): Promise<string> => {
     const path = uploadName(chatId, file.contentType);
-    const { error } = await db().storage.from(BUCKET).upload(path, file.bytes, { contentType: file.contentType, upsert: false });
+    const { error } = await client.storage.from(BUCKET).upload(path, file.bytes, { contentType: file.contentType, upsert: false });
     if (error) throw uploadError(error, file.contentType);
     uploaded.push(path);
     return path;
@@ -371,7 +377,53 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
 
   const reports = useCallback(async () => ((await rpc<ReportJson[]>('chat_reports')) ?? []).map(toReport), []);
 
+  const checkGalleryOwner = async (guard: GalleryGuard) => {
+    guard();
+    const { data, error } = await db().auth.getSession();
+    guard();
+    if (error || data.session?.user.id !== me?.id) throw new Error(GALLERY_ACCOUNT_CHANGED);
+    return galleryTransport(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, data.session!.access_token, guard);
+  };
+  const { gallerySession, galleryUnsettled } = useGallerySessions(me, true, {
+    validate: async (draft, guard) => {
+      const client = await checkGalleryOwner(guard); guard();
+      const cant = galleryAddProblem(me, { ...draft, count: draft.files.length }, null);
+      if (cant) throw new NotAllowedError(cant);
+      if (draft.requireRecentAlbum && draft.rideId) {
+        const { data: albums, error } = await client.rpc('gallery_albums'); guard();
+        if (error) throw friendlyError(error);
+        if (!Array.isArray(albums)) throw new Error('Albums could not be checked. Try again.');
+        if (!albums.some(album => album.id === draft.rideId)) throw new Error('That album is no longer available. Choose an album again.');
+      }
+    },
+    stage: async (file, guard) => {
+      const uploaded: string[] = [];
+      try {
+        const prepared = await galleryOwnerAction(guard, checkGalleryOwner, () => prepareUpload(file.media)); guard();
+        const folder = `${GALLERY_FOLDER}/${me!.id}`;
+        const path = await galleryOwnerAction(guard, checkGalleryOwner, client => upload(folder, prepared.file, uploaded, client)); guard();
+        const poster_path = prepared.poster ? await galleryOwnerAction(guard, checkGalleryOwner, client => upload(folder, prepared.poster!, uploaded, client)) : null; guard();
+        return { kind: file.media.kind, path, poster_path, width: Math.round(prepared.file.width), height: Math.round(prepared.file.height),
+          duration_ms: file.media.durationMs === null ? null : Math.round(file.media.durationMs) };
+      } catch (error) {
+        // Publication has not started: only this failed file's known unlisted pieces may be tidied.
+        try { await galleryOwnerAction(guard, checkGalleryOwner, async client => { if (uploaded.length) await client.storage.from(BUCKET).remove(uploaded); }); } catch { /* The new account must never clean the old one's files. */ }
+        throw error;
+      }
+    },
+    publish: async (attempt, guard) => {
+      return galleryOwnerAction(guard, checkGalleryOwner, client => submitGalleryBatch(client as unknown as GallerySubmissionClient, attempt));
+    },
+    discard: async (items, guard) => {
+      const paths = items.flatMap(item => [item.path, ...(item.poster_path ? [item.poster_path] : [])]);
+      const { error } = await galleryOwnerAction(guard, checkGalleryOwner, async client => client.storage.from(BUCKET).remove(paths));
+      guard(); if (error) throw friendlyError(error);
+    },
+  });
+
   const value: ChatContextValue = {
+    gallerySession,
+    galleryUnsettled,
     ready,
     list,
     unreadTotal: list.reduce((sum, s) => sum + s.unread, 0),
@@ -558,10 +610,12 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       await rpc('remove_gallery_item', { p_id: id });
     },
     galleryForSite: async () => ((await rpc<FeedJson[]>('gallery_for_site')) ?? []).map(toGalleryItem),
-    galleryAlbums: async () =>
-      ((await rpc<{ id: string; title: string; starts_at: string }[]>('gallery_albums')) ?? []).map((r) => ({
-        id: r.id, title: r.title, startsAt: r.starts_at, cancelledAt: null,
-      })),
+    galleryAlbums: async guard => galleryOwnerAction(guard, checkGalleryOwner, async client => {
+      const { data: albums, error } = await client.rpc('gallery_albums'); guard();
+      if (error) throw friendlyError(error);
+      if (!Array.isArray(albums)) throw new Error('Albums could not be loaded. Try again.');
+      return albums.map((r: { id: string; title: string; starts_at: string }) => ({ id: r.id, title: r.title, startsAt: r.starts_at, cancelledAt: null }));
+    }),
     approveGalleryForSite: async (id, caption) => {
       await rpc('approve_gallery_for_site', { p_id: id, p_caption: caption });
     },

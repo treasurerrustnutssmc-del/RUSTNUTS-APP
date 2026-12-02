@@ -9,7 +9,7 @@ import { charCount, MAX_REASON } from './chat';
 import { isAnyBoard } from './social/help';
 import type { Member, Position } from './types';
 
-export const REPORT_KINDS = ['listing', 'build_update', 'nomination', 'mechanic', 'profile', 'help_post'] as const;
+export const REPORT_KINDS = ['listing', 'build_update', 'nomination', 'mechanic', 'profile', 'help_post', 'informal_plan'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_KIND_LABEL: Record<ReportKind, string> = {
@@ -19,6 +19,7 @@ export const REPORT_KIND_LABEL: Record<ReportKind, string> = {
   mechanic: 'Workshop',
   profile: 'Profile',
   help_post: 'Help post',
+  informal_plan: 'Catch-up',
 };
 
 /** The thing being reported, as far as the rules care: who posted it and whether it's still up. */
@@ -61,6 +62,7 @@ export const NOT_MEMBER_BOARD = 'Only that member’s chapter board can do that.
 export const REASON_TOO_LONG = 'Keep the reason under 500 characters.';
 
 const MISSING: Record<ReportKind, string> = {
+  informal_plan: 'That catch-up is unavailable.',
   help_post: 'That post is no longer available.',
   listing: 'No such listing.',
   build_update: 'No such update.',
@@ -69,6 +71,7 @@ const MISSING: Record<ReportKind, string> = {
   profile: 'That member no longer exists.',
 };
 const GONE: Record<ReportKind, string> = {
+  informal_plan: 'That catch-up is unavailable.',
   help_post: 'That post has been taken down.',
   listing: 'That listing has been taken down.',
   build_update: 'That update has been taken down.',
@@ -77,6 +80,7 @@ const GONE: Record<ReportKind, string> = {
   profile: 'They’re not an approved member.',
 };
 const OWN: Record<ReportKind, string> = {
+  informal_plan: 'You can’t report your own catch-up.',
   help_post: 'You can’t report your own post.',
   listing: 'You can’t report your own listing.',
   build_update: 'You can’t report your own update.',

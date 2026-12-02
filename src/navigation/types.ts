@@ -141,7 +141,7 @@ export type RootParams = {
   Photos: { added?: number; at?: number } | undefined;
   /** The gallery: rideId starts the album on that ride. */
   /** From a ride wall: the ride, which may be older than the album picker's 30 days. */
-  AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string } | undefined;
+  AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string; draftId?: string; sharedBatchId?: string } | undefined;
   RideWall: { rideId: string };
   MediaViewer: { items?: FeedItem[]; index?: number; saved?: BookmarkMediaRef };
   // Website-and-app task 23: club photos on the website
@@ -152,6 +152,9 @@ export type RootParams = {
   OnThisDay: undefined;
   WhoCanHelp: undefined;
   HelpPosts: undefined;
+  InformalPlans: undefined;
+  InformalPlan: { id: string };
+  InformalPlanEdit: { id?: string };
   HelpPostDetail: { id: string };
   HelpPostEdit: { id?: string };
   Mechanic: { mechanicId: string };
@@ -171,7 +174,7 @@ export type RootParams = {
   Nominate: { awardId: string };
   OpenAward: undefined;
   // Lane E: share in
-  ShareIn: { text: string; media: PickedMedia[]; notes: string[] };
+  ShareIn: { batchId?: string; text?: string; media?: PickedMedia[]; notes?: string[] };
   // Stage 5B: treasurer. A fund is 'club' or a chapter id.
   Treasury: undefined;
   Ledger: { fund: string };

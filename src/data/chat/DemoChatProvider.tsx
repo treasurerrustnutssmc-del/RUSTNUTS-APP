@@ -1,7 +1,7 @@
 // Demo build: made-up chats held in memory. Every action goes through demoChatActions, which
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canSeeReport, readProblem, withParent, type MessageMedia } from '../../domain/chat';
 import { cleanAnswers } from '../../domain/chatPolls';
 import type { ClubData } from '../../domain/types';
@@ -19,6 +19,9 @@ import { DEMO_MEDIA } from './demoMedia';
 import { DemoBlockContext } from './demoBlockContext';
 import { bookmarkTarget } from '../../domain/memberBookmarks';
 import { sourceMedia } from '../memberBookmarksContent';
+import { createDemoGalleryReceipts } from './gallerySubmissionDemo';
+import { useGallerySessions } from './useGallerySessions';
+import { newClientRef } from '../../domain/shopCart';
 
 const toNewMedia = (a: Attachment): Omit<MessageMedia, 'id' | 'messageId' | 'position'> =>
   a.kind === 'gif'
@@ -64,7 +67,40 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     [club, me],
   );
 
+  const [galleryReceipts] = useState(createDemoGalleryReceipts);
+  const [galleryFiles] = useState(() => new Map<string, string>());
+  const currentGallery = useRef(chat.gallery ?? []);
+  useLayoutEffect(() => { currentGallery.current = chat.gallery ?? []; }, [chat.gallery]);
+  const { gallerySession, galleryUnsettled } = useGallerySessions(me, false, {
+    validate: async (draft, guard) => {
+      guard();
+      const cant = galleryAddProblem(me, { ...draft, count: draft.files.length }, club.rides);
+      if (cant) throw new NotAllowedError(cant);
+      if (draft.requireRecentAlbum && draft.rideId && !albumChoices(club.rides, today).some(album => album.id === draft.rideId)) {
+        throw new Error('That album is no longer available. Choose an album again.');
+      }
+    },
+    stage: async (file, guard) => {
+      guard();
+      const path = `gallery/${me!.id}/${newClientRef()}.${file.media.kind === 'photo' ? 'jpg' : 'mp4'}`;
+      galleryFiles.set(path, file.media.uri);
+      return { kind: file.media.kind, path, poster_path: null, width: file.media.width, height: file.media.height, duration_ms: file.media.durationMs };
+    },
+    publish: async (attempt, guard) => {
+      guard();
+      const result = galleryReceipts.publish(me, club.rides, currentGallery.current, new Set(galleryFiles.keys()), attempt, demoSession.now().toISOString());
+      currentGallery.current = result.gallery;
+      setChat(c => ({ ...c, gallery: [...new Map([...(c.gallery ?? []), ...result.gallery].map(item => [item.id, item])).values()] }));
+      return result.receipt;
+    },
+    discard: async (items, guard) => {
+      guard(); for (const item of items) { galleryFiles.delete(item.path); if (item.poster_path) galleryFiles.delete(item.poster_path); }
+    },
+  });
+
   const value: ChatContextValue = {
+    gallerySession,
+    galleryUnsettled,
     ready: true,
     list,
     unreadTotal: list.reduce((sum, s) => sum + s.unread, 0),
@@ -179,7 +215,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       setChat((c) => ({ ...c, gallery: (c.gallery ?? []).map((g) => (g.id === id ? { ...g, removedAt: now } : g)) }));
     },
-    galleryAlbums: async () => albumChoices(club.rides, today),
+    galleryAlbums: async guard => { guard(); return albumChoices(club.rides, today); },
     galleryForSite: async () =>
       isSitePhotoEditor(me, club.positions, demoCrew)
         ? (chat.gallery ?? []).filter(waitsForWebsite).map((g) => ({ ...g, albumTitle: club.rides.find((r) => r.id === g.rideId)?.title ?? null }))
@@ -195,7 +231,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       setChat((c) => ({ ...c, gallery: (c.gallery ?? []).map((g) => (g.id === id ? { ...g, websiteDeclinedAt: now } : g)) }));
     },
-    mediaUrl: async (path) => DEMO_MEDIA[path] ?? path,
+    mediaUrl: async (path) => galleryFiles.get(path) ?? DEMO_MEDIA[path] ?? path,
     linkPreview: async (url) => DEMO_PREVIEWS[url] ?? null,
     refresh: async () => {},
   };

@@ -37,6 +37,8 @@ import { LEDGER_ACTIONS, runLedgerAction, type LedgerAction } from './ledgerActi
 import { runSocialAction, type SocialAction, type SocialData } from './social/demoSocialActions'; // Stage 7: social extras
 import { loadHelpPost, loadHelpPosts, saveHelpPost, setHelpPostStatus, takeDownHelpPost, reportContent } from './social/demoSocialActions';
 import type { HelpPost, HelpPostAction, HelpPostInput } from '../domain/social/helpPosts';
+import { PLAN_GONE, planView, type InformalPlan, type PlanAnswer } from '../domain/social/informalPlans';
+import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalPlansDemo';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -791,6 +793,30 @@ function demoAnswerOf(c: ParityCase): string | null {
       const problem = guestMeetupManagerProblem('approve', me, ride, context, publication, offer, now);
       if (c.action === 'guestRecognitionApprove') return recognitionApprovalProblem(problem === null || problem === 'That guest meet-up is unavailable.', problem === null, !c.photoWithdrawn && !c.photoMissing);
       return problem;
+    }
+    if (String(c.action).startsWith('informalPlan')) {
+      const now = `${today}T01:00:00.000Z`;
+      const day = addDays(today, c.ended ? -1 : 1);
+      const ownerId = String(c.owner ?? 'spanner');
+      const plan: InformalPlan = {
+        id: 'plan-parity', ownerId, title: 'Coffee', details: '', place: 'Town cafe',
+        startsAt: `${day}T01:00:00.000Z`, endsAt: `${day}T03:00:00.000Z`,
+        audienceChapterId: c.audience === 'club' ? null : String(c.audience ?? 'west'),
+        revision: 1, scheduleLocked: !!c.locked, cancelledAt: c.cancelled ? now : null,
+        takenDownAt: c.removed ? now : null, createdAt: now, updatedAt: now,
+      };
+      const blocks = c.block && me ? [{ blockerId: c.block === 'owner' ? ownerId : me.id, blockedId: c.block === 'owner' ? me.id : ownerId }] : [];
+      const ctx = { me, members: data.members, blocks, reports: c.reported ? [{ kind: 'informal_plan', targetId: plan.id }] : [] };
+      const store = { plans: [plan], answers: [], receipts: [] };
+      const input = { ...plan, place: String(c.newPlace ?? plan.place),
+        audienceChapterId: c.newAudience === undefined ? plan.audienceChapterId : c.newAudience === 'club' ? null : String(c.newAudience) };
+      const revision = Number(c.expected ?? 1);
+      if (c.action === 'informalPlanRead') return planView(plan, [], ctx) ? null : PLAN_GONE;
+      if (c.action === 'informalPlanCreate') createPlan(store, ctx, 'new-plan-parity', input, now);
+      if (c.action === 'informalPlanEdit') editPlan(store, ctx, plan.id, revision, input, now);
+      if (c.action === 'informalPlanAnswer') answerPlan(store, ctx, plan.id, revision, c.answer as PlanAnswer | null, now);
+      if (c.action === 'informalPlanCancel') cancelPlan(store, ctx, plan.id, revision, now);
+      return null;
     }
     if (String(c.action).startsWith('helpPost')) {
       const now = `${today}T01:00:00.000Z`;
