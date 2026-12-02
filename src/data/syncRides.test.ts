@@ -11,6 +11,21 @@ const ICS = [
 
 const NOW = new Date('2026-10-24T11:00:00.000Z'); // 10 pm, 24 Oct in Melbourne
 
+test('sync carries all selected labels and leaves conflicting-host feeds alone', async () => {
+  const applied: { category: string; labels: string[] }[][] = [];
+  const errors: string[] = [];
+  const result = await syncAllFeeds({
+    feeds: [{ id: 'good', url: 'good', category: 'club' }, { id: 'bad', url: 'bad', category: 'club' }],
+    fetchText: async url => ICS.replace('SUMMARY:North: Coffee', `SUMMARY:Coffee\r\nDESCRIPTION:Labels: Rustnuts + North${url === 'bad' ? ' + West' : ''}`),
+    apply: async (_id, events) => { applied.push(events as { category: string; labels: string[] }[]); },
+    recordError: async (_id, error) => { errors.push(error); }, now: NOW,
+  });
+  assert.deepEqual(result, { ok: 1, failed: 1 });
+  assert.deepEqual(applied[0][0].labels, ['north', 'club']);
+  assert.equal(applied[0][0].category, 'north');
+  assert.equal(errors.length, 1);
+});
+
 test('the window runs from the start of today in Melbourne to a year ahead', () => {
   assert.deepEqual(syncWindow(NOW), { from: '2026-10-23T13:00:00.000Z', to: '2027-10-23T13:00:00.000Z' });
 });

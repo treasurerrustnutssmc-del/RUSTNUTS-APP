@@ -6,6 +6,7 @@ import type { Block, Conversation, Message, MessageMedia, PickedMedia } from '..
 import type { Album, GalleryItem } from '../../domain/gallery';
 import type { SeenRead } from '../../domain/chatSeen';
 import type { Ride, RideCategory } from '../../domain/types';
+import type { PhotoBefore, PhotoCursor } from './photoCursor';
 
 export interface ChatSummary {
   conversation: Conversation;
@@ -30,6 +31,8 @@ export interface FeedItem extends MessageMedia {
   conversationId: string | null;
   authorId: string;
   createdAt: string;
+  /** Exact pagination boundary from the server; independent of the display timestamp. */
+  cursor?: PhotoCursor;
   /** Added straight to the gallery (src/domain/gallery.ts): its album and caption. */
   gallery?: { rideId: string | null; caption: string | null } | null;
 }
@@ -151,7 +154,7 @@ export interface ChatContextValue {
   rideChat: (rideId: string) => Promise<string>;
   reports: () => Promise<ReportView[]>;
   resolveReport: (reportId: string, remove: boolean) => Promise<void>;
-  photos: (before?: string) => Promise<FeedItem[]>;
+  photos: (before?: PhotoBefore) => Promise<FeedItem[]>;
   rideWalls: () => Promise<RideWall[]>;
   rideWall: (rideId: string) => Promise<{ ride: Ride; chatId: string | null; media: FeedItem[] }>;
   /** The gallery: adds photos and videos straight to Photos; gives how many went in. */

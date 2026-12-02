@@ -36,6 +36,7 @@ export interface OrderJson {
   shipping_method: ShippingMethod | null; subtotal_cents: Cents; shipping_cents: Cents; status: ShopOrderStatus;
   make_sent_at: Ts | null; make_error: string | null; paid_on: string | null; paid_cents: Cents | null; ledger_entry_id: Id | null;
   handed_over_on: string | null; cancelled_at: Ts | null; cancelled_by: Id | null; ordered_at: Ts;
+  archived_at?: Ts | null; archived_by?: Id | null;
   lines: {
     id: Id; order_id: Id; garment_id: Id | null; design_name: string; garment_name: string; size: string | null; colour: string | null;
     qty: number; unit_cents: Cents;
@@ -98,7 +99,7 @@ function toOrder(o: OrderJson): ShopOrder {
     shippingMethod: o.shipping_method, subtotalCents: num(o.subtotal_cents), shippingCents: num(o.shipping_cents), status: o.status,
     makeSentAt: maybeInstant(o.make_sent_at), makeError: o.make_error, paidOn: o.paid_on, paidCents: o.paid_cents === null ? null : num(o.paid_cents),
     ledgerEntryId: o.ledger_entry_id, handedOverOn: o.handed_over_on, cancelledAt: maybeInstant(o.cancelled_at),
-    cancelledBy: o.cancelled_by, orderedAt: instant(o.ordered_at),
+    cancelledBy: o.cancelled_by, archivedAt: maybeInstant(o.archived_at), archivedBy: o.archived_by ?? null, orderedAt: instant(o.ordered_at),
     lines: list(o.lines).map((l) => ({
       id: l.id, orderId: l.order_id, garmentId: l.garment_id, designName: l.design_name, garmentName: l.garment_name, size: l.size,
       colour: l.colour, qty: l.qty, unitCents: num(l.unit_cents),

@@ -1,7 +1,7 @@
 // The calendar sync, without the network or the database (both are passed in), so `npm test`
 // runs exactly what the sync-rides Edge Function runs.
 
-import { categoryFor, melbourneMidnight, parseIcs, type RideCategory } from './ics.ts';
+import { labelsFor, melbourneMidnight, parseIcs, type RideCategory } from './ics.ts';
 
 export interface Feed {
   id: string;
@@ -32,16 +32,20 @@ export async function syncAllFeeds(deps: SyncDeps): Promise<{ ok: number; failed
   let failed = 0;
   for (const feed of deps.feeds) {
     try {
-      const events = parseIcs(await deps.fetchText(feed.url), from, to).map((ev) => ({
-        uid: ev.uid,
-        startsAt: ev.startsAt,
-        endsAt: ev.endsAt,
-        allDay: ev.allDay,
-        title: ev.title,
-        location: ev.location,
-        notes: ev.notes,
-        category: categoryFor(feed.category, ev),
-      }));
+      const events = parseIcs(await deps.fetchText(feed.url), from, to).map((ev) => {
+        const labels = labelsFor(feed.category, ev);
+        return {
+          uid: ev.uid,
+          startsAt: ev.startsAt,
+          endsAt: ev.endsAt,
+          allDay: ev.allDay,
+          title: ev.title,
+          location: ev.location,
+          notes: ev.notes,
+          category: labels[0],
+          labels,
+        };
+      });
       await deps.apply(feed.id, events);
       ok += 1;
     } catch (e) {

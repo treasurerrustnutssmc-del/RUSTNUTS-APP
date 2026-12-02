@@ -3,15 +3,18 @@
 
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
+import { createGalleryRefresh } from '../data/galleryRefresh';
 import { useChat } from '../data/chat/ChatProvider';
 import type { FeedItem, RideWall } from '../data/chat/chatContext';
+import { appendPhotoPage, photoCursorFor, photoItemKey } from '../data/chat/photoCursor';
 import { formatAuDate } from '../domain/dates';
 import { canAddToGallery, removeProblem as galleryRemoveProblem } from '../domain/gallery';
-import { RIDE_CATEGORY_LABEL } from '../domain/labels';
+import { rideLabelText } from '../domain/rideLabels';
 import { displayName } from '../domain/profile';
 import { melbourneDate } from '../domain/rides';
 import type { Ride } from '../domain/types';
@@ -26,6 +29,7 @@ import { WebsitePhotosRow } from './sitePhotos';
 
 const COLUMNS = 3;
 const GAP = 3;
+type LoadedRideWall = { ride: Ride; chatId: string | null; media: FeedItem[] };
 
 function useGridCell() {
   const { width } = useWindowDimensions();
@@ -43,7 +47,7 @@ function PhotoGrid({ items, onOpen }: { items: FeedItem[]; onOpen: (index: numbe
         const who = data.members.find((x) => x.id === m.authorId);
         return (
           <MediaTile
-            key={m.id}
+            key={photoItemKey(m)}
             media={m}
             style={{ width: cell, height: cell, borderRadius: 2 }}
             onPress={() => onOpen(i)}
@@ -59,7 +63,7 @@ function RideSwatch({ ride }: { ride: Ride }) {
   const c = rideColors[ride.category];
   return (
     <View style={[styles.swatch, { backgroundColor: c.bg }]}>
-      <Text style={[styles.swatchText, { color: c.fg }]} numberOfLines={1}>{RIDE_CATEGORY_LABEL[ride.category]}</Text>
+      <Text style={[styles.swatchText, { color: c.fg }]}>{rideLabelText(ride)}</Text>
     </View>
   );
 }
@@ -77,7 +81,6 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
   const chat = useChat();
   const { me } = useClub();
   const added = route.params?.added;
-  const addedAt = route.params?.at;
   const [tab, setTab] = useState<'latest' | 'walls'>('latest');
   const [items, setItems] = useState<FeedItem[] | null>(null);
   const [walls, setWalls] = useState<RideWall[] | null>(null);
@@ -85,64 +88,36 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [latest, w] = await Promise.all([chat.photos(), chat.rideWalls()]);
-      setItems(latest);
-      setWalls(w);
-      setMore(latest.length >= 60);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [chat]);
-
-  // Back from Add to the gallery: show what just went in.
-  useEffect(() => {
-    if (!added) return;
-    let live = true;
-    Promise.all([chat.photos(), chat.rideWalls()]).then(
-      ([latest, w]) => {
-        if (!live) return;
+  // Chat's context changes as messages arrive. Keep current reads without making every change
+  // restart the focus effect. Back from adding, taking down or chatting always gets a fresh page.
+  const chatRef = useRef(chat);
+  useEffect(() => { chatRef.current = chat; }, [chat]);
+  const [requests] = useState(() => createGalleryRefresh<[FeedItem[], RideWall[]]>(
+    {
+      loaded: ([latest, w]) => {
         setItems(latest);
         setWalls(w);
         setMore(latest.length >= 60);
       },
-      (e: Error) => live && setError(e.message),
-    );
-    return () => {
-      live = false;
-    };
-  }, [added, addedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    let live = true;
-    Promise.all([chat.photos(), chat.rideWalls()]).then(
-      ([latest, w]) => {
-        if (!live) return;
-        setItems(latest);
-        setWalls(w);
-        setMore(latest.length >= 60);
-      },
-      (e: Error) => live && setError(e.message),
-    );
-    return () => {
-      live = false;
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+      error: (e) => setError(e === null ? null : e instanceof Error ? e.message : 'Photos couldn’t be loaded. Try again.'),
+      busy: setBusy,
+    },
+  ));
+  const load = useCallback(() => requests.refresh(
+    () => Promise.all([chatRef.current.photos(), chatRef.current.rideWalls()]),
+  ), [requests]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return requests.cancel;
+  }, [load, requests]));
 
   const loadMore = async () => {
     const oldest = items?.[items.length - 1];
     if (!oldest || busy) return;
-    setBusy(true);
-    try {
-      const older = await chat.photos(oldest.createdAt);
-      setItems((now) => [...(now ?? []), ...older.filter((o) => !now?.some((n) => n.id === o.id))]);
+    await requests.run(() => chatRef.current.photos(photoCursorFor(oldest)), (older) => {
+      setItems((now) => appendPhotoPage(now ?? [], older));
       setMore(older.length >= 60);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
+    });
   };
 
   return (
@@ -165,9 +140,10 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
         onChange={setTab}
       />
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
       {tab === 'latest' ? (
         items === null ? (
-          <ActivityIndicator color={colors.boneMute} />
+          error ? null : <ActivityIndicator color={colors.boneMute} />
         ) : items.length === 0 ? (
           <Notice title="No photos yet">Photos and videos added here, or posted in the club, chapter and ride chats, show up here.</Notice>
         ) : (
@@ -177,7 +153,7 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
           </>
         )
       ) : walls === null ? (
-        <ActivityIndicator color={colors.boneMute} />
+        error ? null : <ActivityIndicator color={colors.boneMute} />
       ) : walls.length === 0 ? (
         <Notice title="No ride walls yet">Photos posted in a ride’s chat, or added to a ride’s album, make that ride’s wall.</Notice>
       ) : (
@@ -206,21 +182,32 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
 export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
   const chat = useChat();
   const { me } = useClub();
-  const [wall, setWall] = useState<{ ride: Ride; chatId: string | null; media: FeedItem[] } | null>(null);
+  const [wall, setWall] = useState<LoadedRideWall | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    chat.rideWall(route.params.rideId).then((w) => live && setWall(w), (e: Error) => live && setError(e.message));
-    return () => {
-      live = false;
-    };
-  }, [route.params.rideId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [busy, setBusy] = useState(false);
+  const chatRef = useRef(chat);
+  useEffect(() => { chatRef.current = chat; }, [chat]);
+  const [requests] = useState(() => createGalleryRefresh<LoadedRideWall>(
+    {
+      loaded: setWall,
+      error: (e) => setError(e === null ? null : e instanceof Error ? e.message : 'This ride’s photos couldn’t be loaded. Try again.'),
+      busy: setBusy,
+    },
+  ));
+  const load = useCallback(() => requests.refresh(
+    () => chatRef.current.rideWall(route.params.rideId),
+  ), [requests, route.params.rideId]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return requests.cancel;
+  }, [load, requests]));
   useEffect(() => {
     if (wall) navigation.setOptions({ title: wall.ride.title });
   }, [navigation, wall]);
   return (
-    <Screen>
+    <Screen onRefresh={load}>
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
       {!wall && !error ? <ActivityIndicator color={colors.boneMute} /> : null}
       {wall ? (
         <>
@@ -380,7 +367,7 @@ export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer
         scrollEnabled={!zoomed}
         initialScrollIndex={route.params.index}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-        keyExtractor={(m) => m.id}
+        keyExtractor={photoItemKey}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
         onScroll={(e) => {
@@ -398,11 +385,11 @@ export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer
       />
       {current ? (
         <ViewerActions
-          key={current.id}
+          key={photoItemKey(current)}
           item={current}
-          onOpenChat={(chatId) => navigation.navigate('Chat', { chatId })}
+          onOpenChat={(chatId) => navigation.popTo('Chat', { chatId })}
           onTakenDown={() => {
-            const left = items.filter((m) => m.id !== current.id);
+            const left = items.filter((m) => photoItemKey(m) !== photoItemKey(current));
             if (!left.length) return navigation.goBack();
             setItems(left);
             setIndex(Math.min(index, left.length - 1));
@@ -415,7 +402,7 @@ export function MediaViewerScreen({ route, navigation }: RootScreen<'MediaViewer
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  swatch: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 2 },
+  swatch: { alignSelf: 'flex-start', maxWidth: '100%', flexShrink: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 2 },
   swatchText: { fontFamily: fonts.stencil, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase' },
   cover: { width: 56, height: 56, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.steel },
   viewer: { flex: 1, backgroundColor: '#000' },

@@ -2,8 +2,9 @@
 // ride's crew (the chapter's board or ride committee, or the NEC). Calendar rides are changed in the
 // calendar. The rules and words are in src/domain/newRide.ts; the database applies the same ones.
 
+import { primaryRideCategory, rideLabels, toggleRideLabel } from '../domain/rideLabels';
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { formatAuDate, parseAuDate, typeDate, weekday } from '../domain/dates';
 import { RIDE_CATEGORIES, RIDE_CATEGORY_LABEL } from '../domain/labels';
@@ -18,9 +19,9 @@ import { typeTime } from '../domain/ridePlan';
 import type { RideCategory } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, space } from '../theme';
+import { colors, fonts, radius, space } from '../theme';
 import { useToast } from '../ui/Toast';
-import { Button, Card, Choices, ConfirmButton, Field, ListRow, Notice, Screen, Small, Toggle } from '../ui/primitives';
+import { Button, Card, ConfirmButton, Field, Label, ListRow, Notice, Screen, Small, Toggle } from '../ui/primitives';
 
 const nowIso = () => new Date().toISOString();
 
@@ -64,7 +65,9 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
   const [hasEnd, setHasEnd] = useState(!!ride?.endsAt);
   const [endDateText, setEndDateText] = useState(ride?.endsAt ? formatAuDate(ride.allDay ? lastDay(ride) : melbourneDate(ride.endsAt)) : '');
   const [endTimeText, setEndTimeText] = useState(ride?.endsAt && !ride.allDay ? melbourneHhmm(ride.endsAt) : '');
-  const [category, setCategory] = useState<RideCategory>(ride?.category ?? firstCategory);
+  const [labels, setLabels] = useState<RideCategory[]>(ride ? rideLabels(ride) : draft?.labels ?? [firstCategory]);
+  const category = primaryRideCategory(labels) ?? firstCategory;
+  const [guestsWelcome, setGuestsWelcome] = useState(ride?.guestsWelcome ?? draft?.guestsWelcome ?? false);
   const [location, setLocation] = useState(ride?.location ?? '');
   const [notes, setNotes] = useState(ride?.notes ?? '');
   const [website, setWebsite] = useState(ride?.website ?? true);
@@ -112,7 +115,7 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
       endsAt = rideEnd(endDateIso, endTime, allDay);
       if (!endsAt) throw new Error(RIDE_END);
     }
-    return { title, startsAt, endsAt, allDay, category, location, notes, website };
+    return { title, startsAt, endsAt, allDay, category, labels, guestsWelcome, location, notes, website };
   };
 
   const save = () =>
@@ -202,12 +205,24 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
             )}
           </View>
         ) : null}
-        <Choices<RideCategory>
-          label="Chapter or colour"
-          options={allowed.map((c) => ({ value: c, label: RIDE_CATEGORY_LABEL[c] }))}
-          value={category}
-          onChange={set(setCategory)}
-        />
+        <View style={{ gap: space.sm }}>
+          <Label>Host chapter and ride labels</Label>
+          <Small>Choose one host chapter and any labels that apply. Whole club shows the ride to both chapters. Supported means we’re supporting another club’s event.</Small>
+          <View style={styles.labels}>
+            {allowed.map(label => {
+              const selected = labels.includes(label);
+              return (
+                <Pressable key={label} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} aria-checked={selected}
+                  onPress={() => { setError(null); setLabels(current => toggleRideLabel(current, label)); }}
+                  style={({ pressed }) => [styles.choice, selected && styles.choiceSelected, pressed && !selected && { backgroundColor: colors.steelHi }]}>
+                  <Text style={[styles.choiceText, selected && { color: colors.bone }]}>{label === 'club' ? 'Whole club' : RIDE_CATEGORY_LABEL[label]}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <Toggle label="Guests welcome" description="Non-members are welcome. Ride sign-in and safety requirements still apply."
+          value={guestsWelcome} onChange={set(setGuestsWelcome)} />
         <Field
           label="Meeting place"
           value={location}
@@ -226,7 +241,7 @@ export function EditRideScreen({ route: nav, navigation }: RootScreen<'EditRide'
         />
         <Toggle
           label="Show on the website"
-          description="The site shows the title, when, chapter and meeting place. Notes stay in the app."
+          description="The site shows the title, when, host, meeting place and guest welcome. Notes stay in the app."
           value={website}
           onChange={set(setWebsite)}
         />
@@ -315,4 +330,8 @@ export function RideLegsScreen({ route: nav, navigation }: RootScreen<'RideLegs'
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: space.md },
   half: { flex: 1 },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  choice: { minHeight: 48, paddingHorizontal: space.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.steel, justifyContent: 'center' },
+  choiceSelected: { backgroundColor: colors.red, borderColor: colors.redBright },
+  choiceText: { fontFamily: fonts.stencil, fontSize: 15, letterSpacing: 0.4, color: colors.boneDim },
 });

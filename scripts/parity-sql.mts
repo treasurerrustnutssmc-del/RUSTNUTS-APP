@@ -617,6 +617,8 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
       return `public.mark_shop_order_at_supplier(${id('so', c.order)})`;
     case 'shopCancel':
       return `public.cancel_shop_order(${id('so', c.order)})`;
+    case 'shopArchive':
+      return `public.set_shop_order_archived(${id('so', c.order)}, ${c.archived ? 'true' : 'false'})`;
     case 'shopResend':
       return `public.resend_shop_order(${id('so', c.order)})`;
     case 'shopSetDesign':
@@ -993,9 +995,11 @@ const planningCall = (c: ParityCase & Record<string, any>): string | null => {
       const field = c.repeatField ?? 'title';
       const rep = (f: string, v: string | null) => (v === null ? 'null' : q(field === f ? v.repeat(n) : v));
       const ts = (v: string | null) => (v === null ? 'null::timestamptz' : `${q(v)}::timestamptz`);
+      const withLabels = c.labels !== undefined || c.guestsWelcome !== undefined;
+      const extra = withLabels ? `, ${c.labels == null ? 'null' : `array[${c.labels.map(q).join(',')}]::public.ride_category[]`}, ${c.guestsWelcome ?? 'null'}` : '';
       return (
-        `public.save_ride(${c.ride === null ? 'null::uuid' : id('r', c.ride)}, ${rep('title', c.title)}, ${ts(c.startsAt)}, ${ts(c.endsAt)}, ` +
-        `${c.allDay}, ${q(c.category)}, ${rep('location', c.location)}, ${rep('notes', c.notes)}, ${c.website})`
+        `public.${withLabels ? 'save_ride_with_labels' : 'save_ride'}(${c.ride === null ? 'null::uuid' : id('r', c.ride)}, ${rep('title', c.title)}, ${ts(c.startsAt)}, ${ts(c.endsAt)}, ` +
+        `${c.allDay}, ${q(c.category)}, ${rep('location', c.location)}, ${rep('notes', c.notes)}, ${c.website}${extra})`
       );
     }
     case 'setRideCalledOff':

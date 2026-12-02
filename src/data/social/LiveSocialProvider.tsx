@@ -207,7 +207,7 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
       if (window) {
         const rides = await db()
           .from('rides')
-          .select('id, title, starts_at, ends_at, all_day, location, notes, category, cancelled_at')
+          .select('id, title, starts_at, ends_at, all_day, location, notes, category, labels, guests_welcome, cancelled_at')
           .gte('starts_at', window.from)
           .lt('starts_at', window.to);
         if (!rides.error) setBragRides(toBragRides((rides.data ?? []) as BragRideRow[]));

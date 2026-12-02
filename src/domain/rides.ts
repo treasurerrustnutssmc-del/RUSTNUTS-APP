@@ -1,6 +1,7 @@
 // Rides from the club calendar: Melbourne-time display, the default filter, month grouping and
 // who can answer. The database's set_rsvp action applies the same rules with the same words.
 
+import { matchesRideLabels } from './rideLabels';
 import { formatAuDate } from './dates';
 import { RSVP_LABEL } from './labels';
 import type { Chapter, Member, Ride, RideCategory, Rsvp, RsvpAnswer } from './types';
@@ -90,7 +91,7 @@ export function upcomingByMonth(
 ): { month: string; rides: Ride[] }[] {
   const months: { key: string; month: string; rides: Ride[] }[] = [];
   const shown = rides
-    .filter((r) => categories.includes(r.category) && lastDay(r) >= today)
+    .filter((r) => matchesRideLabels(r, categories) && lastDay(r) >= today)
     .filter((r, _i, all) => !isReplaced(r, all))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   for (const ride of shown) {

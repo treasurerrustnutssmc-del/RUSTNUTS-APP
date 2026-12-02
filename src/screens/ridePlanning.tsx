@@ -2,6 +2,7 @@
 // with its fuel check, the event hub, and crew swap asks, on the ride screen; and their own
 // screens: Plan the ride, Call the ride, the hub, running the hub, and asking for a swap.
 
+import { hasRideLabel } from '../domain/rideLabels';
 import React, { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
@@ -194,7 +195,7 @@ export function HubSection({ ride, me, data, today, onOpen, onEdit }: {
   const canRun = saveHubProblem(me, ride, { membersOnly: true, closesOn: null, beds: null, accommodation: '', notes: '' }, data, nowIso()) === null;
   if (!hub) {
     // Offered on Big 4s, club rides and anything over more than one day, not every breakfast run.
-    const bigRide = isBig4(ride.id, data) || ride.category === 'club' || lastDay(ride) !== melbourneDate(ride.startsAt);
+    const bigRide = isBig4(ride.id, data) || hasRideLabel(ride, 'club') || lastDay(ride) !== melbourneDate(ride.startsAt);
     if (!canRun || !bigRide) return null;
     return (
       <Stack gap={space.sm}>

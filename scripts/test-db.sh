@@ -229,6 +229,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/chat_tags_test.sql"
+"${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/chat_identity_mentions_test.sql"
 
 # Chat polls, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_chat_polls" >/dev/null
@@ -557,6 +558,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/app_rides_test.sql"
+"${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/ride_labels_test.sql"
 # Rides ridden in legs, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_ride_legs" >/dev/null
 "${PSQL[@]}" -d rustnuts_ride_legs -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -623,6 +625,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_test.sql"
+"${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_cursor_test.sql"
 # Website visitor counts (site-api), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_site_visits" >/dev/null
 "${PSQL[@]}" -d rustnuts_site_visits -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -656,6 +659,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/shop_test.sql"
+"${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/shop_archive_test.sql"
 
 # The club shop's product pictures, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_shop_pictures" >/dev/null

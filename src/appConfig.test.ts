@@ -371,6 +371,8 @@ test('the app privacy manifest declares every data type on the App Store privacy
   // Club-chat photos the crew puts on the public website count as the developer's own marketing.
   const purposes: Record<string, string[]> = {
     [`${p}PhotosorVideos`]: [`${purpose}AppFunctionality`, `${purpose}DeveloperAdvertising`],
+    [`${p}ProductInteraction`]: [`${purpose}AppFunctionality`, `${purpose}Analytics`],
+    [`${p}OtherDiagnosticData`]: [`${purpose}AppFunctionality`, `${purpose}Analytics`],
   };
   assert.deepEqual(collected.map((c) => c.NSPrivacyCollectedDataType).sort(), Object.keys(linked).sort());
   for (const c of collected) {

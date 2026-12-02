@@ -3,7 +3,7 @@
 // Spec: docs/superpowers/specs/2026-11-01-in-app-merch-ordering-design.md (piece 4).
 
 import { keepsBooks } from './ledger';
-import { runsShop } from './shop';
+import { isShopOrderArchived, routineShopOrders, runsShop } from './shop';
 import type { ClubData, Member, ShopEligibility, ShopOrder } from './types';
 
 export const ELIGIBILITY_LABEL: Record<ShopEligibility, string> = {
@@ -27,18 +27,22 @@ export interface ShopQueues {
   atSupplier: ShopOrder[];
   /** Posted, collected or cancelled, newest first. */
   done: ShopOrder[];
+  /** Cancelled history, hidden from routine lists but available to restore. */
+  archived: ShopOrder[];
 }
 
 const oldestFirst = (a: ShopOrder, b: ShopOrder) => a.orderedAt.localeCompare(b.orderedAt);
 
 export function shopQueues(orders: ShopOrder[]): ShopQueues {
-  const by = (s: ShopOrder['status']) => orders.filter((o) => o.status === s).sort(oldestFirst);
+  const routine = routineShopOrders(orders);
+  const by = (s: ShopOrder['status']) => routine.filter((o) => o.status === s).sort(oldestFirst);
   return {
     held: by('held'),
     awaitingPayment: by('sent'),
     awaitingSupplier: by('paid'),
     atSupplier: by('at_supplier'),
-    done: orders.filter((o) => ['posted', 'collected', 'cancelled'].includes(o.status)).sort((a, b) => oldestFirst(b, a)),
+    done: routine.filter((o) => ['posted', 'collected', 'cancelled'].includes(o.status)).sort((a, b) => oldestFirst(b, a)),
+    archived: orders.filter(isShopOrderArchived).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')),
   };
 }
 

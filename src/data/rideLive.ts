@@ -8,6 +8,8 @@ export const saveRideArgs = (raw: RideInput, id: string | null) => {
   return {
     p_id: id, p_title: input.title, p_starts_at: input.startsAt, p_ends_at: input.endsAt, p_all_day: input.allDay,
     p_category: input.category, p_location: input.location, p_notes: input.notes === '' ? null : input.notes, p_website: input.website,
+    ...(input.labels !== undefined ? { p_labels: input.labels } : {}),
+    ...(input.guestsWelcome !== undefined ? { p_guests_welcome: input.guestsWelcome } : {}),
   };
 };
 

@@ -2,6 +2,7 @@
 // Going / Maybe / Can't make it, its route and its crew. Rides come from the calendar sync, or are made in the
 // app by the people who run them (src/screens/editRide.tsx); only app rides change here.
 
+import { rideLabelText } from '../domain/rideLabels';
 import { RecentRideIncidents } from './rideIncidents';
 import { PastParticipationDesks } from './participationDesk';
 import { canRecordRideIncident } from '../domain/rideIncidents';
@@ -101,11 +102,11 @@ const ANSWER_ICON: Record<RsvpAnswer, IconName> = { going: 'checkmark-circle', m
 const ANSWER_TONE = { going: 'ok', maybe: 'warn', no: 'steel' } as const;
 
 /** A category colour chip, in the website's colours. */
-export function RideChip({ category }: { category: RideCategory }) {
+export function RideChip({ category, labels }: { category: RideCategory; labels?: RideCategory[] | null }) {
   const c = rideColors[category];
   return (
     <View style={[styles.rideChip, { backgroundColor: c.bg, borderColor: c.bg }]}>
-      <Text style={[styles.chipText, { color: c.fg }]}>{RIDE_CATEGORY_LABEL[category]}</Text>
+      <Text style={[styles.chipText, { color: c.fg }]}>{rideLabelText({ category, labels })}</Text>
     </View>
   );
 }
@@ -390,7 +391,7 @@ export function RideRow({
     `${weekday(date)} ${formatAuDate(date)}`,
     startLabel(ride),
     ride.location,
-    RIDE_CATEGORY_LABEL[ride.category],
+    rideLabelText(ride),
     big4 ? 'Big 4' : null,
     charity ? 'charity ride' : null,
     leg ?? null,
@@ -426,7 +427,7 @@ export function RideRow({
           {ride.location ? ` · ${ride.location}` : ''}
         </Text>
         <Row style={{ gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
-          <RideChip category={ride.category} />
+          <RideChip category={ride.category} labels={ride.labels} />
           {big4 ? <Chip label="Big 4" tone="red" icon="trophy" /> : null}
           {leg ? <Chip label={leg} tone="bone" icon="git-commit-outline" /> : null}
           {charity ? <Chip label="Charity" tone="bone" icon="heart" /> : null}
@@ -629,7 +630,7 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
     <Screen>
       <Card>
         <Row style={{ gap: 6, flexWrap: 'wrap' }}>
-          <RideChip category={ride.category} />
+          <RideChip category={ride.category} labels={ride.labels} />
           {isBig4(ride.id, data) ? <Chip label="Big 4" tone="red" icon="trophy" /> : null}
           {legText ? <Chip label={legText} tone="bone" icon="git-commit-outline" /> : null}
           {isCharityRide(ride.id, data) ? <Chip label="Charity" tone="bone" icon="heart" /> : null}
@@ -653,6 +654,7 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
           ) : null}
         </Row>
         <H1 style={cancelled ? styles.struck : undefined}>{ride.title}</H1>
+        {ride.guestsWelcome ? <Small>Guests welcome</Small> : null}
         <Small>{appRide ? (ride.website ? 'Made in the app · on the website' : 'Made in the app · members only') : 'From the club calendar'}</Small>
         <Stack gap={space.sm}>
           <Row style={styles.fact}>
@@ -1369,6 +1371,8 @@ const styles = StyleSheet.create({
   swatch: { width: 12, height: 12, borderRadius: 2 },
   filterText: { fontFamily: fonts.stencil, fontSize: 14, letterSpacing: 0.6, textTransform: 'uppercase' },
   rideChip: {
+    maxWidth: '100%',
+    flexShrink: 1,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: radius.sm,

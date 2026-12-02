@@ -81,9 +81,9 @@ test('Board: an FNG review row shows its review date beside the Overdue chip', (
 test('Chat list: a chat name takes two lines, with the time on its first line', () => {
   const chat = read('chat.tsx');
   const list = block(chat, 'export function ChatListScreen(');
-  assert.match(tagHolding(list, '{s.title}</Text>', 'Text'), TWO);
+  assert.match(tagHolding(list, '{other ? chatMemberName(other) : s.title}</Text>', 'Text'), TWO);
   // The row's top, not its middle: a two-line name keeps the time beside its first line.
-  assert.match(tagHolding(list, '<Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{s.title}', 'Row'), /alignItems: 'flex-start'/);
+  assert.match(tagHolding(list, '<Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{other ? chatMemberName(other) : s.title}', 'Row'), /alignItems: 'flex-start'/);
   // 2pt down centres the 18pt time on the name's 22pt first line, where a one-line name had it.
   assert.match(chat, /listTime: \{ \.\.\.type\.small, fontFamily: fonts\.stencil, fontSize: 12, marginTop: 2 \},/);
 });

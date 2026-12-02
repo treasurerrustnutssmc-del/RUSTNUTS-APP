@@ -387,6 +387,8 @@ export interface ClubContextValue {
   placeShopOrder: (input: PlaceOrderInput) => Promise<{ orderId: string; status: ShopOrderStatus }>;
   /** The buyer while it's held or sent, or the shop before it's paid. */
   cancelShopOrder: (orderId: string) => Promise<void>;
+  /** Hide or restore a cancelled order's routine-list entry; history is retained. Shop runners only. */
+  setShopOrderArchived: (orderId: string, archived: boolean) => Promise<void>;
   /** The member's own saved delivery address: all four parts, or all empty to clear it. */
   saveDeliveryAddress: (address: AddressInput) => Promise<void>;
   /** A books-keeper marks a sent order paid for the amount received; one CR-005 line in the Club fund. Resolves to the entry's id. */

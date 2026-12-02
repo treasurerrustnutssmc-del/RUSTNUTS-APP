@@ -9,12 +9,14 @@ import { useChat } from '../data/chat/ChatProvider';
 import { isFamily } from '../domain/access';
 import { mediaSummary } from '../domain/chat';
 import { chatPeople, chatPeopleNote, chatPeopleTitle, seenBy, seenWhen, withOwnPosts } from '../domain/chatSeen';
-import { displayName } from '../domain/profile';
+import { chatMemberName } from '../domain/chatMemberIdentity';
+import { personColour } from '../domain/personColour';
 import type { Member } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
 import { colors, fonts } from '../theme';
 import { MemberRow } from '../ui/MemberBits';
-import { Avatar, Card, ListRow, Notice, Screen, SectionTitle, Small } from '../ui/primitives';
+import { MemberAvatar } from '../ui/MemberAvatar';
+import { Card, ListRow, Notice, Screen, SectionTitle, Small } from '../ui/primitives';
 
 const REFRESH_MS = 30_000;
 
@@ -55,16 +57,18 @@ export function SeenByScreen({ route, navigation }: RootScreen<'SeenBy'>) {
   const byName = (a: string, b: string) => nameOf(a).localeCompare(nameOf(b));
   const nameOf = (id: string) => {
     const p = people.find((m) => m.id === id);
-    return p ? displayName(p) : 'Member';
+    return p ? chatMemberName(p) : 'Member';
   };
   const words = message.body ?? (mediaSummary(message.media.length, message.media[0]?.kind === 'voice') || 'Photo');
   const row = (id: string, last: boolean, right?: React.ReactNode) => {
     const p = people.find((m) => m.id === id);
-    if (!p) return <ListRow key={id} last={last} left={<Avatar text="?" />} title="Member" right={right} />;
+    if (!p) return <ListRow key={id} last={last} left={<MemberAvatar />} title="Member" right={right} />;
     return (
       <MemberRow
         key={id}
         member={p as Member}
+        name={chatMemberName(p)}
+        avatar={<MemberAvatar member={p} color={personColour(p, data)} />}
         data={data}
         last={last}
         onPress={family ? undefined : () => navigation.navigate('MemberDetail', { memberId: id })}
@@ -134,7 +138,7 @@ export function ChatPeopleScreen({ route, navigation }: RootScreen<'ChatPeople'>
   }
   const nameOf = (id: string) => {
     const p = people.find((m) => m.id === id);
-    return p ? displayName(p) : 'Member';
+    return p ? chatMemberName(p) : 'Member';
   };
   const ids = chatPeople(reads, me.id, nameOf);
   return (
@@ -145,11 +149,13 @@ export function ChatPeopleScreen({ route, navigation }: RootScreen<'ChatPeople'>
         {ids.map((id, i) => {
           const p = people.find((m) => m.id === id);
           const last = i === ids.length - 1;
-          if (!p) return <ListRow key={id} last={last} left={<Avatar text="?" />} title="Member" />;
+          if (!p) return <ListRow key={id} last={last} left={<MemberAvatar />} title="Member" />;
           return (
             <MemberRow
               key={id}
               member={p as Member}
+              name={chatMemberName(p)}
+              avatar={<MemberAvatar member={p} color={personColour(p, data)} />}
               data={data}
               last={last}
               onPress={family || id === me.id ? undefined : () => navigation.navigate('MemberDetail', { memberId: id })}

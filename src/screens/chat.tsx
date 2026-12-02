@@ -55,7 +55,8 @@ import { pickReadable } from '../domain/contrast';
 import { hasAgreedPostingRules } from '../domain/postingRules'; // Family chat
 import { formatAuDate } from '../domain/dates';
 import { authorPageLabel, authorSpoken } from '../domain/home';
-import { displayName, FORMER_MEMBER, initials } from '../domain/profile';
+import { displayName as profileDisplayName, FORMER_MEMBER } from '../domain/profile';
+import { chatMemberName } from '../domain/chatMemberIdentity';
 import { insertTag, tagQuery, tagSuggestions } from '../domain/chatTags';
 import { canEndPoll } from '../domain/chatPolls';
 import { PollCard } from './chatPolls';
@@ -79,8 +80,8 @@ import {
 } from '../ui/ChatBits';
 import { AiConsentCard } from '../ui/AiConsentCard';
 import { MemberRow } from '../ui/MemberBits';
+import { MemberAvatar } from '../ui/MemberAvatar';
 import {
-  Avatar,
   Body,
   Button,
   Card,
@@ -125,7 +126,7 @@ export function when(iso: string, today: string): string {
 export function preview(s: ChatSummary, me: Member | null, members: Member[]): string {
   const last = s.last;
   if (!last) return s.conversation.kind === 'direct' ? 'Say g’day.' : 'Nothing yet.';
-  const who = last.authorId === me?.id ? 'You' : displayName(members.find((m) => m.id === last.authorId) ?? { roadName: null, fullName: 'Someone' });
+  const who = last.authorId === me?.id ? 'You' : chatMemberName(members.find((m) => m.id === last.authorId) ?? { roadName: null, fullName: 'Someone' });
   const what = last.removed ? 'Message removed' : last.body ?? (mediaSummary(last.mediaCount, last.voice) || 'Photo');
   const line = s.conversation.kind === 'direct' && who !== 'You' ? what : `${who}: ${what}`;
   // The newest line is from one of the chat's topics: say which.
@@ -208,10 +209,10 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
                 key={s.conversation.id}
                 last={i === rows.length - 1}
                 accent={tint?.bg ?? 'transparent'}
-                left={other ? <Avatar text={initials(other)} color={personColour(other, data)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} color={tint} />}
+                left={other ? <MemberAvatar member={other} color={personColour(other, data)} /> : <IconBadge icon={KIND_ICON[s.conversation.kind] ?? 'chatbubbles'} color={tint} />}
                 title={
                   <Row style={{ gap: space.sm, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-                    <Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{s.title}</Text>
+                    <Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{other ? chatMemberName(other) : s.title}</Text>
                     {s.last ? <Text style={styles.listTime}>{when(s.last.createdAt, today)}</Text> : null}
                   </Row>
                 }
@@ -346,9 +347,10 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   }, [missingKey, refresh]);
   useLayoutEffect(() => {
     // A chat opened from a ride, photo or report may not be in the list, so its name is worked out here.
-    const title = summary?.title ?? (conv && me ? chatTitle(conv, me, data, data.rides.find((r) => r.id === conv.rideId) ?? null) : 'Chat');
+    const directMember = conv?.kind === 'direct' ? people.find((p) => conv.memberIds.includes(p.id) && p.id !== me?.id) : undefined;
+    const title = directMember ? chatMemberName(directMember) : summary?.title ?? (conv && me ? chatTitle(conv, me, data, data.rides.find((r) => r.id === conv.rideId) ?? null) : 'Chat');
     navigation.setOptions({ title });
-  }, [navigation, summary?.title, conv, me, data]);
+  }, [navigation, summary?.title, conv, me, data, people]);
   // A group's people, and for board members and the NEC adding, renaming and taking out. A topic's
   // name, who started it, and closing it.
   const isGroup = conv?.kind === 'group';
@@ -456,7 +458,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     () => chat.blocks.flatMap((b) => (b.blockerId === me?.id ? [b.blockedId] : b.blockedId === me?.id ? [b.blockerId] : [])),
     [chat.blocks, me?.id],
   );
-  const nameOf = (id: string) => (id === me?.id ? 'You' : displayName(people.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' }));
+  const nameOf = (id: string) => (id === me?.id ? 'You' : chatMemberName(people.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' }));
 
   // Chat tags (Jeff, 28 Nov 2026): @name or @everyone rings that person's phone. Anyone who reads this
   // chat can be tagged; the database tells them (20271020000100_chat_tags.sql).
@@ -464,14 +466,12 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     () => (conv ? people.filter((p) => readProblem(p, conv, data) === null) : []),
     [people, conv, data],
   );
-  const tagNames = useMemo(() => readers.map(displayName), [readers]);
-  const myName = me ? displayName(me) : undefined;
   // Where the cursor is, so a tag can be typed anywhere in the message, not only at the end.
   const [cursor, setCursor] = useState<number | null>(null);
   const at = Math.min(cursor ?? draft.length, draft.length);
   const typingTag = tagQuery(draft, at);
   const tagChoices = useMemo(
-    () => (typingTag === null ? [] : tagSuggestions(typingTag, readers.filter((p) => p.id !== me?.id).map((p) => ({ id: p.id, name: displayName(p) })), 5)),
+    () => (typingTag === null ? [] : tagSuggestions(typingTag, readers.filter((p) => p.id !== me?.id).map((p) => ({ id: p.id, name: chatMemberName(p) })), 5)),
     [typingTag, readers, me?.id],
   );
 
@@ -587,7 +587,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
 
   const hasContent = draft.trim().length > 0 || attachments.length > 0 || (!!editing && editing.media.length > 0);
   const canSend = hasContent && !sending;
-  const bubbleWidth = Math.min(width - space.lg * 2 - 40, 420);
+  const bubbleWidth = Math.min(width - space.lg * 2 - 36 - space.sm, 420);
 
   const renderMessage = (m: Message, first: boolean, last: boolean) => {
     const mine = m.authorId === me.id;
@@ -611,7 +611,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
     const ios = Platform.OS === 'ios';
     const spoken = ios
       ? messageSpoken({
-          author: showAuthor && !nameLinks ? authorSpoken(author, data) : undefined,
+          author: showAuthor && !nameLinks ? authorSpoken(author, data, chatMemberName(author)) : undefined,
           quote: m.replyToId ? { name: replied ? nameOf(replied.authorId) : '', words: quoteWords(replied) } : undefined,
           media: m.media,
           body: m.body,
@@ -632,7 +632,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
       <View style={[first && { marginTop: space.md }]}>
         <View style={[styles.msgRow, mine && styles.msgRowMine]}>
           {!mine && conv.kind !== 'direct' ? (
-            <View style={{ width: 32 }}>{first && author ? <Avatar text={initials(author)} size={32} color={personColour(author, data)} /> : null}</View>
+            <View style={{ width: 36 }}>{first && author ? <MemberAvatar member={author} size={36} color={personColour(author, data)} /> : null}</View>
           ) : null}
           {/* The name and the message are two buttons in one bubble, the name above, not one inside the other:
               iPhone VoiceOver reads a button as one item, so a name inside the message's button can't be reached. */}
@@ -642,10 +642,10 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                 onPress={() => navigation.navigate('MemberDetail', { memberId: author.id })}
                 style={styles.bubbleName}
                 accessibilityRole="button"
-                accessibilityLabel={authorPageLabel(author, data)}
+                accessibilityLabel={authorPageLabel(author, data, chatMemberName(author))}
                 accessibilityHint="Opens their page, where you can message, block or report them"
               >
-                <AuthorLine member={author} data={data} />
+                <AuthorLine member={author} data={data} name={chatMemberName(author)} />
               </Pressable>
             ) : null}
             <Pressable
@@ -671,7 +671,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
               ) : null}
               {showAuthor && !nameLinks ? (
                 <View style={styles.bubbleNameText} accessibilityElementsHidden={ios}>
-                  <AuthorLine member={author} data={data} />
+                  <AuthorLine member={author} data={data} name={chatMemberName(author)} />
                 </View>
               ) : null}
               {m.replyToId ? <ReplyQuote message={replied} author={replied ? nameOf(replied.authorId) : ''} spokenByMessage={ios} /> : null}
@@ -700,7 +700,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                   onVote={(optionIds) => chat.votePoll(m.id, optionIds)}
                   onWhoVoted={() => navigation.navigate('PollVotes', { chatId, messageId: m.id })}
                 />
-              ) : m.body ? <MessageText body={m.body} spokenByMessage={ios} tagNames={tagNames} myName={mine ? undefined : myName} /> : null}
+              ) : m.body ? <MessageText body={m.body} spokenByMessage={ios} mentionMembers={readers} myMemberId={mine ? undefined : me?.id} /> : null}
               {firstLink && !m.poll ? <LinkCard url={firstLink} /> : null}
               {last || isSelected || m.editedAt ? (
                 <Text accessibilityElementsHidden={ios} style={[styles.time, mine && { textAlign: 'right', color: MINE_META_COLOR }]}>
@@ -710,7 +710,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
             </Pressable>
           </View>
         </View>
-        <View style={[styles.under, mine ? { alignItems: 'flex-end' } : { paddingLeft: conv.kind !== 'direct' ? 40 : 0 }]}>
+        <View style={[styles.under, mine ? { alignItems: 'flex-end' } : { paddingLeft: conv.kind !== 'direct' ? 44 : 0 }]}>
           <ReactionPills message={m} meId={me.id} onToggle={(e) => run(() => chat.react(m.id, e))} />
         </View>
         {mine && m.id === lastMine?.id && seenReads ? <SeenLine message={m} kind={conv.kind} reads={seenReads} nameOf={nameOf} today={today}
@@ -755,8 +755,8 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
             {/* Member content rules: block from the message itself, not only from their page */}
             {!mine && author && !chat.blocks.some((b) => b.blockedId === author.id) ? (
               <ConfirmButton
-                label={`Block ${displayName(author)}`}
-                confirmLabel={`Yes, block ${displayName(author)}`}
+                label={`Block ${chatMemberName(author)}`}
+                confirmLabel={`Yes, block ${chatMemberName(author)}`}
                 kind="quiet"
                 size="small"
                 icon="eye-off-outline"
@@ -997,7 +997,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
                       accessibilityLabel={t.id ? `Tag ${t.name}` : 'Tag everyone in this chat'}
                       style={({ pressed }) => [styles.tagRow, pressed && { backgroundColor: colors.steelHi }]}
                     >
-                      {who ? <Avatar text={initials(who)} size={28} color={personColour(who, data)} /> : <View style={styles.tagEveryone}><Ionicons name="megaphone-outline" size={16} color={colors.bone} /></View>}
+                      {who ? <MemberAvatar member={who} size={36} color={personColour(who, data)} /> : <View style={styles.tagEveryone}><Ionicons name="megaphone-outline" size={16} color={colors.bone} /></View>}
                       <Text style={styles.tagName} numberOfLines={1}>@{t.name}</Text>
                       {t.id ? null : <Text style={styles.tagHint} numberOfLines={1}>rings everyone here</Text>}
                     </Pressable>
@@ -1092,7 +1092,7 @@ export function NewChatScreen({ navigation }: RootScreen<'NewChat'>) {
   const people = data.members
     .filter((m) => m.id !== me?.id && directProblem(me, m, chat.blocks) === null)
     .filter((m) => !q || `${m.fullName} ${m.roadName ?? ''}`.toLowerCase().includes(q))
-    .sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    .sort((a, b) => chatMemberName(a).localeCompare(chatMemberName(b)));
   return (
     <Screen>
       {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -1106,6 +1106,8 @@ export function NewChatScreen({ navigation }: RootScreen<'NewChat'>) {
             <MemberRow
               key={m.id}
               member={m}
+              name={chatMemberName(m)}
+              avatar={<MemberAvatar member={m} color={personColour(m, data)} />}
               data={data}
               last={i === people.length - 1}
               onPress={async () => {
@@ -1130,7 +1132,7 @@ function groupCandidates(me: Member | null, data: ReturnType<typeof useClub>['da
   return data.members
     .filter((m) => m.id !== me.id && !already.includes(m.id))
     .filter((m) => createGroupProblem(me, 'x', [m.id], data, blocks) === null)
-    .sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    .sort((a, b) => chatMemberName(a).localeCompare(chatMemberName(b)));
 }
 
 /** Board members and the NEC: name a new group and tick its people, or (with a chatId) add people to one. */
@@ -1219,9 +1221,9 @@ export function NewGroupScreen({ route, navigation }: RootScreen<'NewGroup'>) {
                 key={m.id}
                 last={i === shown.length - 1}
                 checked={on}
-                accessibilityLabel={`${displayName(m)}${chapter ? `, ${chapter.name}` : ''}`}
-                left={<Avatar text={initials(m)} color={personColour(m, data)} />}
-                title={displayName(m)}
+                accessibilityLabel={`${chatMemberName(m)}${chapter ? `, ${chapter.name}` : ''}`}
+                left={<MemberAvatar member={m} color={personColour(m, data)} />}
+                title={chatMemberName(m)}
                 subtitle={[m.roadName ? m.fullName : null, chapter?.name].filter(Boolean).join(' · ')}
                 right={<Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={on ? colors.redBright : colors.boneMute} />}
                 onPress={() => toggle(m.id)}
@@ -1263,7 +1265,7 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
   const people = conv.memberIds
     .map((id) => data.members.find((m) => m.id === id))
     .filter((m): m is Member => !!m)
-    .sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : displayName(a).localeCompare(displayName(b))));
+    .sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : chatMemberName(a).localeCompare(chatMemberName(b))));
   const starter = conv.createdBy ? data.members.find((m) => m.id === conv.createdBy) : undefined;
   const run = async (job: () => Promise<void>) => {
     try {
@@ -1312,7 +1314,7 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
       ) : (
         <Text style={type.h2}>{conv.name}</Text>
       )}
-      {starter ? <Small>Started by {starter.id === me.id ? 'you' : displayName(starter)}. Only the people here see it.</Small> : null}
+      {starter ? <Small>Started by {starter.id === me.id ? 'you' : chatMemberName(starter)}. Only the people here see it.</Small> : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <GroupColour
         picked={conv.area ?? null}
@@ -1330,6 +1332,8 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
           <MemberRow
             key={m.id}
             member={m}
+            name={chatMemberName(m)}
+            avatar={<MemberAvatar member={m} color={personColour(m, data)} />}
             data={data}
             last={i === people.length - 1 && missing.length === 0}
             extra={
@@ -1339,8 +1343,8 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
                   confirmLabel="Yes, take out"
                   disabled={busy}
                   size="small"
-                  accessibilityLabel={`Take ${displayName(m)} out of the group`}
-                  confirmAccessibilityLabel={`Yes, take ${displayName(m)} out`}
+                  accessibilityLabel={`Take ${chatMemberName(m)} out of the group`}
+                  confirmAccessibilityLabel={`Yes, take ${chatMemberName(m)} out`}
                   onConfirm={() => run(() => chat.removeFromGroup(chatId, m.id))}
                 />
               ) : m.id === me.id ? (
@@ -1353,7 +1357,7 @@ export function GroupInfoScreen({ route, navigation }: RootScreen<'GroupInfo'>) 
           <ListRow
             key={id}
             last={i === missing.length - 1}
-            left={<Avatar text="?" />}
+            left={<MemberAvatar />}
             title={FORMER_MEMBER}
             right={
               runner ? (
@@ -1475,7 +1479,7 @@ export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
       live = false;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const name = (id: string) => displayName(data.members.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' });
+  const name = (id: string) => chatMemberName(data.members.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' });
   const deal = async (id: string, remove: boolean) => {
     try {
       await chat.resolveReport(id, remove);
@@ -1602,7 +1606,7 @@ function SeenLine({ message, kind, reads, nameOf, today, onOpen }: {
 
 const TAGS_SHOWN = 6;
 
-/** Messenger-style: the initials of everyone whose last look stops at this message, latest first. A tap opens Seen by. */
+/** Rusty heads of everyone whose last look stops at this message, latest first. A tap opens Seen by. */
 function SeenTags({ ids, people, nameOf, onOpen }: { ids: string[]; people: Member[]; nameOf: (id: string) => string; onOpen: () => void }) {
   const { data } = useClub();
   const shown = ids.slice(0, TAGS_SHOWN);
@@ -1620,7 +1624,7 @@ function SeenTags({ ids, people, nameOf, onOpen }: { ids: string[]; people: Memb
     >
       {shown.map((id) => {
         const p = people.find((x) => x.id === id);
-        return <Avatar key={id} text={p ? initials(p) : '?'} size={22} color={p ? personColour(p, data) : undefined} />;
+        return <MemberAvatar key={id} member={p} size={36} compact color={p ? personColour(p, data) : undefined} />;
       })}
       {more > 0 ? <Text style={styles.tagsMore}>+{more}</Text> : null}
     </Pressable>
@@ -1681,7 +1685,7 @@ const styles = StyleSheet.create({
   under: { marginTop: 4 },
   seen: { alignSelf: 'flex-end', minHeight: 20, justifyContent: 'center', marginTop: 2 },
   seenRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  tags: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: 4, minHeight: 20, minWidth: 44 },
+  tags: { alignSelf: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', maxWidth: '100%', alignItems: 'center', justifyContent: 'flex-end', gap: 3, marginTop: 4, minHeight: 20, minWidth: 44 },
   tagsMore: { fontFamily: fonts.stencil, fontSize: 12, letterSpacing: 0.5, color: colors.boneMute, marginLeft: 2 },
   seenText: { fontFamily: fonts.stencil, fontSize: 13, letterSpacing: 0.5, color: colors.boneMute },
   actions: { gap: space.sm, marginTop: space.sm, marginBottom: space.sm },
@@ -1772,7 +1776,7 @@ export function MemberChatButtons({ member, onOpenChat }: { member: Member; onOp
   if (!me || member.id === me.id || me.approval !== 'approved') return null;
   const blocked = chat.blocks.some((b) => b.blockedId === member.id);
   const why = directProblem(me, member, chat.blocks);
-  const name = displayName(member);
+  const name = profileDisplayName(member);
   const act = (job: () => Promise<unknown>) => job().catch((e: Error) => setError(e.message));
   return (
     <Stack gap={space.sm}>

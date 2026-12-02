@@ -38,7 +38,8 @@ function OrderList({ title, note, orders, onOpen, of }: { title: string; note?: 
 }
 
 export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
-  const { me, data } = useClub();
+  const { me, data, refresh } = useClub();
+  const [showArchived, setShowArchived] = useState(false);
   if (!me || !seesShopAdmin(me, data)) {
     return (
       <Screen>
@@ -55,7 +56,7 @@ export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
   const nothingOpen = q.held.length + q.awaitingPayment.length + q.awaitingSupplier.length + q.atSupplier.length === 0;
 
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <Stack gap={space.xs}>
         <H1>Club shop</H1>
         <Small>Orders from the app’s Merch tab. Discord orders stay in the Orders sheet.</Small>
@@ -70,7 +71,21 @@ export function ShopAdminScreen({ navigation }: RootScreen<'ShopAdmin'>) {
         orders={q.awaitingSupplier}
         onOpen={open}
       />
-      <OrderList title="At the supplier" note="Being made up. Mark each posted or collected once it's back." orders={q.atSupplier} onOpen={open} />      <OrderList title="Done" orders={q.done.slice(0, DONE_SHOWN)} of={q.done.length} onOpen={open} />
+      <OrderList title="At the supplier" note="Being made up. Mark each posted or collected once it's back." orders={q.atSupplier} onOpen={open} />
+      <OrderList title="Done" orders={q.done.slice(0, DONE_SHOWN)} of={q.done.length} onOpen={open} />
+      {q.archived.length > 0 ? (
+        <>
+          <Button
+            label={`${showArchived ? 'Hide' : 'Show'} archived cancelled orders (${q.archived.length})`}
+            kind="secondary"
+            icon="archive-outline"
+            onPress={() => setShowArchived((shown) => !shown)}
+          />
+          {showArchived ? (
+            <OrderList title="Archived cancelled orders" note={runs ? 'History is kept. Open an order to restore it to the routine list.' : 'History is kept. The shop can restore an order to the routine list.'} orders={q.archived} onOpen={open} />
+          ) : null}
+        </>
+      ) : null}
 
       {runs ? (
         <>

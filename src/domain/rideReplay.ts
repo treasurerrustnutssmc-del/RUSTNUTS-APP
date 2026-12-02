@@ -6,7 +6,7 @@
 // each stop, then an end card with the whole route and its numbers.
 
 import { formatAuDate } from './dates';
-import { RIDE_CATEGORY_LABEL } from './labels';
+import { rideLabelText } from './rideLabels';
 import { melbourneDate } from './rides';
 import { formatClimb, formatKm } from './routes';
 import type { Ride, Route } from './types';
@@ -168,7 +168,7 @@ export function frameAt(plan: ReplayPlan, ms: number): ReplayFrame {
 
 /** The words on the title card: the ride, its date (DD/MM/YYYY) and its calendar colour's name. */
 export function replayCaption(ride: Pick<Ride, 'title' | 'startsAt' | 'category'>): { title: string; date: string; category: string } {
-  return { title: ride.title, date: formatAuDate(melbourneDate(ride.startsAt)), category: RIDE_CATEGORY_LABEL[ride.category] };
+  return { title: ride.title, date: formatAuDate(melbourneDate(ride.startsAt)), category: rideLabelText(ride) };
 }
 
 /** The numbers on the end card: distance, then stops and climb when there are any. */

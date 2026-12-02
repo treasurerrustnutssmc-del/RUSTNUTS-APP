@@ -15642,6 +15642,86 @@
       "allowed": false
     },
     {
+      "name": "Shop: a President archives a cancelled order",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": true
+    },
+    {
+      "name": "Shop: a named runner archives a cancelled order",
+      "as": "spanner",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": true
+    },
+    {
+      "name": "Shop: a President restores a cancelled order",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": false,
+      "allowed": true
+    },
+    {
+      "name": "Shop: the buyer cannot archive their own cancelled order",
+      "as": "jet",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: the Auditor cannot archive an order",
+      "as": "kim",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: no archive while signed out",
+      "as": null,
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: an active sent order cannot be archived",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "sent-gravel",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: a paid order cannot be archived",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "paid-torque",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: a supplier order cannot be restored as cancelled history",
+      "as": "spanner",
+      "action": "shopArchive",
+      "order": "ats-hal",
+      "archived": false,
+      "allowed": false
+    },
+    {
+      "name": "Shop: an unknown order cannot be archived",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "missing-archive-order",
+      "archived": true,
+      "allowed": false
+    },
+    {
       "name": "Shop: a President resends a held order",
       "as": "rusty",
       "action": "shopResend",
@@ -16157,6 +16237,164 @@
       "location": "Bacchus Marsh",
       "notes": "",
       "website": true
+    },
+    {
+      "name": "Ride labels: host chooses whole club",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": true,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "club"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: host chooses supported event",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": true,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "supported"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: West cannot create a North host through reordered labels",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "north",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "club",
+        "north"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: forged primary cannot hide North host",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "club",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "club",
+        "north"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: two hosts are refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "north",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "north",
+        "west"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: two external labels are refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "supported",
+        "non_nuts"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: repeated labels are refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "west"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: empty selection is refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [],
+      "guestsWelcome": true
     },
     {
       "name": "App rides: the West secretary makes a West ride",

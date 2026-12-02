@@ -145,10 +145,10 @@ export function topSeat(memberId: string, positions: Position[]): Position | und
  * "Crank’s page", with an acting top seat's whole title, which its short chip can't say: "Crank’s
  * page, Acting Treasurer (North)". A full term is left as it was.
  */
-export function authorPageLabel(member: Member, data: Pick<ClubData, 'positions' | 'chapters'>): string {
+export function authorPageLabel(member: Member, data: Pick<ClubData, 'positions' | 'chapters'>, name = displayName(member)): string {
   const top = topSeat(member.id, data.positions);
   const spoken = top ? actingSpoken(top, data.chapters) : undefined;
-  return spoken ? `${displayName(member)}’s page, ${spoken}` : `${displayName(member)}’s page`;
+  return spoken ? `${name}’s page, ${spoken}` : `${name}’s page`;
 }
 
 /**
@@ -156,11 +156,11 @@ export function authorPageLabel(member: Member, data: Pick<ClubData, 'positions'
  * the message's own VoiceOver stop on iPhone, which hides the name line: "Crank, Full member, Acting
  * Treasurer (North)"; a full term as its chip shows it ("PRES").
  */
-export function authorSpoken(member: Member | undefined, data: Pick<ClubData, 'positions' | 'chapters'>): string {
+export function authorSpoken(member: Member | undefined, data: Pick<ClubData, 'positions' | 'chapters'>, name?: string): string {
   if (!member) return 'Former member';
   const top = topSeat(member.id, data.positions);
   const seat = top ? (actingSpoken(top, data.chapters) ?? chipLabel(top, data.chapters, 'short')) : undefined;
-  return [displayName(member), STATUS_LABEL[member.status], seat].filter(Boolean).join(', ');
+  return [name ?? displayName(member), STATUS_LABEL[member.status], seat].filter(Boolean).join(', ');
 }
 
 const nameOf = (id: string | null | undefined, data: Pick<ClubData, 'members'>) => {

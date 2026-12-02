@@ -62,6 +62,8 @@ export function MemberRow({
   last,
   showChapter = true,
   extra,
+  name: nameOverride,
+  avatar,
 }: {
   member: Member;
   data: ClubData;
@@ -69,21 +71,24 @@ export function MemberRow({
   last?: boolean;
   showChapter?: boolean;
   extra?: React.ReactNode;
+  name?: string;
+  avatar?: React.ReactNode;
 }) {
   const chapter = data.chapters.find((c) => c.id === member.chapterId);
   const positions = sortedPositions(member.id, data);
-  const name = displayName(member);
+  const name = nameOverride ?? displayName(member);
+  const showRealName = member.roadName && (!nameOverride || nameOverride !== member.fullName.trim().replace(/\s+/g, ' '));
   return (
     <ListRow
       onPress={onPress}
       last={last}
-      left={<Avatar text={initials(member)} />}
+      left={avatar ?? <Avatar text={initials(member)} />}
       title={
         <Row style={{ gap: space.sm }}>
           <Text numberOfLines={1} style={[type.name, { flexShrink: 1 }]}>
             {name}
           </Text>
-          {member.roadName ? (
+          {showRealName ? (
             <Small numberOfLines={1} style={{ flexShrink: 1 }}>
               {member.fullName}
             </Small>

@@ -19,6 +19,7 @@ import {
   type MediaSource,
 } from './chatContext';
 import { sortSummaries, withoutBlocked } from './chatList';
+import { photoPageRequest } from './photoCursor';
 import {
   goneMedia,
   mergeMessages,
@@ -500,7 +501,10 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       await rpc('resolve_report', { p_report: reportId, p_remove: remove });
       await loadList();
     },
-    photos: async (before) => ((await rpc<FeedJson[]>('club_photos', { p_before: before ?? null, p_limit: 60 })) ?? []).map(toFeedItem),
+    photos: async (before) => {
+      const request = photoPageRequest(before);
+      return ((await rpc<FeedJson[]>(request.name, request.args)) ?? []).map(toFeedItem);
+    },
     rideWalls: async () => {
       const walls = await rpc<{ ride: RideJson; chat_id: string | null; count: number; cover: FeedJson | null }[]>('ride_walls');
       return (walls ?? []).map((w) => ({ ride: toRide(w.ride), chatId: w.chat_id, count: w.count, cover: w.cover && toFeedItem(w.cover) }));

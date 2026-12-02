@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryFor, parseIcs, type FeedEvent } from '../../supabase/functions/_shared/ics';
+import { categoryFor, labelsFor, parseIcs, type FeedEvent } from '../../supabase/functions/_shared/ics';
 
 const FROM = '2026-10-24T00:00:00.000Z';
 const TO = '2027-10-24T00:00:00.000Z';
@@ -12,6 +12,24 @@ const cal = (...events: string[]) =>
     'END:VCALENDAR'].join('\r\n');
 
 const starts = (events: FeedEvent[]) => events.map((e) => e.startsAt);
+
+test('combined and repeated calendar labels retain the chapter host irrespective of order', () => {
+  const ev: FeedEvent = { uid: 'combined', startsAt: FROM, endsAt: null, allDay: false, title: 'Pub Run', location: null, notes: 'Label: Rustnuts + North', categoryHint: null };
+  assert.equal(categoryFor('club', ev), 'north');
+  assert.equal(categoryFor(null, { ...ev, notes: '<p>Label: Rustnuts</p><p>Label: North</p>' }), 'north');
+  const [parsed] = parseIcs(cal('UID:cats\nDTSTART:20261108T000000Z\nSUMMARY:Pub Run\nCATEGORIES:Rustnuts,North'), FROM, TO);
+  assert.equal(categoryFor(null, parsed), 'north');
+});
+
+test('all explicit labels survive HTML, repeated tags and repeated ICS categories', () => {
+  const ev: FeedEvent = { uid: 'labels', startsAt: FROM, endsAt: null, allDay: false, title: 'Ride', location: null,
+    notes: '<p>Labels: Whole club &amp; West</p><p>Label: Supported Club Rides</p>', categoryHint: null };
+  assert.deepEqual(labelsFor('north', ev), ['west', 'club', 'supported']);
+  const [parsed] = parseIcs(cal('UID:repeat\nDTSTART:20261108T000000Z\nCATEGORIES:Rustnuts\nCATEGORIES:North'), FROM, TO);
+  assert.deepEqual(labelsFor(null, parsed), ['north', 'club']);
+  assert.throws(() => labelsFor(null, { ...ev, notes: 'Label: Supported + Non-Nuts' }), /Conflicting ride labels/);
+  assert.deepEqual(labelsFor(null, { ...ev, notes: 'Meet at West Gate. Guests welcome. North route.' }), ['non_nuts'], 'ordinary words do not assign a host');
+});
 
 test('reads a timed ride in Melbourne time, with folded and escaped text', () => {
   const text = cal(`

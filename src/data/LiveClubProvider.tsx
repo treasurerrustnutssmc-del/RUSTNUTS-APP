@@ -1049,7 +1049,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       deny(signedInProblem(visibleMe));
       if (id !== undefined && !existing) throw new NotAllowedError(RIDE_GONE);
       deny(saveRideProblem(visibleMe, existing, input, data, new Date().toISOString()));
-      const result = ok(await supabase().rpc('save_ride', saveRideArgs(input, id ?? null)));
+      const result = ok(await supabase().rpc('save_ride_with_labels', saveRideArgs(input, id ?? null)));
       await after();
       if (!result.data) throw new Error('The ride wasn’t saved. Try again.');
       return result.data;
@@ -1438,6 +1438,11 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     cancelShopOrder: async (id) => {
       deny(shop.cancelShopOrderProblem(visibleMe, id, data));
       ok(await supabase().rpc('cancel_shop_order', { p_order: id }));
+      await after();
+    },
+    setShopOrderArchived: async (id, archived) => {
+      deny(shop.setShopOrderArchivedProblem(visibleMe, id, data));
+      ok(await supabase().rpc('set_shop_order_archived', { p_order: id, p_archived: archived }));
       await after();
     },
     saveDeliveryAddress: async (a) => {

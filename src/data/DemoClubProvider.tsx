@@ -334,6 +334,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       return { orderId: r.id, status: (r.data.shopOrders ?? []).find((o) => o.id === r.id)?.status ?? 'sent' };
     },
     cancelShopOrder: async (id) => keep(shop.cancelShopOrder(fresh(), id)),
+    setShopOrderArchived: async (id, archived) => keep(shop.setShopOrderArchived(fresh(), id, archived)),
     saveDeliveryAddress: async (address) => keep(shop.saveDeliveryAddress(fresh(), address)),
     payShopOrder: async (id, paidOn, cents) => {
       const r = shop.payShopOrder(fresh(), id, paidOn, cents);

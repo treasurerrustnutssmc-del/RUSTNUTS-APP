@@ -299,6 +299,10 @@ export function seesShopOrder(me: Member | null, order: ShopOrder, data: ClubDat
 export const visibleShopOrders = (me: Member | null, data: ClubData): ShopOrder[] =>
   (data.shopOrders ?? []).filter((o) => seesShopOrder(me, o, data));
 
+/** Archive never hides an active order, even when reading an inconsistent old cache. */
+export const isShopOrderArchived = (order: ShopOrder): boolean => order.status === 'cancelled' && !!order.archivedAt;
+export const routineShopOrders = (orders: ShopOrder[]): ShopOrder[] => orders.filter((order) => !isShopOrderArchived(order));
+
 function orderFor(me: Member | null, id: string, data: ClubData): { problem: string } | { order: ShopOrder } {
   const signedIn = signedInProblem(me);
   if (signedIn) return { problem: signedIn };
@@ -363,6 +367,14 @@ export function cancelShopOrderProblem(me: Member | null, id: string, data: Club
   if ('problem' in found) return found.problem;
   if (found.order.memberId !== me!.id && !runsShop(me, data)) return ONLY_BUYER_OR_SHOP;
   return found.order.status === 'held' || found.order.status === 'sent' ? null : CANT_CANCEL;
+}
+
+/** Mirrors public.set_shop_order_archived; retained history and money never change. */
+export function setShopOrderArchivedProblem(me: Member | null, id: string, data: ClubData): string | null {
+  const found = orderFor(me, id, data);
+  if ('problem' in found) return found.problem;
+  if (!runsShop(me, data)) return RUNS_SHOP_ONLY;
+  return found.order.status === 'cancelled' ? null : 'Only cancelled orders can be archived or restored.';
 }
 
 /** Mirrors public.resend_shop_order (the function posts a held order to Make again). */

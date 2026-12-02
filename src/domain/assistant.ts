@@ -4,6 +4,7 @@
 // and the conversation the phone sends back (append-only: thinking and every block stay as they came).
 // Spec: docs/superpowers/specs/2026-10-31-club-assistant-design.md
 
+import { rideLabels } from './rideLabels';
 import type { ApiBlock, ApiMessage, AskReply, Proposal } from '../../supabase/functions/_shared/askClub';
 import { activePositions, managesChapterRides } from './access';
 import { heldPositions } from './acting';
@@ -120,7 +121,7 @@ function rideFacts(ride: Ride, me: Member, data: ClubData) {
     last_day: lastDay(ride) === day ? undefined : lastDay(ride),
     title: ride.title,
     place: ride.location ?? undefined,
-    label: CATEGORY_WORD[ride.category],
+    label: rideLabels(ride).map(label => CATEGORY_WORD[label]).join(' / '),
     notes: ride.notes ? ride.notes.slice(0, 600) : undefined,
     cancelled: ride.cancelledAt ? true : undefined,
     called: call ? (call.state === 'off' ? 'off' : call.state === 'postponed' ? `postponed${call.newDay ? ` to ${formatAuDate(call.newDay)}` : ''}` : undefined) : undefined,
@@ -175,7 +176,7 @@ export function buildSnapshot(me: Member, data: ClubData, chats: ChatChoice[], n
       status: STATUS_LABEL[me.status], positions: positionsOf(me.id, data),
     },
     upcoming_rides: upcoming.map((r) => rideFacts(r, me, data)),
-    recent_rides: recent.map((r) => ({ id: r.id, shown: shownDay(melbourneDate(r.startsAt)), title: r.title, label: CATEGORY_WORD[r.category] })),
+    recent_rides: recent.map((r) => ({ id: r.id, shown: shownDay(melbourneDate(r.startsAt)), title: r.title, label: rideLabels(r).map(label => CATEGORY_WORD[label]).join(' / ') })),
     rusty_bus: {
       bookings,
       keys_with: nameOf(keyHolder(data)?.toId ?? null, data) ?? undefined,
