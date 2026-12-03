@@ -47,8 +47,10 @@ language plpgsql security definer set search_path='' as $$
 declare me uuid:=auth.uid();j private.ride_jobs%rowtype;new_description text;new_due date;at_time timestamptz;manager boolean;
 begin
  if me is null then raise exception using errcode='42501',message='These ride jobs are unavailable.';end if;
- -- A concurrent role revocation must finish before authority is checked (or wait for this write).
- lock table public.positions in share mode;
+ -- Locking the held view recursively SHARE-locks its positions storage, including rows outside
+ -- the view. Revocations finish before this write, or wait for it; manages_ride below still
+ -- decides authority through the held/duty/club-wide views (including acting expiry).
+ lock table private.held_positions in share mode;
  perform id from public.rides where id=p_ride for share;
  if not found then raise exception using errcode='42501',message='These ride jobs are unavailable.';end if;
  -- Serializes creations using the same client UUID as well as edits to an existing job.

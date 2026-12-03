@@ -1,4 +1,5 @@
 import { canReadRideJobs, canManageRideJobs, rideJobInputProblem, rideJobCompletionProblem, RIDE_JOBS_DENIED, RIDE_JOBS_MANAGER, RIDE_JOBS_STALE, RIDE_JOBS_REOPEN, type RideJob, type RideJobInput, type RideJobsContext } from '../domain/rideJobs';
+import { isApprovedMember } from '../domain/access';
 
 /** One isolated store per mounted demo session. No private jobs enter ClubData/public ride projections. */
 export function createRideJobsDemo(now: () => string = () => new Date().toISOString()) {
@@ -10,6 +11,12 @@ export function createRideJobsDemo(now: () => string = () => new Date().toISOStr
     return {ride:ride!,me:me!};
   };
   return {
+    assigned(ctx:RideJobsContext):RideJob[]{
+      const me=ctx.data.members.find(m=>m.id===ctx.me?.id)??null;
+      if(!isApprovedMember(me))throw new Error(RIDE_JOBS_DENIED);
+      return [...jobs.values()].filter(j=>j.assigneeId===me!.id && j.state==='open' && canReadRideJobs(me,ctx.data.rides.find(r=>r.id===j.rideId)))
+        .sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id)).map(j=>({...j}));
+    },
     list(ctx:RideJobsContext,rideId:string):RideJob[]{
       access(ctx,rideId);
       return [...jobs.values()].filter(j=>j.rideId===rideId).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id)).map(j=>({...j}));

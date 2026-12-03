@@ -1,0 +1,20 @@
+[
+ {"name":"my ride jobs: own open assignments","action":"myRideJobsRead","as":"spanner","allowed":true},
+ {"name":"my ride jobs: someone else's work stays out","action":"myRideJobsRead","as":"rusty","expectedCount":0,"allowed":true},
+ {"name":"my ride jobs: approved introduced assignee","action":"myRideJobsRead","as":"nick","seedAssignee":"nick","allowed":true},
+ {"name":"my ride jobs: Family excluded","action":"myRideJobsRead","as":"josh","actorApproval":"approved","allowed":false},
+ {"name":"my ride jobs: pending excluded","action":"myRideJobsRead","as":"dylan","allowed":false},
+ {"name":"my ride jobs: signed out excluded","action":"myRideJobsRead","as":null,"allowed":false},
+ {"name":"my ride jobs: current suspension revokes read","action":"myRideJobsRead","as":"spanner","actorApproval":"suspended","allowed":false},
+ {"name":"my ride jobs: first tied page has continuation","action":"myRideJobsRead","as":"spanner","limit":2,"expectedCount":2,"more":true,"allowed":true},
+ {"name":"my ride jobs: next tied page has final job","action":"myRideJobsRead","as":"spanner","page2":true,"limit":2,"expectedCount":1,"more":false,"allowed":true},
+ {"name":"my ride jobs: cursor belongs to account","action":"myRideJobsRead","as":"spanner","cursorForeign":true,"allowed":false},
+ {"name":"my ride jobs: bounded page size","action":"myRideJobsRead","as":"spanner","limit":51,"allowed":false},
+ {"name":"my ride jobs: reassignment removes prior assignee","action":"myRideJobsRead","as":"spanner","reassignTo":"rusty","expectedCount":0,"allowed":true},
+ {"name":"my ride jobs: reassignment appears for new assignee","action":"myRideJobsRead","as":"rusty","reassignTo":"rusty","allowed":true},
+ {"name":"my ride jobs: reassignments are rechecked on later pages","action":"myRideJobsRead","as":"spanner","page2":true,"limit":2,"reassignTo":"rusty","expectedCount":0,"allowed":true},
+ {"name":"my ride jobs: completed work excluded","action":"myRideJobsRead","as":"spanner","seedDone":true,"expectedCount":0,"allowed":true},
+ {"name":"my ride jobs: cancelled job excluded","action":"myRideJobsRead","as":"spanner","cancelledJob":true,"expectedCount":0,"allowed":true},
+ {"name":"my ride jobs: cancelled ride remains explicit","action":"myRideJobsRead","as":"spanner","cancelledRide":true,"allowed":true},
+ {"name":"my ride jobs: removed ride excluded","action":"myRideJobsRead","as":"spanner","rideMissing":true,"expectedCount":0,"allowed":true}
+]

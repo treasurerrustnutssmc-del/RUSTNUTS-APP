@@ -92,5 +92,27 @@ reset role;
 do $$begin
  if has_function_privilege('anon','public.list_ride_jobs(uuid)','execute') or has_function_privilege('anon','public.save_ride_job(uuid,uuid,integer,text,uuid,text,text)','execute') or has_function_privilege('anon','public.complete_ride_job(uuid,uuid,integer)','execute') then raise exception 'guest/public execute leaked';end if;
 end $$;
+-- Current acting board authority uses the same held/duty views as ordinary ride management.
+-- A lapsed-but-unclosed row must not regain authority just because the storage is locked.
+insert into public.positions(id,member_id,chapter_id,role,started_on,acting_until,acting_why)
+select '76000000-0000-0000-0000-000000000107','76000000-0000-0000-0000-000000000001',id,'secretary',
+ private.club_date()-2,private.club_date()+1,'Synthetic acting checklist test' from public.chapters where slug='west';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','76000000-0000-0000-0000-000000000001',true);
+select public.save_ride_job('77000000-0000-0000-0000-000000000001','78000000-0000-0000-0000-000000000002',0,'Acting member can organise',null,null,'open');
+reset role;
+do $$begin
+ assert exists(select 1 from pg_locks where pid=pg_backend_pid() and relation='public.positions'::regclass and mode='ShareLock' and granted),
+  'locking the held view must retain the positions SHARE lock against concurrent role changes';
+ assert exists(select 1 from private.ride_jobs where id='78000000-0000-0000-0000-000000000002' and version=1);
+end $$;
+update public.positions set acting_until=private.club_date()-1 where id='76000000-0000-0000-0000-000000000107';
+set local role authenticated;
+select pg_temp.rejects($q$select public.save_ride_job('77000000-0000-0000-0000-000000000001','78000000-0000-0000-0000-000000000002',1,'Lapsed acting member',null,null,'open')$q$,'managers');
+reset role;
+update public.positions set acting_until=private.club_date()+1,ended_on=private.club_date(),ended_reason='stepped_down' where id='76000000-0000-0000-0000-000000000107';
+set local role authenticated;
+select pg_temp.rejects($q$select public.save_ride_job('77000000-0000-0000-0000-000000000001','78000000-0000-0000-0000-000000000002',1,'Ended acting member',null,null,'open')$q$,'managers');
+reset role;
 rollback;
 \echo 'Ride jobs SQL: private read/manager/assignee/input/version/state checks passed'

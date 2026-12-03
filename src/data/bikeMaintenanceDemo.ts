@@ -35,6 +35,16 @@ export function createMaintenanceDemoStore(io:{sha256:(input:string)=>Promise<st
   return {
     subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},version:()=>version,
     inspect:()=>copy({books,entries,tasks,receipts}),
+    /** Costs share the entry CAS. The synchronous callback runs only after all authority checks. */
+    mutateCost(getSource:()=>MaintenanceDemoSource,guard:()=>void,bookId:string,entryId:string,expected:number,clear:boolean,commit:()=>boolean):Promise<number>{
+      guard();const owner=active(getSource()).id;
+      const job=tail.then(()=>{
+        guard();const source=getSource();if(active(source).id!==owner)throw new MaintenanceError(MAINTENANCE_ACCOUNT,'account_changed');
+        const b=clear?owned(bookId,source):writable(bookId,source);const e=entries.find(row=>row.id===entryId&&row.bookId===b.id);
+        if(!e)throw new MaintenanceError(MAINTENANCE_GONE,'changed');revision(e,expected);
+        if(commit()){e.revision++;e.updatedAt=io.now();bump(b);changed();}return e.revision;
+      });tail=job.catch(()=>{});return job;
+    },
     archiveBike(bike:Bike){for(const b of books)if(b.bikeId===bike.id&&b.ownerId===bike.memberId){Object.assign(b,snapshot(bike),{bikeId:null,archivedAt:io.now()});bump(b);}changed();},
     eraseOwner(ownerId:string){erased.add(ownerId);const ids=new Set(books.filter(b=>b.ownerId===ownerId).map(b=>b.id));books=books.filter(b=>b.ownerId!==ownerId);entries=entries.filter(e=>!ids.has(e.bookId));tasks=tasks.filter(t=>!ids.has(t.bookId));receipts=receipts.filter(r=>r.ownerId!==ownerId);changed();},
     api(getSource:()=>MaintenanceDemoSource,guard:()=>void=()=>{}):MaintenanceApi {

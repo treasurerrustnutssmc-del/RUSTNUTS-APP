@@ -1,0 +1,77 @@
+{
+  "frozenAtUtc": "2026-12-03T06:36:15.1750696Z",
+  "files": [
+    {
+      "path": "docs/superpowers/plans/rideDaySheet-2026-12-03-plan.md",
+      "sha256": "8EEF027829AF0FB9F8D02480BA00D54DF6051D42671FE61BA1B15C9FF3B487E1"
+    },
+    {
+      "path": "docs/superpowers/specs/rideDaySheet-2026-12-03-design.md",
+      "sha256": "77F2E8F15B89746B5BCA2F678F5AB4309DAD4DA253577E5C484EE7B2B2A90E61"
+    },
+    {
+      "path": "docs/superpowers/specs/rideDaySheet-2026-12-03-validation.md",
+      "sha256": "00EC0BC2BD5A9B2316C5970D51A44B94C84A96FA91638051D8B2E85874B2161E"
+    },
+    {
+      "path": "src/data/rideDaySheetAdapters.test.ts",
+      "sha256": "8526F1E3A38BC9858A446617F60DD6AF61FFF00221734EBECA5C292DA44720CD"
+    },
+    {
+      "path": "src/data/rideDaySheetController.test.ts",
+      "sha256": "9A3D41CF93876E8CF2AEDE45262C15325328399D44C49CDE7C3B3D15B0BE5037"
+    },
+    {
+      "path": "src/data/rideDaySheetController.ts",
+      "sha256": "3C38C41E7D25EB9E11EF03278857A3B9BCCEC10FE17756B2FAD0BE02D62E90F1"
+    },
+    {
+      "path": "src/data/rideDaySheetDemoSource.ts",
+      "sha256": "FC64A8A45710E282A0F192F63C48B71D49CD216B68ED7E219935F9260FC8B3BB"
+    },
+    {
+      "path": "src/data/rideDaySheetLiveSource.ts",
+      "sha256": "F0D84738F53C8FCA4883F133854AB60BE52BDB9C901185F329FE108769512758"
+    },
+    {
+      "path": "src/data/rideDaySheetSession.ts",
+      "sha256": "E059072D747C26C71B715AE53BE988761349138EBA7C7F6D085D39AC88B09798"
+    },
+    {
+      "path": "src/data/rideDaySheetSource.test.ts",
+      "sha256": "DA62EF3972D10636E7B327D58F35454126323946F37BDEA0E63E5D1715B4EEE9"
+    },
+    {
+      "path": "src/data/rideDaySheetSource.ts",
+      "sha256": "025E1ECC5C74C36DDE5C8F6FFB1A6ABBEAB7F86812CEDE813A6EB5C50FA4E30C"
+    },
+    {
+      "path": "src/data/rideDaySheetTransport.ts",
+      "sha256": "C4E7F61CC305BC38887A1F579B25378E0102EEE2669546DE49210CB4438AC7D8"
+    },
+    {
+      "path": "src/data/rideDaySheetTransport.web.ts",
+      "sha256": "302CB5CF8F4679B9242DC88ABDED592EACB17BA7524D8B16BC21AC52444D3BD9"
+    },
+    {
+      "path": "src/domain/rideDaySheet.test.ts",
+      "sha256": "537EE0067D96BC24D8FFB01412CF5096D636FEFC08FBBD03F25ADFE3BFC545AE"
+    },
+    {
+      "path": "src/domain/rideDaySheet.testkit.ts",
+      "sha256": "4209000186C9685B9C8C3E5C6132DEE354DA9C328D9BBB1F3A4037150EE2F51D"
+    },
+    {
+      "path": "src/domain/rideDaySheet.ts",
+      "sha256": "C0CB768C4568C423F9BBDC97428ED553E3B03816DFAE37DD5F02024B67F1FA53"
+    },
+    {
+      "path": "src/screens/rideDaySheetScreen.test.ts",
+      "sha256": "FE59DF17D9DAEF8DCAF6DC4D79BCB02F2474961179D9E89A81BBB4027A638915"
+    },
+    {
+      "path": "src/screens/rideDaySheetScreen.tsx",
+      "sha256": "82BBDC8C0FA4F77A82E7631F28F01D0543DFFD7593B1D8840E2BA62EF91BD571"
+    }
+  ]
+}

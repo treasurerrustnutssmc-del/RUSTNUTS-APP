@@ -1,10 +1,14 @@
 import { useIsFocused } from '@react-navigation/native';
 import { randomUUID } from 'expo-crypto';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { demoSession } from '../data/reviewMode';
-import { listRideJobs, writeRideJob, finishRideJob } from '../data/rideJobs';
+import { createMyRideJobsSelectedRead } from '../data/myRideJobsSelected';
+import { createMyRideJobsSelectedSource } from '../data/myRideJobsSelectedData';
+import { createMyRideJobsAuthority } from '../data/myRideJobsLive';
+import { supabase } from '../data/supabase';
+import { isApprovedMember } from '../domain/access';
 import { canManageRideJobs, eligibleRideJobAssignees, rideJobCompletionProblem, rideJobInputProblem, rideJobsScopeKey, type RideJob, type RideJobInput, type RideJobsContext } from '../domain/rideJobs';
 import { formatAuDate, parseAuDate } from '../domain/dates';
 import { displayName } from '../domain/profile';
@@ -15,37 +19,72 @@ import { createRideJobsRead, rideJobReopenPlan } from './rideJobsUi';
 
 export function RideJobsScreen({ route }: {route:{params:{rideId:string}}}) {
  const club=useClub();const focused=useIsFocused();
- const [active,setActive]=useState(AppState.currentState!=='background' && AppState.currentState!=='inactive');
- useEffect(()=>{const sub=AppState.addEventListener('change',state=>setActive(state==='active'));return()=>sub.remove();},[]);
- const ctx={me:club.me,data:club.data};const scope=rideJobsScopeKey(ctx,route.params.rideId,club.isDemo,demoSession.now().toISOString());
+ const [active,setActive]=useState(AppState.currentState==='active');
+ const [authority]=useState(createMyRideJobsAuthority);const [authEpoch,setAuthEpoch]=useState(0);
+ const member=club.data.members.find(m=>m.id===club.me?.id);
  const blocked=club.loading || !!club.loadError || !!club.refreshError || !!club.savedAt;
+ const key=JSON.stringify([club.isDemo,club.isDemo?demoSession.now().toISOString():null,club.me?.id,club.me?.approval,club.me?.status,
+  route.params.rideId,blocked,focused,active,club.data.positions,club.data.chapters.map(c=>[c.id,c.slug]),
+  club.data.rides.find(r=>r.id===route.params.rideId),club.data.members.map(m=>[m.id,m.approval,m.status,m.fullName,m.roadName])]);
+ useLayoutEffect(()=>{authority.update(club.me?.id??null,key,club.isDemo?'demo':'live');},[authority,club.me?.id,club.isDemo,key]);
+ useEffect(()=>{
+  const update=(value:boolean)=>{authority.invalidate();setActive(value);};
+  const sub=AppState.addEventListener('change',state=>update(state==='active'));
+  const blur=Platform.OS==='android'?AppState.addEventListener('blur',()=>update(false)):null;
+  const focus=Platform.OS==='android'?AppState.addEventListener('focus',()=>update(AppState.currentState==='active')):null;
+  return()=>{sub.remove();blur?.remove();focus?.remove();authority.invalidate();};
+ },[authority]);
+ useEffect(()=>{
+  if(club.isDemo)return;
+  const {data:{subscription}}=supabase().auth.onAuthStateChange((event,session)=>{
+   if(authority.session(session?.user.id??null)||event==='SIGNED_OUT'){authority.invalidate();setAuthEpoch(n=>n+1);}
+  });return()=>subscription.unsubscribe();
+ },[club.isDemo,authority]);
  if(!focused || !active)return null;
- if(!scope)return <Screen><Notice title="Ride jobs unavailable">These jobs are for current approved club members with access to this ride.</Notice></Screen>;
- return <RideJobsPage key={`${scope}:${blocked}`} ctx={ctx} rideId={route.params.rideId} isDemo={club.isDemo}
-  refreshClub={club.refresh} blocked={blocked} />;
+ if(!isApprovedMember(club.me)||!member||!isApprovedMember(member))return <Screen><Notice title="Ride jobs unavailable">These jobs are for current approved club members with access to this ride.</Notice></Screen>;
+ if(blocked)return <Screen><Notice title="Ride jobs unavailable">Private jobs are hidden until club records refresh. Connect and refresh to continue.</Notice><Button label="Refresh jobs" kind="secondary" onPress={()=>{void club.refresh();}} /></Screen>;
+ return <SelectedRideJobs key={`${key}:${authEpoch}`} ctx={{me:club.me,data:club.data}} rideId={route.params.rideId} isDemo={club.isDemo} refreshClub={club.refresh} authority={authority}/>;
 }
 
-function RideJobsPage({ctx,rideId,isDemo,refreshClub,blocked}:{ctx:RideJobsContext;rideId:string;isDemo:boolean;refreshClub:()=>Promise<void>;blocked:boolean}){
+type SelectedSource=ReturnType<typeof createMyRideJobsSelectedSource>;
+function SelectedRideJobs({ctx,rideId,isDemo,refreshClub,authority}:{ctx:RideJobsContext;rideId:string;isDemo:boolean;refreshClub:()=>Promise<void>;authority:ReturnType<typeof createMyRideJobsAuthority>}){
+ const [read]=useState(createMyRideJobsSelectedRead);const state=useSyncExternalStore(read.subscribe,read.snapshot,read.snapshot);
+ const latest=useRef(ctx);const mounted=useRef(true);useLayoutEffect(()=>{latest.current=ctx;},[ctx]);
+ const [source]=useState(()=>createMyRideJobsSelectedSource(isDemo,ctx.me!.id,rideId,()=>{const valid=authority.capture();return()=>mounted.current&&valid();}));
+ useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;read.invalidate();};},[read]);
+ const load=useCallback(()=>read.load(()=>source.context(latest.current)),[read,source]);
+ useEffect(()=>{void load();},[load]);
+ const refresh=useCallback(async()=>{
+  read.invalidate();try{await refreshClub();}catch{/* Club provider masks failed refreshes. */}
+  if(mounted.current)await load();
+ },[read,refreshClub,load]);
+ if(state.phase==='loading')return <Screen><Notice title="Checking this ride">Refreshing access to the selected checklist.</Notice></Screen>;
+ if(!state.context)return <Screen><Notice title="Ride jobs unavailable">{state.error}</Notice><Button label="Refresh jobs" onPress={()=>void refresh()}/></Screen>;
+ const scope=rideJobsScopeKey(state.context,rideId,isDemo,demoSession.now().toISOString());
+ if(!scope)return <Screen><Notice title="Ride jobs unavailable">These jobs are for current approved club members with access to this ride.</Notice></Screen>;
+ return <RideJobsPage key={scope} ctx={state.context} rideId={rideId} source={source} refreshSelected={refresh}/>;
+}
+
+function RideJobsPage({ctx,rideId,source,refreshSelected}:{ctx:RideJobsContext;rideId:string;source:SelectedSource;refreshSelected:()=>Promise<void>}){
  const [read]=useState(createRideJobsRead);const state=useSyncExternalStore(read.subscribe,read.snapshot,read.snapshot);
- const current=useRef({ctx,blocked});useLayoutEffect(()=>{current.current={ctx,blocked};},[ctx,blocked]);
+ const current=useRef(ctx);useLayoutEffect(()=>{current.current=ctx;},[ctx]);
  const [editing,setEditing]=useState<{job:RideJob|null;reopen:boolean}|null>(null);
  const mounted=useRef(true);
- const load=useCallback(()=>listRideJobs(isDemo,current.current.ctx,rideId),[isDemo,rideId]);
- const refresh=useCallback(async()=>{setEditing(null);read.invalidate();try{await refreshClub();}catch{/* Provider error keeps private facts hidden. */}if(mounted.current&&!current.current.blocked)await read.load(load);},[read,refreshClub,load]);
+ const load=useCallback(()=>source.list(current.current),[source]);
+ const refresh=useCallback(async()=>{setEditing(null);read.invalidate();await refreshSelected();},[read,refreshSelected]);
  useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;read.invalidate();};},[read]);
- useEffect(()=>{if(blocked)read.invalidate();else void read.load(load);},[blocked,read,load]);
+ useEffect(()=>{void read.load(load);},[read,load]);
  const ride=ctx.data.rides.find(r=>r.id===rideId)!;
  const manager=canManageRideJobs(ctx.me,ride,ctx.data);
  const write=(operation:()=>Promise<unknown>)=>{
-  if(!mounted.current || current.current.blocked)return;
+  if(!mounted.current)return;
   setEditing(null);void read.mutate(operation,load);
  };
- if(blocked)return <Screen><Notice title="Ride jobs unavailable">Private jobs are hidden until club records refresh. Connect and refresh to continue.</Notice><Button label="Refresh jobs" kind="secondary" onPress={()=>{void refresh();}} /></Screen>;
  if(state.phase==='loading')return <Screen><Notice title="Checking ride jobs">Refreshing the private checklist.</Notice><Button label="Refresh jobs" kind="secondary" onPress={()=>{void refresh();}} /></Screen>;
  if(state.phase==='saving')return <Screen><Notice title="Saving job">Checking the saved checklist before showing it.</Notice></Screen>;
  if(state.phase==='error')return <Screen><Notice tone="warn" title="Ride jobs unavailable">{state.error}</Notice><Button label="Refresh jobs" onPress={()=>{void refresh();}} /></Screen>;
  if(editing && manager)return <RideJobEditor key={editing.job?.id??'new'} ctx={ctx} job={editing.job} reopening={editing.reopen} cancel={()=>setEditing(null)}
-  save={(id,version,input)=>write(()=>writeRideJob(isDemo,current.current.ctx,rideId,id,version,input))} />;
+  save={(id,version,input)=>write(()=>source.save(current.current,id,version,input))} />;
  const assignees=eligibleRideJobAssignees(ctx.data);
  const name=(id:string|null)=>id?assignees.find(m=>m.id===id)?displayName(assignees.find(m=>m.id===id)!):'Member unavailable':'Unassigned';
  return <Screen onRefresh={refresh}>
@@ -57,16 +96,16 @@ function RideJobsPage({ctx,rideId,isDemo,refreshClub,blocked}:{ctx:RideJobsConte
    <Small>{job.state==='open'?'Open':job.state==='done'?'Done':'Cancelled'}</Small>
    <Body strong>{job.description}</Body><Small>{name(job.assigneeId)}{job.dueOn?` · Due ${formatAuDate(job.dueOn)}`:''}</Small>
    {job.completedAt?<Small>Marked done by {job.completedBy?name(job.completedBy):'a former member'} on {formatAuDate(melbourneDate(job.completedAt))}.</Small>:null}
-   {rideJobCompletionProblem(ctx.me,ride,job,job.version,ctx.data)===null?<Button label="Mark done" kind="secondary" accessibilityLabel={`Mark done: ${job.description}`} onPress={()=>write(()=>finishRideJob(isDemo,current.current.ctx,rideId,job.id,job.version))} />:null}
+   {rideJobCompletionProblem(ctx.me,ride,job,job.version,ctx.data)===null?<Button label="Mark done" kind="secondary" accessibilityLabel={`Mark done: ${job.description}`} onPress={()=>write(()=>source.complete(current.current,job.id,job.version))} />:null}
    {manager?<>
     <Button label="Edit job" kind="secondary" accessibilityLabel={`Edit job: ${job.description}`} onPress={()=>setEditing({job,reopen:false})} />
     {job.state!=='open'?<Button label="Reopen job" kind="secondary" onPress={()=>{
-     const plan=rideJobReopenPlan(job,current.current.ctx.data);
+     const plan=rideJobReopenPlan(job,current.current.data);
      if(plan.kind==='edit')setEditing({job,reopen:true});
-     else write(()=>writeRideJob(isDemo,current.current.ctx,rideId,job.id,job.version,plan.input));
+     else write(()=>source.save(current.current,job.id,job.version,plan.input));
     }} />:null}
     {job.state!=='cancelled'?<ConfirmButton label="Cancel job" confirmLabel="Yes, cancel job" confirmNote="This keeps the job as cancelled and clears its completion mark."
-     onConfirm={()=>write(()=>writeRideJob(isDemo,current.current.ctx,rideId,job.id,job.version,{...job,state:'cancelled'}))} />:null}
+     onConfirm={()=>write(()=>source.save(current.current,job.id,job.version,{...job,state:'cancelled'}))} />:null}
    </>:null}
   </Card>)}
   <Button label="Refresh jobs" kind="secondary" icon="refresh" onPress={()=>{void refresh();}} />

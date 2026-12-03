@@ -5,6 +5,8 @@
 // Stage 4
 import { createHash } from 'node:crypto';
 import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
+import { maintenanceCostsCaseSetup, maintenanceCostsParityFunctions } from '../src/data/maintenanceCostsSqlParity.testkit';
+import { myRideJobsCaseSetup, myRideJobsCaseCall, myRideJobsParityFunctions } from '../src/data/myRideJobsParity.testkit';
 import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
 import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } from './home-safe-parity.mts';
 import { availabilityCaseSetup, availabilityCaseCall, availabilityParityFunctions } from '../src/data/availabilityParity.testkit';
@@ -654,6 +656,9 @@ const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
+  if (String(c.action).startsWith('myRideJobs')) return myRideJobsCaseCall(c, { id, q });
+  if (String(c.action).startsWith('maintenanceCost'))
+    return `pg_temp.maintenance_cost_case(${q(JSON.stringify(c))}::jsonb,${id('cost-book','parity')},${id('cost-entry','parity')},${id('cost-request','action')})`;
   if (String(c.action).startsWith('maintenance'))
     return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
   if (String(c.action).startsWith('lending'))
@@ -1476,6 +1481,8 @@ begin
 end $$;`);
 sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
 sql(maintenanceParityFunctions);
+sql(maintenanceCostsParityFunctions);
+sql(myRideJobsParityFunctions);
 sql(lendingParityFunctions);
 sql(homeSafeParityFunctions);
 sql(availabilityParityFunctions);
@@ -1489,6 +1496,7 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('myRideJobs')) myRideJobsCaseSetup(c, { id, q }).forEach(sql);
   const homeSafe = String(c.action).startsWith('homeSafe');
   if (homeSafe) {
     sql('set local plpgsql.check_asserts = on;');
@@ -1499,7 +1507,7 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('lending')) lendingCaseSetup(c,{id,q,today}).forEach(sql);
   if (String(c.action).startsWith('maintenance')) {
     const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
-    maintenanceCaseSetup(c,{id,q,today,ownerApproval}).forEach(sql);
+    (String(c.action).startsWith('maintenanceCost') ? maintenanceCostsCaseSetup : maintenanceCaseSetup)(c,{id,q,today,ownerApproval}).forEach(sql);
   }
   if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
     sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);

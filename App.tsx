@@ -10,6 +10,7 @@ import { AvailabilityProvider } from './src/data/availabilityProvider';
 import { HomeSafeProvider } from './src/data/HomeSafeProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
+import { MaintenanceCostsLifetimeProvider, MaintenanceCostsProvider } from './src/data/maintenanceCostsProvider';
 import { LendingHubProvider } from './src/data/lending/LendingHub';
 import { LendingProvider } from './src/data/lending/LendingProvider';
 import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
@@ -100,6 +101,7 @@ export default function App() {
   // A new mode gets a fresh set of providers, so nothing of the live club lingers in the review demo.
   const content = fontsReady && mode !== 'loading' ? (
     <ClubProvider key={`${mode}:${modeRevision}`}>
+      <MaintenanceCostsLifetimeProvider>
       <GuestEventPassProvider>
       <ChatProvider>
         <ChatMuteProvider>
@@ -113,9 +115,11 @@ export default function App() {
             <LendingProvider>
             <MemberBookmarksProvider>
               <BikeMaintenanceProvider>
+                <MaintenanceCostsProvider>
                 <ToastProvider>
                   <Shell />
                 </ToastProvider>
+                </MaintenanceCostsProvider>
               </BikeMaintenanceProvider>
             </MemberBookmarksProvider>
             </LendingProvider>
@@ -127,6 +131,7 @@ export default function App() {
         </ChatMuteProvider>
       </ChatProvider>
       </GuestEventPassProvider>
+      </MaintenanceCostsLifetimeProvider>
     </ClubProvider>
   ) : null;
   return (

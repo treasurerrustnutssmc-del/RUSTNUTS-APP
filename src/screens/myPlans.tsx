@@ -15,8 +15,10 @@ export function MyPlansScreen({ navigation }: RootScreen<'MyPlans'>) {
   const plans = myPlansFor(me, data, today);
   return (
     <Screen onRefresh={isDemo ? undefined : refresh}>
-      <Body>Your Going and Maybe rides, crew duties and open jobs. Open a ride to check the latest plan or change your answer.</Body>
+      <Body>Your Going and Maybe rides, crew duties and meeting action items. Use My ride jobs for assigned ride tasks. Open a ride to check the latest plan or change your answer.</Body>
       <Card style={{ padding: 0, gap: 0 }}>
+        <ListRow title="My ride jobs" subtitle="Open ride jobs assigned to you, with their due dates" lines="all"
+          left={<IconBadge icon="checkbox-outline" />} onPress={() => navigation.navigate('MyRideJobs')} />
         <ListRow title="Who's free?" subtitle="Optional short notes for a ride, helping out or catching up" lines="all"
           left={<IconBadge icon="hand-left-outline" />} onPress={() => navigation.navigate('Availability')} />
         <ListRow title="Catch-ups" subtitle="Coffee, shed sessions and BBQs. Choose Mine for your plans." lines="all"
@@ -49,12 +51,12 @@ export function MyPlansScreen({ navigation }: RootScreen<'MyPlans'>) {
           })}
         </Card>
       ) : <Notice title="No rides in your plans yet">Mark Going or Maybe on a ride, or take a crew duty, and it appears here.</Notice>}
-      <H2>Your jobs</H2>
+      <H2>Your meeting action items</H2>
       {plans.jobs.length ? (
         <Card style={{ padding: 0, gap: 0 }}>
           {plans.jobs.map((item, i) => <ActionRow key={item.id} item={item} last={i === plans.jobs.length - 1} showOwner={false} />)}
         </Card>
-      ) : <Small>No open jobs assigned to you.</Small>}
+      ) : <Small>No open meeting action items assigned to you.</Small>}
       <Card style={{ padding: 0, gap: 0 }}>
         <ListRow title="Meetings and votes" subtitle="Check upcoming meetings and club business" lines="all"
           left={<IconBadge icon="people-outline" />} onPress={() => navigation.navigate('Business')} />

@@ -455,3 +455,15 @@ Preserve the existing vote-needed modal, Rustnuts typography, governance explana
 - **The chat:** the member's words in filled steel on the right; the assistant's on the left in an outlined ink bubble with the skull at the bottom left, in the body face. "Thinking…" sits beside the skull and a spinner in red text colour.
 - **Cards:** a proposed action is a plain card: the heading in the title stencil (GOING, RUSTY BUS, NEW RIDE…), the day and the name lines in the name stencil, the rest in the body face. The red is CONFIRM (or the action's own words, like OPEN IN GOOGLE CALENDAR); "Not that" is quiet. A reason it can't be done is a warn notice with no Confirm; after Confirm it's an OK notice titled Done, or a warn notice and Try again.
 - **Composer:** a steel box and a red SEND, on an ink2 bar with a hairline above, which rides up with the keyboard like the chat composer.
+
+## Assigned work and private recorded costs
+
+My plans names meeting action items separately from My ride jobs. The latter shows one server-checked page of open assignments, with ride/date/due information and an explicit cancelled-ride label. Next/Previous/First page never imply a complete count. Opening an item uses the existing ride checklist and its current completion controls.
+
+Recorded costs opens from the owner’s service book. Show AUD explicitly, distinguish Not recorded from $0.00, and explain the limited total. A simple amount editor uses an explicit two-step record/change/clear action. Unknown or failed writes keep Check same request; no success appears until a receipt is confirmed. Read-only retained histories can clear recorded amounts. Costs stay out of the current service PDF.
+
+After the ride opens from a past ride album. Use the ride name/date, two plain rows for its album and route, then the member's open jobs with the existing checklist action. Show no linked route, unavailable route and archived route distinctly. Refreshing or lost access masks private details. This is a set of optional next steps, with no attendance or completed-event badge.
+
+Photo slideshow uses a contained image on the existing dark surface, an honest count for this page, author/date/caption and large Previous/Next/Play controls. Playback is opt-in and pauses on background, navigation, errors and page ends. Hide floating ride controls to keep the image and actions unobstructed. Current-access refresh clears the previous image while checking; unavailable photos have an explicit retry state.
+
+Ride day sheet opens beside the ride checklist. Show an ordinary text preview, the generation date/time, explicit missing information and source timestamps. Print/save or share PDF is deliberate; View copyable text is a separately checked fallback. Explain that a saved sheet is a static reference and ask the member to review notes for personal details before sharing.

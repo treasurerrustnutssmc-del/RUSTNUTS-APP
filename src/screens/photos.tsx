@@ -14,6 +14,7 @@ import type { FeedItem } from '../data/chat/chatContext';
 import { appendPhotoPage, photoItemKey } from '../data/chat/photoCursor';
 import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from '../data/chat/gallerySearch';
 import { cleanGallerySearch } from '../domain/gallerySearch';
+import { canOpenAfterRide } from '../domain/afterRide';
 import { formatAuDate } from '../domain/dates';
 import { canAddToGallery, removeProblem as galleryRemoveProblem } from '../domain/gallery';
 import { rideLabelText } from '../domain/rideLabels';
@@ -218,7 +219,7 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
 
 export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
   const chat = useChat();
-  const { me } = useClub();
+  const { me, data, today } = useClub();
   const [wall, setWall] = useState<LoadedRideWall | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -249,6 +250,8 @@ export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
       {wall ? (
         <>
           <Small>{formatAuDate(melbourneDate(wall.ride.startsAt))}{wall.ride.location ? ` · ${wall.ride.location}` : ''}</Small>
+          {canOpenAfterRide(me, wall.ride, data, today) ? <Button label="After the ride" kind="secondary" icon="checkmark-done-outline" onPress={() => navigation.navigate('AfterRide', { rideId: wall.ride.id })} /> : null}
+          {canAddToGallery(me) && wall.media.some(item => item.kind === 'photo') ? <Button label="Photo slideshow" kind="secondary" icon="play-outline" onPress={() => navigation.navigate('AlbumSlideshow', { rideId: wall.ride.id })} /> : null}
           {wall.media.length ? (
             <PhotoGrid items={wall.media} onOpen={(index) => navigation.navigate('MediaViewer', { items: wall.media, index })} />
           ) : (

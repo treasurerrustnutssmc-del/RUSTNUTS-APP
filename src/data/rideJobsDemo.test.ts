@@ -7,6 +7,15 @@ const data=planningClub();
 const ctx=(id='sec',d=data)=>({me:who(d,id),data:d});
 const id='76000000-0000-0000-0000-000000000001';
 const input={description:'Bring cups',assigneeId:'rider',dueOn:'2026-12-05',state:'open' as const};
+test('my assigned jobs use current owner, open state and existing ride access',()=>{
+ const store=createRideJobsDemo();store.save(ctx(),'r-west',id,0,input);
+ store.save(ctx(),'r-west','76000000-0000-0000-0000-000000000002',0,{...input,assigneeId:'tg'});
+ const rows=store.assigned(ctx('rider'));assert.equal(rows.length,1);rows[0].description='external';assert.equal(store.assigned(ctx('rider'))[0].description,'Bring cups');
+ assert.equal(store.assigned(ctx('sec')).length,0);
+ const noRides={...data,rides:[]};assert.deepEqual(store.assigned(ctx('rider',noRides)),[]);
+ const denied={...data,members:data.members.map(m=>m.id==='rider'?{...m,approval:'suspended' as const}:m)};assert.throws(()=>store.assigned(ctx('rider',denied)));
+ store.complete(ctx('rider'),'r-west',id,1);assert.equal(store.assigned(ctx('rider')).length,0);
+});
 test('demo saves an optional job and returns copies scoped to its ride',()=>{
  const store=createRideJobsDemo();
  store.save(ctx(),'r-west',id,0,input);

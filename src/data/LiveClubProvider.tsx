@@ -435,6 +435,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
           erase:id=>{
             voteSnoozeCleanup = liveVoteSnooze.clearFor(id);
             lending.eraseAccount(id);
+            homeSafe.erase(id);
           },clearCache:id=>clubCache.clearFor(id),onCleared:()=>{
             guard();latest.current++;knownPrefs.current=undefined;setData(EMPTY_DATA);setLoadedFor(null);setSavedAt(null);showing.current=null;onSavedCopy.current=false;
             authGeneration.current++;currentUser.current=null;setUserId(null);setAuthEmail(null);setJustApplied(false);

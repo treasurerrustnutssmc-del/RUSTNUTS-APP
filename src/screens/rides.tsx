@@ -7,6 +7,7 @@ import { RecentRideIncidents } from './rideIncidents';
 import { PastParticipationDesks } from './participationDesk';
 import { repeatSourceProblem } from '../domain/repeatRide';
 import { canPrepareRide } from '../domain/ridePreparation';
+import { rideDaySheetAllowed } from '../domain/rideDaySheet';
 import { canRecordRideIncident } from '../domain/rideIncidents';
 import React, { useId, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -887,6 +888,8 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
         onPress={() => navigation.navigate('RidePreparation', { rideId: ride.id })} /> : null}
       <Button label="Ride jobs" kind="secondary" icon="checkbox-outline"
         onPress={() => navigation.navigate('RideJobs', { rideId: ride.id })} />
+      {rideDaySheetAllowed(me) ? <Button label="Ride day sheet" kind="secondary" icon="document-text-outline"
+        onPress={() => navigation.navigate('RideDaySheet', { rideId: ride.id })} /> : null}
 
       <BriefingSection
         ride={ride}
