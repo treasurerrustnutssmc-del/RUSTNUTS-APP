@@ -38,7 +38,7 @@ try{
  insert into public.rides(id,title,starts_at,category)values('${ride}','Synthetic jobs race',now(),'west');${writer(0,'Initial')}`);
  await race(writer(1,'First update'),writer(1,'Stale update'),/This job changed/);
  assert.match(sql(`select description from private.ride_jobs where id='${job}'`),/First update/);
- await race(`update public.positions set ended_on=current_date where member_id='${actor}';`,writer(2,'Role revoked'),/managers/);
+ await race(`update public.positions set ended_on=private.club_date() where member_id='${actor}';`,writer(2,'Role revoked'),/managers/);
  sql(`update public.positions set ended_on=null where member_id='${actor}';`);
  await race(`update public.members set approval='suspended' where id='${actor}';`,writer(2,'Member suspended'),/unavailable/);
  sql(`update public.members set approval='approved' where id='${actor}';`);
