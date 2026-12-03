@@ -63,6 +63,8 @@ begin
  assert result is not null and result ? 'selection','joined helper must receive an opaque current selection';
  generation:=(result->>'selection')::uuid;
  assert result=jsonb_build_object('selection',generation,'publication',publication);
+ update private.guest_event_passes set signup_id=signup_id where request_id=pass;
+ assert public.guest_event_pass_state(ride,token)->'buddy'=result,'unchanged booking preserves the current consent generation';
  perform public.set_guest_meetup_joined(ride,token,publication,true,' Visitor A ',1);
  assert public.guest_event_pass_state(ride,token)->'buddy'=result,'identical normalized RSVP preserves consent';
  set local role service_role;

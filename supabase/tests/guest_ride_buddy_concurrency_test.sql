@@ -106,12 +106,24 @@ begin
   insert into private.guest_meetup_recognition(id,publication_id,portrait_id,bike_id,description,approved_at,approved_by)
   values(%5$L,%1$L,%3$L,%4$L,'Fixture bike',now(),%6$L);
   set request.jwt.claim.sub=%2$L;
-  do $$begin perform public.request_guest_ride_buddy(%7$L,%8$L,%1$L,%9$L,%10$L,true);
-  perform public.offer_guest_ride_buddy(%7$L,%10$L,%5$L,true);end$$;
+  do $$begin perform public.request_guest_ride_buddy(%7$L,%8$L,%1$L,%9$L,%10$L,true);end$$;
   set request.jwt.claim.sub=%6$L;
 
  $q$,publication,host,portrait,bike,version_id,organiser,ride,a,g1,photo_req));
  lock_version:=format('do $$begin perform 1 from private.guest_meetup_recognition where id=%L for update; end$$',version_id);
+ -- The first optional photo choice is not yet on the request. Its own wait must
+ -- also recheck the pass before a host offer becomes effective.
+ deadline:=clock_timestamp()+interval '1 second';
+ perform dblink_exec('buddy_first',format('update private.guest_event_passes set expires_at=%L where request_id=%L',deadline,p1));
+ perform dblink_exec('buddy_second',format('set request.jwt.claim.sub=%L',host));
+ perform pg_temp.buddy_race('pass expires during first offer photo wait',lock_version,
+  format('select public.offer_guest_ride_buddy(%L,%L,%L,true)',ride,photo_req,version_id),fail,'commit',deadline+interval '20 milliseconds');
+ assert (select offered_at is null from private.guest_ride_buddy_requests where id=photo_req),'expired request was never offered';
+ perform dblink_exec('buddy_first',format('update private.guest_event_passes set expires_at=now()+interval ''4 days'' where request_id=%L',p1));
+ select selection_id into g1 from private.guest_meetup_rsvps where pass_request_id=p1;
+ photo_req:=gen_random_uuid();
+ perform dblink_exec('buddy_first',format('set request.jwt.claim.sub=%L; do $$begin perform public.request_guest_ride_buddy(%L,%L,%L,%L,%L,true); perform public.offer_guest_ride_buddy(%L,%L,%L,true);end$$',host,ride,a,publication,g1,photo_req,ride,photo_req,version_id));
+ perform dblink_exec('buddy_second',format('set request.jwt.claim.sub=%L',organiser));
  -- Prove that the precondition check itself waits before any state change or media read.
  perform pg_temp.buddy_race('assignment eligibility waits for the pinned version',lock_version,
   format('select (private.lock_guest_buddy_member_request(%L,%L)).status',ride,photo_req),'offered');

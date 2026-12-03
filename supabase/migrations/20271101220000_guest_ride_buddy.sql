@@ -115,6 +115,11 @@ begin
  perform 1 from public.website_signups where id=any(bookings) order by id for share;
  perform 1 from private.guest_event_passes where request_id=any(p_passes) order by request_id for share;
  perform 1 from private.guest_meetup_rsvps where pass_request_id=any(p_passes) order by pass_request_id for share;
+ -- Wait for the exact optional photo version before the caller rechecks the
+ -- booking's current lifetime. A check made before this wait can expire in it.
+ perform 1 from private.guest_meetup_recognition where id in (
+  select recognition_id from private.guest_ride_buddy_requests where pass_request_id=any(p_passes) and status<>'ended'
+ ) order by id for share;
 end $$;
 
 -- A cheap capability check avoids locking an unrelated ride for an invalid token.
@@ -234,11 +239,12 @@ end $$;
 
 create function public.offer_guest_ride_buddy(p_ride uuid,p_request uuid,p_recognition uuid,p_consent boolean) returns void
 language plpgsql security definer set search_path='' as $$
-declare b private.guest_ride_buddy_requests;
+declare b private.guest_ride_buddy_requests; effective uuid;
 begin
  b:=private.lock_guest_buddy_member_request(p_ride,p_request);
+ effective:=private.guest_buddy_photo(b.publication_id,p_recognition);
  if b.host_id<>auth.uid() or b.status<>'requested' or p_consent is not true
- or p_recognition is distinct from private.guest_buddy_photo(b.publication_id,p_recognition) then raise exception 'This introduction is unavailable.'; end if;
+ or p_recognition is distinct from effective or not private.guest_buddy_current(b) then raise exception 'This introduction is unavailable.'; end if;
  update private.guest_ride_buddy_requests x set status='ended' where x.ride_id=p_ride and x.host_id=b.host_id
  and x.status in ('offered','confirmed') and not private.guest_buddy_current(x);
  update private.guest_ride_buddy_requests set status='offered',offered_at=clock_timestamp(),
@@ -325,9 +331,12 @@ begin
   force_end:=true;
  when 'guest_event_passes' then
   pass:=old.request_id;
-  -- A previously expired capability may have no remaining request history
-  -- after the sweep. Preserve the RSVP but reject consent from its old lifetime.
-  if old.expires_at<=clock_timestamp() and new.expires_at>clock_timestamp() then
+  -- Consent is tied to this booking and capability lifetime. Keep the party's
+  -- RSVP, but make a reassigned or renewed pass require a fresh explicit choice,
+  -- including a reassignment through NULL and back to the original booking.
+  if (old.signup_id,old.ride_id,old.token_hash)
+     is distinct from (new.signup_id,new.ride_id,new.token_hash)
+     or (old.expires_at<=clock_timestamp() and new.expires_at>clock_timestamp()) then
    update private.guest_meetup_rsvps set selection_id=gen_random_uuid() where pass_request_id=pass;
   end if;
   force_end:=old.expires_at<=clock_timestamp() or (old.signup_id,old.ride_id,old.token_hash)
