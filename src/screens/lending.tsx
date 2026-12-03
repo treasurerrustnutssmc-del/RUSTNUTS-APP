@@ -3,6 +3,7 @@ import { useClub } from '../data/clubContext';
 import { useLending, useLendingSubmission } from '../data/lending/LendingProvider';
 import { defaultLendingDue, LENDING_CONSENT, LENDING_REMOVE_COPY, terminalLoan, type LendingItemView, type LendingLoanView, type LoanAction } from '../domain/lending';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
+import { melbourneDateShown, melbourneTime } from '../domain/rides';
 import { displayName } from '../domain/profile';
 import { postingRulesProblem } from '../domain/postingRules';
 import { demoSession } from '../data/reviewMode';
@@ -12,19 +13,18 @@ import { ReportBox } from '../ui/ReportBox';
 import { lendingActionLabel, lendingItemStatus, LENDING_CATEGORY_LABEL, loanWords, loanReturnReminder, primaryLoanAction } from './lendingUi';
 import { colors, space } from '../theme';
 import { useLendingRead, useLendingRetainedSource } from './lendingHooks';
-import { LendingGate, LendingPending, LendingReadMessage, LendingContact, useLendingAction } from './lendingBits';
+import { LendingGate, LendingPaging, LendingPending, LendingReadMessage, LendingContact, useLendingAction } from './lendingBits';
+import { LendingDateItem } from './lendingReservations';
 
-function Paging({next,cursors,setCursors}:{next:string|null;cursors:(string|null)[];setCursors:(v:(string|null)[])=>void}) {
-  return <Stack>{next?<Button label="Next page" kind="secondary" onPress={()=>setCursors([...cursors,next])}/>:null}{cursors.length>1?<Button label="Previous page" kind="quiet" onPress={()=>setCursors(cursors.slice(0,-1))}/>:null}</Stack>;
-}
 export function LendingLibraryScreen(props:RootScreen<'LendingLibrary'>) {
-  const {actor}=useLending();return <LendingGate><Library key={actor} {...props}/></LendingGate>;
+  const {actor,mode}=useLending();return <LendingGate><Library key={JSON.stringify([mode,actor])} {...props}/></LendingGate>;
 }
 function Library({navigation}:RootScreen<'LendingLibrary'>) {
   const [scope,setScope]=useState<'available'|'mine'>('available');const [cursors,setCursors]=useState<(string|null)[]>([null]);
   const query={scope,cursor:cursors.at(-1),limit:30};const read=useLendingRead(JSON.stringify(query),api=>api.listItems(query));
   return <Screen onRefresh={read.refresh}>
     <H2>Borrow gear</H2><Body>A member’s tool, trailer or camping kit. Ask first, agree the condition, and record when it comes back.</Body>
+    <Button label="Choose dates" kind="secondary" onPress={()=>navigation.navigate('LendingDates')}/>
     <Button label="My borrowing & lending" kind="secondary" onPress={()=>navigation.navigate('MyLoans')}/>
     <LendingPending/>
     <Choices minChoiceHeight={48} label="Show" options={[{value:'available',label:'Available'},{value:'mine',label:'My items'}]} value={scope} onChange={v=>{setScope(v);setCursors([null]);}}/>
@@ -33,15 +33,16 @@ function Library({navigation}:RootScreen<'LendingLibrary'>) {
     {!read.loading&&!read.error&&read.data?.items.length===0?<Notice>{scope==='mine'?'No items yet. Offer one item or a complete kit you own.':'No gear available to you right now. Check back later or ask in Requests and offers.'}</Notice>:null}
     {read.data?.items.length?<Card style={{padding:0,gap:0}}>{read.data.items.map((item,index)=><ListRow key={item.id} lines="all" title={item.title}
       subtitle={`${LENDING_CATEGORY_LABEL[item.category]}${item.area?` · ${item.area}`:''}\n${lendingItemStatus(item)}`} onPress={()=>navigation.navigate('LendingItem',{id:item.id})} last={index===read.data!.items.length-1}/>)}</Card>:null}
-    {read.data?<Paging next={read.data.nextCursor} cursors={cursors} setCursors={setCursors}/>:null}
+    {read.data?<LendingPaging next={read.data.nextCursor} cursors={cursors} setCursors={setCursors}/>:null}
   </Screen>;
 }
-export function MyLoansScreen(props:RootScreen<'MyLoans'>) {const {actor}=useLending();return <LendingGate><MyLoans key={actor} {...props}/></LendingGate>;}
+export function MyLoansScreen(props:RootScreen<'MyLoans'>) {const {actor,mode}=useLending();return <LendingGate><MyLoans key={JSON.stringify([mode,actor])} {...props}/></LendingGate>;}
 function MyLoans({navigation}:RootScreen<'MyLoans'>) {
   const {today}=useClub();
   const [scope,setScope]=useState<'current'|'history'>('current');const [cursors,setCursors]=useState<(string|null)[]>([null]);
   const query={scope,cursor:cursors.at(-1),limit:30};const read=useLendingRead(JSON.stringify(query),api=>api.listMyLoans(query));
   return <Screen onRefresh={read.refresh}><H2>My borrowing & lending</H2><Small>Your requests, items lent out and private return records.</Small><LendingPending/>
+    <Button label="Date reservations" kind="secondary" onPress={()=>navigation.navigate('MyLendingReservations')}/>
     <Choices minChoiceHeight={48} options={[{value:'current',label:'Current'},{value:'history',label:'History'}]} value={scope} onChange={v=>{setScope(v);setCursors([null]);}}/>
     <LendingReadMessage {...read}/>
     {!read.loading&&!read.error&&!read.data?.items.length?<Notice>{scope==='current'?'No current requests or loans.':'No loan history to show.'}</Notice>:null}
@@ -54,10 +55,15 @@ function MyLoans({navigation}:RootScreen<'MyLoans'>) {
           {reminder?<Small style={{color:reminder.tone==='danger'?colors.danger:reminder.tone==='warn'?colors.warn:colors.boneDim}}>{reminder.text}</Small>:null}
         </Stack>} onPress={()=>navigation.navigate('LendingLoan',{id:loan.id})} last={index===read.data!.items.length-1}/>;
     })}</Card>:null}
-    {read.data?<Paging next={read.data.nextCursor} cursors={cursors} setCursors={setCursors}/>:null}
+    {read.data?<LendingPaging next={read.data.nextCursor} cursors={cursors} setCursors={setCursors}/>:null}
   </Screen>;
 }
-export function LendingItemScreen(props:RootScreen<'LendingItem'>) {const {actor}=useLending();return <Item key={`${actor}:${props.route.params.id}`} {...props}/>;}
+export function LendingItemScreen(props:RootScreen<'LendingItem'>) {
+  const {actor,mode}=useLending();
+  const {id,dates}=props.route.params;
+  return dates?<LendingDateItem key={JSON.stringify([props.route.key,id,dates.pickupOn,dates.dueOn])} id={id} dates={dates} navigation={props.navigation}/>:
+    <Item key={JSON.stringify([mode,actor,id])} {...props}/>;
+}
 function Item({route,navigation}:RootScreen<'LendingItem'>) {
   const read=useLendingRead(`item:${route.params.id}`,api=>api.getItem(route.params.id));
   const {allowed}=useLending();const item=useLendingRetainedSource(read);
@@ -98,13 +104,20 @@ function ItemContent({item,navigation,ready=true}:{item:LendingItemView;ready?:b
     {rules?<><Notice>{rules}</Notice><Button label="Read and agree to the rules" kind="secondary" onPress={()=>navigation.navigate('PostingRulesGate')}/></>:null}
   </>;
 }
-export function LendingLoanScreen(props:RootScreen<'LendingLoan'>) {const {actor}=useLending();return <Loan key={`${actor}:${props.route.params.id}`} {...props}/>;}
+export function LendingLoanScreen(props:RootScreen<'LendingLoan'>) {const {actor,mode}=useLending();return <Loan key={JSON.stringify([mode,actor,props.route.params.id])} {...props}/>;}
 function Loan({route}:RootScreen<'LendingLoan'>) {
   const read=useLendingRead(`loan:${route.params.id}`,api=>api.getLoan(route.params.id));
   const {allowed}=useLending();const loan=useLendingRetainedSource(read);
-  return <Screen onRefresh={read.refresh}>{allowed?<><LendingPending/><LendingReadMessage {...read} missing={!read.data}/></>:<LendingGate>{null}</LendingGate>}{loan?<LoanContent loan={loan} ready={allowed&&!read.loading&&!read.error}/>:null}</Screen>;
+  const pickup=useLendingRead(`loan pickup:${route.params.id}`,api=>api.getReservation(route.params.id),
+    {enabled:!!read.data?.handedOverAt});
+  const planned=pickup.data?.kind==='loan'&&pickup.data.loanId===route.params.id&&pickup.data.dueOn===loan?.dueOn
+    ?pickup.data.pickupOn:undefined;
+  return <Screen onRefresh={()=>{void pickup.refresh();return read.refresh();}}>
+    {allowed?<><LendingPending/><LendingReadMessage {...read} missing={!read.data}/></>:<LendingGate>{null}</LendingGate>}
+    {loan?<LoanContent loan={loan} ready={allowed&&!read.loading&&!read.error} plannedPickup={planned}/>:null}
+  </Screen>;
 }
-function LoanContent({loan,ready=true}:{loan:LendingLoanView;ready?:boolean}) {
+function LoanContent({loan,ready=true,plannedPickup}:{loan:LendingLoanView;ready?:boolean;plannedPickup?:string}) {
   const {me}=useClub();const state=useLendingSubmission();const {run,error}=useLendingAction();const [note,setNote]=useState('');const words=loanWords(loan);
   const [baseRevision,setBaseRevision]=useState(loan.revision);const changed=baseRevision!==loan.revision;
   const primary=primaryLoanAction(loan);const takesNote=primary&&['accept','claim_return','confirm_return'].includes(primary);const locked=['saving','uncertain','complete'].includes(state.phase);
@@ -113,6 +126,8 @@ function LoanContent({loan,ready=true}:{loan:LendingLoanView;ready?:boolean}) {
   if(!ready)return null;
   return <>
     <Card><H2>{loan.terms?.title??loan.itemTitle}</H2><Body strong>{words.status}</Body><KeyValue label={loan.role==='owner'?'Borrower':'Owner'} value={loan.counterparty?.name??'Other participant'}/>
+      {plannedPickup&&loan.handedOverAt?<><KeyValue label="Planned pickup" value={formatAuDate(plannedPickup)}/>
+        <KeyValue label="Handed over" value={melbourneDateShown(loan.handedOverAt)+' · '+melbourneTime(loan.handedOverAt)}/></>:null}
       <KeyValue label="Return by" value={formatAuDate(loan.dueOn)}/><Body>{words.next}</Body>
       {loan.visibility==='settlement'?<Notice>Only settlement details are available. The other participant’s profile and private notes are hidden. Collection cannot proceed here.</Notice>:null}
       {loan.endedReason?<Small>{loan.endedReason}</Small>:null}

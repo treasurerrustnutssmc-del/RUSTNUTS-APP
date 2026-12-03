@@ -22,7 +22,7 @@ function harness(kind:'edit'|'request'|'condition') {
   const real=createRequire(new URL('./lending.tsx',import.meta.url));const exports:any={};new Function('require','exports',compiled)((name:string)=>name==='react'?{...hooks,default:hooks}:
     name==='../data/clubContext'?{useClub:()=>{const me={id:actor,fullName:'Fictional member',roadName:null,chapterId:'west',approval:'approved',status:'full',postingRulesAcceptedOn:'2026-12-03'};return{me,data:{members:[me],chapters:[]},today:'2026-12-03',isDemo:true};}}:
     name==='../data/lending/LendingProvider'?{useLending:()=>({actor,allowed,capture:()=>()=>{}}),useLendingSubmission:()=>({phase:'idle'})}:
-    name==='../data/reviewMode'?{demoSession:{now:()=>new Date('2026-12-03T00:00:00Z')}}:name==='./lendingHooks'?stubHooks:
+    name==='../data/reviewMode'?{demoSession:{now:()=>new Date('2026-12-03T00:00:00Z')}}:name==='./lendingHooks'?stubHooks:name==='./lendingReservations'?{}:
     name==='./lendingBits'?{LendingGate:'Gate',LendingPending:'Pending',LendingReadMessage:'Read',LendingContact:'Contact',useLendingAction:()=>({error:null,run:async(c:any)=>{actions.push(c);}})}:
     name==='../theme'?{colors,space:{xs:4}}:
     name==='../ui/primitives'?new Proxy({},{get:(_t,k)=>String(k)}):name==='../ui/ReportBox'?{ReportBox:'Report'}:real(name),exports);
@@ -50,7 +50,7 @@ for(const [kind,label,value] of [['edit','Description (optional)','Unsubmitted d
   if(kind==='request')assert.equal(choice(h.render()).props.value,'yes');
   h.change();const changed=h.render();assert.equal(field(changed,label)?.props.value,value);assert.ok(button(changed,'Review current record'));
   const save=button(changed,kind==='edit'?'Save changes':kind==='request'?'Request to borrow':'I’ve returned it');assert.equal(save.props.disabled,true);
-  (save.props.onConfirm??save.props.onPress)();assert.deepEqual(h.actions,[]);
+  (save.props.onConfirm??save.props.onPress)();assert.equal(h.actions.length,0);
   button(changed,'Review current record').props.onConfirm();const reviewed=h.render();
   if(kind==='request'){assert.equal(choice(reviewed).props.value,'no');choice(reviewed).props.onChange('yes');}
   const reviewedSave=button(h.render(),kind==='edit'?'Save changes':kind==='request'?'Request to borrow':'I’ve returned it');assert.equal(reviewedSave.props.disabled,false);(reviewedSave.props.onConfirm??reviewedSave.props.onPress)();

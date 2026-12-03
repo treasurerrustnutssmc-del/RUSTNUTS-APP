@@ -28,7 +28,7 @@ function loanHarness(){const h=host();const writes:any[]=[];const opens:any[]=[]
   '../data/clubContext':{useClub:()=>({me:{id:'borrower',approval:'approved',status:'full'},today:'2026-12-03'})},
   '../theme':{colors,space:{xs:4}},
   '../data/lending/LendingProvider':{useLendingSubmission:()=>({phase:'idle'})},'../data/reviewMode':{},
-  './lendingHooks':{useLendingRead:()=>({data:{items:list,nextCursor:null}})},'../ui/ReportBox':{ReportBox:'ReportBox'},
+  './lendingHooks':{useLendingRead:()=>({data:{items:list,nextCursor:null}})},'./lendingReservations':{},'../ui/ReportBox':{ReportBox:'ReportBox'},
   './lendingBits':{LendingContact:'Contact',useLendingAction:()=>({error:null,run:async(c:any)=>{writes.push(c);}})},
 },'\nexport { LoanContent,MyLoans };');return {writes,opens,render:(l:LendingLoanView)=>h.render(()=>module.LoanContent({loan:l})),
   list:(l:LendingLoanView)=>{list=[l];return h.render(()=>module.MyLoans({navigation:{navigate:(...args:any[])=>opens.push(args)}}));}};}

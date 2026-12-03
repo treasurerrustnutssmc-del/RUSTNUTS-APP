@@ -8,7 +8,8 @@ import type { Member } from './types';
 export const LENDING_CATEGORIES = ['tools', 'trailer', 'radio', 'camping', 'other'] as const;
 export type LendingCategory = typeof LENDING_CATEGORIES[number];
 export type ItemState = 'listed' | 'paused' | 'archived';
-export type LoanState = 'requested' | 'reserved' | 'out' | 'return_claimed' | 'withdrawn' | 'declined' | 'cancelled' | 'returned';
+export const LOAN_STATES = ['requested','reserved','out','return_claimed','withdrawn','declined','cancelled','returned'] as const;
+export type LoanState = typeof LOAN_STATES[number];
 export const LOAN_ACTIONS = ['withdraw','decline','accept','acknowledge','cancel','handover','claim_return','withdraw_return_claim','confirm_return','remove_my_history'] as const;
 export type LoanAction = typeof LOAN_ACTIONS[number];
 export interface LendingItemInput { category: LendingCategory; title: string; description: string; area: string; audienceChapterId: string | null; state: ItemState }
@@ -22,6 +23,8 @@ export interface LendingLoan {
   returnClaimWithdrawnAt: string | null; returnedAt: string | null; endedAt: string | null; endedReason: string | null;
   createdAt: string; updatedAt: string;
 }
+export type LendingStoredLoan = Omit<LendingLoan,'state'> & {state:LoanState|'date_requested'|'date_held';pickupOn?:string|null};
+export type LendingWindow = {pickupOn:string;dueOn:string};
 export interface LendingContext {
   me: Member | null; members: readonly Member[]; authIds: readonly string[]; blocks: readonly Block[];
   reports: readonly { targetId: string; reporterId: string }[]; today: string;
@@ -41,11 +44,25 @@ export const LENDING_CHANGED = 'This record changed. Refresh it before trying ag
 export const LENDING_DENIED = 'Only approved members can do that.';
 export const LENDING_RESTRICTED = 'This arrangement is no longer available for collection. You can still settle an existing loan.';
 export const LENDING_ACTIVE = 'This item already has an accepted or current loan.';
+export const LENDING_DATE_OVERLAP = 'This item has a collection reserved within those dates.';
+const LENDING_LATE_COLLECTION = 'This item has a later collection reserved. Cancel this reservation and make a fresh request.';
+export const LENDING_HIDDEN_TITLE = 'Item no longer listed';
 export const LENDING_REMOVE_COPY = 'This removes your view and your condition notes. The other participant may keep their own record.';
 export const LENDING_CONSENT = 'Both of you can keep a loan record. Removing your history clears your view and notes, not the other person’s record. Deleting your account removes your account identity from that record.';
 export const defaultLendingDue = (now: string) => addDays(melbourneDate(now), 7);
-export const activeCustody = (l: Pick<LendingLoan, 'state'>) => ['reserved','out','return_claimed'].includes(l.state);
-export const terminalLoan = (l: Pick<LendingLoan, 'state'>) => ['withdrawn','declined','cancelled','returned'].includes(l.state);
+export const activeCustody = (l: Pick<LendingStoredLoan, 'state'>) => ['reserved','out','return_claimed'].includes(l.state);
+export const terminalLoan = (l: Pick<LendingStoredLoan, 'state'>) => ['withdrawn','declined','cancelled','returned'].includes(l.state);
+export const uncollectedLoan = (l: Pick<LendingStoredLoan, 'state'>) => ['requested','reserved','date_requested','date_held'].includes(l.state);
+export function legacyVisibleLoan(row:LendingStoredLoan):row is LendingLoan {
+  return (row.pickupOn == null || row.handedOverAt != null) && (LOAN_STATES as readonly string[]).includes(row.state);
+}
+export function windowsOverlap(a:LendingWindow,b:LendingWindow):boolean {
+  return a.pickupOn <= b.dueOn && b.pickupOn <= a.dueOn;
+}
+export function dateHoldConflict(itemId:string, window:LendingWindow, rows:readonly LendingStoredLoan[], ignoreId?:string):boolean {
+  return rows.some(row => row.itemId === itemId && row.id !== ignoreId && row.state === 'date_held' && row.pickupOn != null &&
+    windowsOverlap(window, {pickupOn:row.pickupOn, dueOn:row.dueOn}));
+}
 export const lendingActorAllowed = (c: LendingContext) => !!c.me && c.authIds.includes(c.me.id) && isApprovedMember(c.me);
 const actorProblem = (c: LendingContext) => lendingActorAllowed(c) ? null : LENDING_DENIED;
 const member = (c: LendingContext, id: string | null) => id === c.me?.id ? c.me : c.members.find(m => m.id === id) ?? null;
@@ -58,11 +75,12 @@ const itemKeys = ['category','title','description','area','audienceChapterId','s
 export function cleanLendingItem(v: LendingItemInput): LendingItemInput {
   return { category:v.category, title:trimWords(v.title), description:trimWords(v.description), area:trimWords(v.area), audienceChapterId:v.audienceChapterId, state:v.state };
 }
-export function itemProblem(c: LendingContext, raw: unknown, existing?: LendingItem, loans: readonly LendingLoan[] = []): string | null {
+export function itemProblem(c: LendingContext, raw: unknown, existing?: LendingItem, loans: readonly LendingStoredLoan[] = []): string | null {
   const access=actorProblem(c); if(access || !c.me) return access;
   if(existing && existing.ownerId!==c.me.id) return 'Only the owner can change this item.';
   if(existing && (existing.state==='archived' || existing.takenDownAt)) return 'This item is archived or removed.';
   if(existing && loans.some(l=>l.itemId===existing.id && activeCustody(l))) return 'Settle the current loan before changing the item’s description.';
+  if(existing && loans.some(l=>l.itemId===existing.id && l.state==='date_held')) return 'Close the planned collection before changing the item’s details.';
   if(!lendingKeys(raw,itemKeys) || !object(raw) || typeof raw.title!=='string' || typeof raw.description!=='string' || typeof raw.area!=='string' ||
     typeof raw.category!=='string' || !(LENDING_CATEGORIES as readonly string[]).includes(raw.category) || typeof raw.state!=='string' || !['listed','paused','archived'].includes(raw.state) ||
     raw.audienceChapterId!==null && typeof raw.audienceChapterId!=='string') return 'Check the item details.';
@@ -83,19 +101,27 @@ export function canReadLendingItem(c: LendingContext, i: LendingItem): boolean {
     (i.audienceChapterId===null || i.audienceChapterId===c.me.chapterId) && !blocked(c,c.me.id,i.ownerId);
 }
 /** Collection requires both parties to retain source access, even when the owner is acting. */
-export function lendingPairAllowed(c: LendingContext, i: LendingItem, l: LendingLoan): boolean {
+export function lendingPairAllowed(c: LendingContext, i: LendingItem, l: Pick<LendingStoredLoan,'ownerId'|'borrowerId'>): boolean {
   const borrower=member(c,l.borrowerId);
   return !!l.ownerId && !!l.borrowerId && i.ownerId===l.ownerId && i.state!=='archived' && !i.takenDownAt &&
     eligible(c,l.ownerId) && eligible(c,l.borrowerId) && (i.audienceChapterId===null || i.audienceChapterId===borrower?.chapterId) &&
     !blocked(c,l.ownerId,l.borrowerId) && !reported(c,i.id,l.borrowerId) && !reported(c,i.id,l.ownerId);
 }
-export function catalogueItem(c: LendingContext, i: LendingItem, loans: readonly LendingLoan[]): LendingItemView | null {
+export function lendingParticipant(c:LendingContext, i:LendingItem, l:LendingStoredLoan) {
+  if(!lendingActorAllowed(c) || !c.me || l.itemId!==i.id) return null;
+  const owner=l.ownerId===c.me.id; const borrower=l.borrowerId===c.me.id;
+  if(!owner && !borrower || owner && !l.ownerVisible || borrower && !l.borrowerVisible) return null;
+  const full=lendingPairAllowed(c,i,l); const other=full?member(c,owner?l.borrowerId:l.ownerId):null;
+  return {role:owner?'owner' as const:'borrower' as const,full,counterparty:other?{id:other.id,name:other.roadName||other.fullName}:null};
+}
+export function catalogueItem(c: LendingContext, i: LendingItem, loans: readonly LendingStoredLoan[]): LendingItemView | null {
   if(!canReadLendingItem(c,i)) return null;
   return { id:i.id, ownerId:i.ownerId, category:i.category, title:i.title, description:i.description, area:i.area,
     audienceChapterId:i.audienceChapterId, state:i.state, revision:i.revision, createdAt:i.createdAt, updatedAt:i.updatedAt, takenDownAt:i.takenDownAt,
-    available:i.state==='listed' && !i.takenDownAt && eligible(c,i.ownerId) && !loans.some(l=>l.itemId===i.id && activeCustody(l)) };
+    available:i.state==='listed' && !i.takenDownAt && eligible(c,i.ownerId) && !loans.some(l=>l.itemId===i.id && activeCustody(l)) &&
+      !dateHoldConflict(i.id,{pickupOn:c.today,dueOn:c.today},loans) };
 }
-export function loanRequestProblem(c: LendingContext, i: LendingItem, raw: unknown, loans: readonly LendingLoan[]): string | null {
+export function loanRequestProblem(c: LendingContext, i: LendingItem, raw: unknown, loans: readonly LendingStoredLoan[]): string | null {
   const access=actorProblem(c); if(access || !c.me) return access;
   if(!canReadLendingItem(c,i) || i.state!=='listed' || i.takenDownAt) return LENDING_GONE;
   if(i.ownerId===c.me.id) return 'You cannot borrow your own item.';
@@ -103,6 +129,7 @@ export function loanRequestProblem(c: LendingContext, i: LendingItem, raw: unkno
   if(raw.expectedItemRevision!==i.revision) return LENDING_CHANGED;
   if(typeof raw.dueOn!=='string' || !isRealIsoDate(raw.dueOn) || raw.dueOn<c.today) return 'Choose today or a future real date.';
   if(loans.some(l=>l.itemId===i.id && activeCustody(l))) return LENDING_ACTIVE;
+  if(dateHoldConflict(i.id,{pickupOn:c.today,dueOn:raw.dueOn},loans)) return LENDING_DATE_OVERLAP;
   if(loans.some(l=>l.itemId===i.id && l.borrowerId===c.me!.id && l.state==='requested')) return 'You already have an open request for this item.';
   return postingRulesProblem(c.me);
 }
@@ -112,10 +139,10 @@ export function newLoan(c: LendingContext, i: LendingItem, input: LoanRequestInp
     acceptedCondition:'',returnCondition:'',receiptCondition:'',ownerVisible:true,borrowerVisible:true,acceptedAt:null,acknowledgedAt:null,
     handedOverAt:null,returnClaimedAt:null,returnClaimWithdrawnAt:null,returnedAt:null,endedAt:null,endedReason:null,createdAt:now,updatedAt:now };
 }
-export function loanActionProblem(c: LendingContext, i: LendingItem, l: LendingLoan, action: LoanAction, raw: unknown, loans: readonly LendingLoan[]): string | null {
+export function loanActionProblem(c: LendingContext, i: LendingItem, l: LendingStoredLoan, action: LoanAction, raw: unknown, loans: readonly LendingStoredLoan[]): string | null {
   const access=actorProblem(c); if(access || !c.me) return access;
   const owner=l.ownerId===c.me.id; const borrower=l.borrowerId===c.me.id;
-  if(l.itemId!==i.id || !owner && !borrower || owner && !l.ownerVisible || borrower && !l.borrowerVisible) return LENDING_GONE;
+  if(!legacyVisibleLoan(l) || l.itemId!==i.id || !owner && !borrower || owner && !l.ownerVisible || borrower && !l.borrowerVisible) return LENDING_GONE;
   if(!(LOAN_ACTIONS as readonly string[]).includes(action)) return 'Choose a loan action.';
   const takesNote=['accept','claim_return','confirm_return'].includes(action);
   if(!lendingKeys(raw,takesNote?['conditionNote']:[]) || !object(raw) || raw.conditionNote!==undefined && typeof raw.conditionNote!=='string') return 'Check this loan action.';
@@ -142,11 +169,18 @@ export function loanActionProblem(c: LendingContext, i: LendingItem, l: LendingL
     if(l.dueOn<c.today) return 'This request has expired. Ask for a new request.';
     if(loans.some(other=>other.itemId===i.id && other.id!==l.id && activeCustody(other))) return LENDING_ACTIVE;
   }
+  if(action==='accept' || action==='acknowledge' || action==='handover') {
+    if(l.dueOn>=c.today && dateHoldConflict(i.id,{pickupOn:c.today,dueOn:l.dueOn},loans,l.id)) return LENDING_DATE_OVERLAP;
+    if(l.dueOn<c.today && loans.some(other=>other.itemId===i.id && other.id!==l.id && other.state==='date_held' && other.dueOn>=c.today))
+      return LENDING_LATE_COLLECTION;
+  }
   return note || action==='accept' ? postingRulesProblem(c.me) : null;
 }
-export function applyLoanAction(c: LendingContext, i: LendingItem, l: LendingLoan, action: LoanAction, raw: unknown, loans: readonly LendingLoan[], now: string) {
+export function applyLoanAction(c: LendingContext, i: LendingItem, l: LendingStoredLoan, action: LoanAction, raw: unknown, loans: readonly LendingStoredLoan[], now: string) {
   const denied=loanActionProblem(c,i,l,action,raw,loans); if(denied) throw new Error(denied);
-  const next={...l,revision:l.revision+1,updatedAt:now}; let nextItem={...i};
+  if(!legacyVisibleLoan(l)) throw new Error(LENDING_GONE);
+  const next:LendingLoan & Pick<LendingStoredLoan,'pickupOn'>={...l,revision:l.revision+1,updatedAt:now};
+  let nextItem={...i};
   const note=object(raw) && typeof raw.conditionNote==='string'?trimWords(raw.conditionNote):'';
   switch(action) {
     case 'withdraw': next.state='withdrawn'; next.endedAt=now; break;
@@ -166,21 +200,24 @@ export function applyLoanAction(c: LendingContext, i: LendingItem, l: LendingLoa
   }
   return {item:nextItem,loan:next};
 }
-export function setItemState(c: LendingContext, i: LendingItem, loans: readonly LendingLoan[], state: ItemState, now: string) {
+export function setItemState(c: LendingContext, i: LendingItem, loans: readonly LendingLoan[], state: ItemState, now: string):{item:LendingItem;loans:LendingLoan[]};
+export function setItemState(c: LendingContext, i: LendingItem, loans: readonly LendingStoredLoan[], state: ItemState, now: string):{item:LendingItem;loans:LendingStoredLoan[]};
+export function setItemState(c: LendingContext, i: LendingItem, loans: readonly LendingStoredLoan[], state: ItemState, now: string) {
   if(actorProblem(c) || i.ownerId!==c.me?.id) throw new Error('Only the approved owner can change availability.');
   if(!['listed','paused','archived'].includes(state) || i.state==='archived' || i.takenDownAt) throw new Error('This item is archived or removed.');
   if(state==='listed' && loans.some(l=>l.itemId===i.id && activeCustody(l))) throw new Error(LENDING_ACTIVE);
   if(state==='listed') {const denied=postingRulesProblem(c.me);if(denied) throw new Error(denied);}
-  return {item:{...i,state,revision:i.revision+1,updatedAt:now}, loans:loans.map(l=>l.itemId===i.id && state==='archived' && ['requested','reserved'].includes(l.state)
+  return {item:{...i,state,revision:i.revision+1,updatedAt:now}, loans:loans.map(l=>l.itemId===i.id && state==='archived' && uncollectedLoan(l)
     ? {...l,state:'cancelled' as const,endedAt:now,endedReason:'Item archived',revision:l.revision+1,updatedAt:now}:l)};
 }
-export function loanView(c: LendingContext, i: LendingItem, l: LendingLoan, loans: readonly LendingLoan[] = [l]): LendingLoanView | null {
-  if(!lendingActorAllowed(c) || !c.me || l.itemId!==i.id) return null;
-  const owner=l.ownerId===c.me.id; const borrower=l.borrowerId===c.me.id;
-  if(!owner && !borrower || owner && !l.ownerVisible || borrower && !l.borrowerVisible) return null;
-  const full=lendingPairAllowed(c,i,l); const other=full?member(c,owner?l.borrowerId:l.ownerId):null;
-  return {id:l.id,itemId:l.itemId,revision:l.revision,state:l.state,dueOn:l.dueOn,role:owner?'owner':'borrower',visibility:full?'participant':'settlement',
-    itemTitle:full || owner?i.title:'Item no longer listed',counterparty:other?{id:other.id,name:other.roadName||other.fullName}:null,
+export function loanView(c: LendingContext, i: LendingItem, l: LendingStoredLoan, loans: readonly LendingStoredLoan[] = [l]): LendingLoanView | null {
+  if(!legacyVisibleLoan(l)) return null;
+  const participant=lendingParticipant(c,i,l);
+  if(!participant) return null;
+  const {role,full,counterparty}=participant;
+  const owner=role==='owner'; const borrower=role==='borrower';
+  return {id:l.id,itemId:l.itemId,revision:l.revision,state:l.state,dueOn:l.dueOn,role,visibility:full?'participant':'settlement',
+    itemTitle:full || owner?i.title:LENDING_HIDDEN_TITLE,counterparty,
     terms:full?l.terms:null,acceptedCondition:full || owner?l.acceptedCondition:'',returnCondition:full || borrower?l.returnCondition:'',
     receiptCondition:full || owner?l.receiptCondition:'',acknowledgedAt:l.acknowledgedAt,handedOverAt:l.handedOverAt,
     returnClaimedAt:l.returnClaimedAt,returnedAt:l.returnedAt,endedAt:l.endedAt,endedReason:l.endedReason,createdAt:l.createdAt,updatedAt:l.updatedAt,
@@ -188,16 +225,18 @@ export function loanView(c: LendingContext, i: LendingItem, l: LendingLoan, loan
     actions:LOAN_ACTIONS.filter(a=>!loanActionProblem(c,i,l,a,{},loans))};
 }
 /** Erasure clears authored fields and identity; actual physical custody is never inferred. */
-export function eraseLendingAccount(actor: string, items: readonly LendingItem[], loans: readonly LendingLoan[], now: string) {
+export function eraseLendingAccount(actor:string,items:readonly LendingItem[],loans:readonly LendingLoan[],now:string):{items:LendingItem[];loans:LendingLoan[]};
+export function eraseLendingAccount(actor:string,items:readonly LendingItem[],loans:readonly LendingStoredLoan[],now:string):{items:LendingItem[];loans:LendingStoredLoan[]};
+export function eraseLendingAccount(actor: string, items: readonly LendingItem[], loans: readonly LendingStoredLoan[], now: string) {
   const nextLoans=loans.map(l=>{
     if(l.ownerId!==actor && l.borrowerId!==actor) return l;
-    const owner=l.ownerId===actor; const uncollected=['requested','reserved'].includes(l.state);
+    const owner=l.ownerId===actor; const uncollected=uncollectedLoan(l);
     return {...l,ownerId:owner?null:l.ownerId,borrowerId:owner?l.borrowerId:null,ownerVisible:owner?false:l.ownerVisible,borrowerVisible:owner?l.borrowerVisible:false,
       acceptedCondition:owner?'':l.acceptedCondition,receiptCondition:owner?'':l.receiptCondition,returnCondition:owner?l.returnCondition:'',terms:owner?null:l.terms,
       state:uncollected?'cancelled' as const:l.state,endedAt:uncollected?now:l.endedAt,endedReason:uncollected?'Account no longer available':l.endedReason,
       revision:l.revision+1,updatedAt:now};
   }).filter(l=>!!l.ownerId && l.ownerVisible || !!l.borrowerId && l.borrowerVisible);
-  const nextItems=items.map(i=>i.ownerId===actor?{...i,ownerId:null,title:'Item no longer listed',description:'',area:'',audienceChapterId:null,state:'archived' as const,revision:i.revision+1,updatedAt:now}:i)
+  const nextItems=items.map(i=>i.ownerId===actor?{...i,ownerId:null,title:LENDING_HIDDEN_TITLE,description:'',area:'',audienceChapterId:null,state:'archived' as const,revision:i.revision+1,updatedAt:now}:i)
     .filter(i=>i.ownerId!==null || nextLoans.some(l=>l.itemId===i.id));
   return {items:nextItems,loans:nextLoans};
 }

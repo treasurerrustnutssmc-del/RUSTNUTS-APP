@@ -62,3 +62,25 @@ test('commands reject unrelated source fields and operation-specific input befor
   assert.throws(()=>lendingCommandRpc({requestId:'key',operation:'set_item_state',itemId:'item',expectedRevision:1,input:{state:'paused',title:'Replacement'}}));
   assert.equal(lendingCommandRpc(create).name,'create_lending_item');
 });
+
+test('ordinary receipts and wire arguments retain their old shapes and verify known command targets',()=>{
+  const request = {operation:'request_loan' as const,itemId:'item',input:{dueOn:'2026-12-10',expectedItemRevision:1},requestId:'key'};
+  const accept = {operation:'accept' as const,loanId:'loan',expectedRevision:1,input:{conditionNote:'Note'},requestId:'key'};
+  const update = {operation:'set_item_state' as const,itemId:'item',expectedRevision:1,input:{state:'paused'},requestId:'key'};
+  const loanResult = {itemId:'item',loanId:'loan',revision:2,state:'reserved'};
+  const itemResult = {itemId:'item',revision:2,state:'paused'};
+  assert.equal(JSON.stringify(lendingResultFromJson(loanResult,accept)),JSON.stringify(loanResult));
+  assert.equal(JSON.stringify(lendingResultFromJson(itemResult,update)),JSON.stringify(itemResult));
+  assert.equal(JSON.stringify(lendingResultFromJson({removed:true},accept)),'{"removed":true}');
+  assert.equal(JSON.stringify(lendingCommandRpc(request)),'{"name":"request_lending_loan","args":{"p_request":"key","p_input":{"dueOn":"2026-12-10","expectedItemRevision":1},"p_item":"item"}}');
+  assert.equal(JSON.stringify(lendingCommandRpc(accept)),'{"name":"act_on_lending_loan","args":{"p_request":"key","p_input":{"conditionNote":"Note"},"p_loan":"loan","p_revision":1,"p_action":"accept"}}');
+  assert.equal(JSON.stringify(lendingCommandRpc(update)),'{"name":"set_lending_item_state","args":{"p_request":"key","p_input":{"state":"paused"},"p_item":"item","p_revision":1}}');
+  assert.throws(()=>lendingResultFromJson({...loanResult,loanId:'wrong'},accept));
+  assert.throws(()=>lendingResultFromJson({...loanResult,itemId:'wrong'},request));
+  assert.throws(()=>lendingResultFromJson({...itemResult,itemId:'wrong'},update));
+  assert.throws(()=>lendingResultFromJson(loanResult,update));
+  assert.throws(()=>lendingResultFromJson(itemResult,accept));
+  assert.throws(()=>lendingResultFromJson(itemResult,request));
+  assert.throws(()=>lendingResultFromJson({...loanResult,pickupOn:'2026-12-08'},accept));
+  assert.throws(()=>lendingResultFromJson({...loanResult,state:'date_held'},accept));
+});

@@ -18,8 +18,12 @@ test('actual focused read hook clears on background and only a fresh current rea
     name==='@react-navigation/native'?{useFocusEffect:(fn:any)=>{if(focus!==fn){cleanup?.();focus=fn;cleanup=fn();}},useIsFocused:()=>true}:
     name==='react-native'?{AppState:{addEventListener:(_name:string,fn:any)=>{appState=fn;return{remove(){appState=undefined;}};}}}:
     name==='../data/lending/LendingProvider'?{useLending:()=>value}:real(name),exports);
-  const render=()=>{index=0;return exports.useLendingRead('loan',()=>read());};render();await tick();assert.equal(render().data,'private');
-  appState!('background');assert.equal(render().data,null);const waiting:((s:string)=>void)[]=[];read=()=>new Promise(r=>{waiting.push(r);});appState!('active');assert.equal(render().data,null);
+  const render=()=>{index=0;return exports.useLendingRead('loan',()=>read());};
+  render();await tick();const original=render();assert.equal(original.data,'private');assert.equal(original.isCurrent(),true);
+  appState!('background');assert.equal(render().data,null);assert.equal(original.isCurrent(),false);
+  const waiting:((s:string)=>void)[]=[];read=()=>new Promise(r=>{waiting.push(r);});appState!('active');assert.equal(render().data,null);
   life.update({...access,source:'blocked'});value={...value,scope:'blocked'};assert.equal(render().data,null);waiting[0]('old secret');await tick();assert.equal(render().data,null);
-  read=async()=> 'own note only';await render().refresh();assert.equal(render().data,'own note only');cleanup?.();
+  read=async()=> 'own note only';await render().refresh();const fresh=render();assert.equal(fresh.data,'own note only');
+  assert.equal(fresh.isCurrent(),true);assert.notEqual(fresh.generation,original.generation);assert.equal(original.isCurrent(),false);
+  cleanup?.();assert.equal(fresh.isCurrent(),false);
 });

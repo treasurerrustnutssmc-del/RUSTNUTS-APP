@@ -15,7 +15,18 @@ function loanStateWords(loan:LendingLoanView):{status:string;next:string} {
       if(!owner)return {status:'Requested',next:'Your request hasn’t been accepted. If the offer changed, withdraw this request. Review the current details in Borrow gear and make a new request when the item is available.'};
       if(!loan.actions.includes('accept'))return {status:'Requested',next:'You can’t accept this request right now. You can decline it so the borrower can review the current details and make a new request when the item is available.'};
       return {status:'Requested',next:'Review the request and record the condition before accepting.'};
-    case 'reserved':return {status:loan.acknowledgedAt?'Agreed to collect':'Accepted · agreement needed',next:loan.acknowledgedAt?owner?'Only mark Handed over when the borrower physically receives the item.':'The owner records Handed over when you physically collect the item.':owner?'The borrower needs to agree to the recorded condition and return date.':'Review the condition and return date, then choose Agree to collect.'};
+    case 'reserved': {
+      const status=loan.acknowledgedAt?'Agreed to collect':'Accepted · agreement needed';
+      if(owner&&!loan.acknowledgedAt)return {status,next:'The borrower needs to agree to the recorded condition and return date.'};
+      if(!owner&&loan.acknowledgedAt)return {status,next:'You’ve agreed to collect. The owner records any physical handover.'};
+      if(loan.actions.includes(owner?'handover':'acknowledge'))return {status,next:owner
+        ?'Only mark Handed over when the borrower physically receives the item.'
+        :'Review the condition and return date, then choose Agree to collect.'};
+      if(!loan.actions.includes('cancel'))return {status,next:'Collection can’t go ahead. Refresh the loan to check your options.'};
+      return {status,next:owner
+        ?'Collection can’t go ahead. Cancel this collection so the borrower can make a fresh request.'
+        :'Collection can’t go ahead. Cancel this collection and make a fresh request if you still need the item.'};
+    }
     case 'out':return {status:'On loan',next:owner?'Confirm received back only when the item is physically back with you.':'Return the complete item, then tell the owner you have returned it.'};
     case 'return_claimed':return {status:'Return claimed · awaiting owner',next:'The owner must confirm receipt. This claim does not make the item available again.'};
     case 'returned':return {status:'Received back',next:'The owner confirmed receipt. Confirmation pauses a listed or paused item; archived or taken-down items remain unavailable.'};

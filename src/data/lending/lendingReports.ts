@@ -1,4 +1,4 @@
-import { catalogueItem, type LendingContext, type LendingItemView } from '../../domain/lending';
+import { catalogueItem, uncollectedLoan, type LendingContext, type LendingItemView } from '../../domain/lending';
 import { reportContentProblem, resolveContentReportProblem, type ContentReport } from '../../domain/reports';
 import type { ClubData, Member } from '../../domain/types';
 import type { LendingDemoState } from './lendingDemo';
@@ -21,7 +21,7 @@ export function resolveLendingDemo(me:Member|null,club:Pick<ClubData,'members'|'
   const problem=resolveContentReportProblem(me,report,club.members.find(m=>m.id===report?.authorId),club.positions);if(problem)throw new Error(problem);
   if(remove) {
     state.items=state.items.map(i=>i.id===report!.targetId?{...i,takenDownAt:i.takenDownAt??now,revision:i.revision+1,updatedAt:now}:i);
-    state.loans=state.loans.map(l=>l.itemId===report!.targetId && ['requested','reserved'].includes(l.state)?{...l,state:'cancelled',endedAt:now,endedReason:'Item removed',revision:l.revision+1,updatedAt:now}:l);
+    state.loans=state.loans.map(l=>l.itemId===report!.targetId && uncollectedLoan(l)?{...l,state:'cancelled',endedAt:now,endedReason:'Item removed',revision:l.revision+1,updatedAt:now}:l);
   }
   return reports.map(r=>r.kind==='lending_item' && r.targetId===report!.targetId && !r.resolvedAt?{...r,resolvedAt:now,resolvedBy:me!.id,outcome:remove?'removed':'dismissed'}:r);
 }

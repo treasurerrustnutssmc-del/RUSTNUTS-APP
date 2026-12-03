@@ -1,14 +1,18 @@
 import type { ItemState, LoanAction, LoanState } from '../../domain/lending';
+import { isLendingDateOperation, type LendingDateOperation, type ReservationState } from '../../domain/lendingReservations';
 
-export type LendingOperation = 'create_item' | 'update_item' | 'set_item_state' | 'request_loan' | LoanAction;
+export type LendingOperation = 'create_item' | 'update_item' | 'set_item_state' | 'request_loan' | LoanAction | LendingDateOperation;
 export interface LendingCommand { requestId: string; operation: LendingOperation; itemId?: string; loanId?: string; expectedRevision?: number; input: Record<string, unknown> }
 export type LendingDraftCommand = Omit<LendingCommand, 'requestId'>;
-export interface LendingResult { itemId?: string; loanId?: string; revision?: number; state?: ItemState | LoanState; removed?: true }
+export type LendingResultTarget = Pick<LendingCommand,'operation'|'itemId'|'loanId'>;
+export interface LendingResult { itemId?: string; loanId?: string; reservationId?: string; revision?: number; state?: ItemState | LoanState | ReservationState; removed?: true }
 export type LendingGuard = () => void;
 export const LENDING_ACCOUNT_CHANGED = 'Your account or access changed. Return with the original account to check this action.';
 export const LENDING_PENDING = 'Check the same pending action before making another change.';
 /** Only a locked server receipt lookup can establish an initial refusal, never an auth/network error. */
 export class LendingRefused extends Error {}
+/** Proof that a dated key was fenced after its attempted mutation rolled back. */
+export class LendingDateFinalRefusal extends LendingRefused {}
 
 export function createLendingAuthority() {
   let actor: string | null=null; let permitted=false; let mode=''; let generation=0;
@@ -69,9 +73,18 @@ function createLendingSession() {
           guard();return result;
         } catch(error) {
           if(disposed)return null;
-          const message=error instanceof Error?error.message:'This action could not be checked.';
+          let message=error instanceof Error?error.message:'This action could not be checked.';
           if(state.result) {update({error:message});return null;}
-          if(!(error instanceof LendingRefused))uncertain=true;
+          const dated=isLendingDateOperation(state.command?.operation);
+          if(dated && error instanceof LendingDateFinalRefusal) {
+            try {guard();uncertain=false;}
+            catch(accessError) {
+              uncertain=true;
+              message=accessError instanceof Error?accessError.message:LENDING_ACCOUNT_CHANGED;
+            }
+          } else if(dated || !(error instanceof LendingRefused) || error instanceof LendingDateFinalRefusal) {
+            uncertain=true;
+          }
           update(uncertain?{phase:'uncertain',error:`${message} ${LENDING_PENDING}`}:{phase:'refused',command:null,error:message});
           return null;
         }

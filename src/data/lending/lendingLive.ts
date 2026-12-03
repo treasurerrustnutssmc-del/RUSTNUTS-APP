@@ -1,5 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
+import { isLendingDateOperation, type ReservationList, type ReservationSearch } from '../../domain/lendingReservations';
 import { lendingCommandRpc, lendingItemFromJson, lendingLoanFromJson, lendingPageFromJson, lendingResultFromJson } from './lendingApi';
+import {
+  reservationCardFromJson, reservationDetailFromJson, reservationPageFromJson, reservationPageInput, reservationRecordFromJson,
+  reservationResultFromJson,
+} from './lendingReservationApi';
 import type { LendingItemQuery, LendingLoanQuery } from './lendingDemo';
 import { LENDING_ACCOUNT_CHANGED, type LendingCommand, type LendingGuard } from './lendingSession';
 
@@ -28,9 +33,26 @@ export function createLendingLive(io:{db:LendingClient;begin:()=>{actor:string;g
     getItem:(id:string)=>read('lending_item',{p_item:id},r=>{const item=lendingItemFromJson(r);if(item && item.id!==id)throw new Error('This item is unavailable.');return item;}),
     listMyLoans:(q:LendingLoanQuery)=>read('my_loans_page',{p_scope:q.scope??null,p_item:q.itemId??null,p_cursor:q.cursor??null,p_limit:q.limit??30},r=>lendingPageFromJson(r,lendingLoanFromJson)),
     getLoan:(id:string)=>read('lending_loan',{p_loan:id},r=>{const loan=lendingLoanFromJson(r);if(loan && loan.id!==id)throw new Error('This loan is unavailable.');return loan;}),
+    async listDateItems(q:ReservationSearch) {
+      const {limit}=reservationPageInput(q,'live');
+      const {itemId}=q;
+      return read('lending_date_items_page',{p_pickup_on:q.pickupOn,p_due_on:q.dueOn,p_item:itemId??null,p_cursor:q.cursor??null,p_limit:limit},
+        raw=>reservationPageFromJson(raw,row=>reservationCardFromJson(row,itemId),'live'));
+    },
+    async listMyReservations(q:ReservationList) {
+      const {limit}=reservationPageInput(q,'live');
+      return read('my_lending_reservations_page',{p_scope:q.scope,p_cursor:q.cursor??null,p_limit:limit},
+        raw=>reservationPageFromJson(raw,reservationRecordFromJson,'live'));
+    },
+    getReservation:(id:string)=>read('lending_reservation',{p_loan:id},raw=>reservationDetailFromJson(raw,id)),
     async execute(command:LendingCommand,guard:LendingGuard) {
       guard();const bound=io.begin();bound.guard();const check=()=>{guard();bound.guard();};const {name,args}=lendingCommandRpc(command);
-      const raw=await lendingRpc(io.db,bound.actor,check,name,args);check();return lendingResultFromJson(raw);
+      const {operation,itemId,loanId}=command;
+      const target={operation,itemId,loanId};
+      // Serialize the validated input before auth can yield to code holding the command.
+      const wireArgs:Record<string,unknown>=JSON.parse(JSON.stringify(args));
+      const raw=await lendingRpc(io.db,bound.actor,check,name,wireArgs);check();
+      return isLendingDateOperation(operation)?reservationResultFromJson(raw,target):lendingResultFromJson(raw,target);
     },
   };
 }

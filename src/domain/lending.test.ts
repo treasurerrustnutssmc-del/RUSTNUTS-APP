@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import type { Member } from './types';
 import {
   itemProblem, loanRequestProblem, loanActionProblem, applyLoanAction, catalogueItem, loanView,
-  setItemState, eraseLendingAccount, defaultLendingDue, cleanLendingItem, newLoan,
-  type LendingContext, type LendingItem, type LendingItemInput, type LendingLoan, type LoanAction,
+  setItemState, eraseLendingAccount, defaultLendingDue, cleanLendingItem, newLoan, legacyVisibleLoan,
+  type LendingContext, type LendingItem, type LendingItemInput, type LendingLoan, type LendingStoredLoan, type LoanAction,
 } from './lending';
 
 const now = '2026-12-03T01:00:00.000Z';
@@ -182,4 +182,87 @@ test('settlement without new text does not require posting consent; new observat
   assert.ok(loanActionProblem(c,item(),l,'confirm_return',{conditionNote:'New observation'},[l]));
   assert.ok(loanActionProblem(ctx('owner'),item(),l,'confirm_return',{conditionNote:'x'.repeat(501)},[l]));
   assert.ok(loanActionProblem(ctx('owner'),item(),l,'confirm_return',{ownerId:'other'},[l]));
+});
+
+test('legacy projection and actions hide dated rows until physical handover', () => {
+  const dated = {...loan(), pickupOn:'2026-12-08'};
+  for (const state of ['date_requested', 'date_held', 'withdrawn', 'declined', 'cancelled'] as const) {
+    const row = {...dated, state};
+    assert.equal(loanView(ctx(),item(),row,[row]), null);
+    assert.equal(legacyVisibleLoan(row), false);
+    assert.ok(loanActionProblem(ctx(),item(),row,'remove_my_history',{},[row]));
+    assert.throws(() => applyLoanAction(ctx(),item(),row,'remove_my_history',{},[row],now));
+  }
+  assert.equal(legacyVisibleLoan(loan()), true);
+  assert.equal(legacyVisibleLoan({...dated,state:'date_held',handedOverAt:now}), false);
+  const collected = {...dated,state:'out' as const,acknowledgedAt:now,handedOverAt:now};
+  assert.equal(legacyVisibleLoan(collected), true);
+  const before = loan({state:'out',acknowledgedAt:now,handedOverAt:now});
+  const expected = {
+    id:'loan',itemId:'item',revision:1,state:'out',dueOn:'2026-12-10',role:'borrower',visibility:'participant',
+    itemTitle:'Torque wrench',counterparty:{id:'owner',name:'owner'},terms:null,acceptedCondition:'',returnCondition:'',
+    receiptCondition:'',acknowledgedAt:now,handedOverAt:now,returnClaimedAt:null,returnedAt:null,endedAt:null,endedReason:null,
+    createdAt:now,updatedAt:now,timing:'current',actions:['claim_return'],
+  };
+  assert.equal(JSON.stringify(loanView(ctx(),item(),before)),JSON.stringify(expected));
+  assert.equal(JSON.stringify(loanView(ctx(),item(),collected,[collected])),JSON.stringify(expected));
+  assert.equal(JSON.stringify(catalogueItem(ctx(),item(),[collected])),JSON.stringify(catalogueItem(ctx(),item(),[before])));
+  const claim = applyLoanAction(ctx(),item(),collected,'claim_return',{conditionNote:'Case intact'},[collected],now);
+  assert.equal(claim.loan.pickupOn, dated.pickupOn);
+  const receipt = applyLoanAction(ctx('owner'),claim.item,claim.loan,'confirm_return',{},[claim.loan],now);
+  assert.equal(receipt.loan.pickupOn, dated.pickupOn);
+  assert.equal(receipt.loan.state, 'returned');
+  assert.equal(receipt.item.state, 'paused');
+});
+
+test('immediate availability, request and approval account for held dates and the independent custody slot', () => {
+  const future: LendingStoredLoan = {...loan({id:'hold',dueOn:'2026-12-10'}), state:'date_held', pickupOn:'2026-12-08'};
+  const request = {dueOn:'2026-12-08',expectedItemRevision:1};
+  assert.equal(catalogueItem(ctx(),item(),[future])?.available, true);
+  assert.equal(catalogueItem(ctx(),item(),[{...future,pickupOn:'2026-12-03'}])?.available, false);
+  assert.equal(JSON.stringify(catalogueItem(ctx(),item(),[future])),
+    `{"id":"item","ownerId":"owner","category":"tools","title":"Torque wrench","description":"One wrench and its case.","area":"Sunshine","audienceChapterId":"west","state":"listed","revision":1,"createdAt":"${now}","updatedAt":"${now}","takenDownAt":null,"available":true}`);
+  assert.ok(loanRequestProblem(ctx(),item(),request,[future]));
+  assert.equal(loanRequestProblem(ctx(),item(),{...request,dueOn:'2026-12-07'},[future]), null);
+  assert.equal(loanRequestProblem(ctx(),item(),request,[{...future,state:'date_requested'}]), null);
+  assert.ok(loanRequestProblem(ctx(),item(),request,[loan({id:'slot',state:'return_claimed',dueOn:'2026-12-01'}),future]));
+  const initial = loan({dueOn:'2026-12-08'});
+  assert.ok(loanActionProblem(ctx('owner'),item(),initial,'accept',{},[initial,future]));
+  assert.equal(loanActionProblem(ctx('owner'),item(),{...initial,dueOn:'2026-12-07'},'accept',{},[initial,future]), null);
+});
+
+test('an overdue immediate reservation still settles but cannot collect ahead of another live hold', () => {
+  const prior = loan({state:'reserved',dueOn:'2026-12-02'});
+  const future: LendingStoredLoan = {...loan({id:'hold',dueOn:'2026-12-10'}), state:'date_held', pickupOn:'2026-12-08'};
+  for (const [actor, action, row] of [
+    ['borrower','acknowledge',prior], ['owner','handover',{...prior,acknowledgedAt:now}],
+  ] as const) {
+    assert.equal(loanActionProblem(ctx(actor),item(),row,action,{},[row]), null);
+    assert.ok(loanActionProblem(ctx(actor),item(),row,action,{},[row,future]));
+    assert.equal(loanActionProblem(ctx(actor),item(),row,action,{},[row,{...future,pickupOn:'2026-12-01',dueOn:'2026-12-02'}]), null);
+    const remaining = {...row,dueOn:'2026-12-08'};
+    assert.ok(loanActionProblem(ctx(actor),item(),remaining,action,{},[remaining,future]));
+    assert.equal(loanActionProblem(ctx(actor),item(),row,'cancel',{},[row,future]), null);
+  }
+});
+
+test('archive and erasure cancel uncollected dated rows while retaining their private dates', () => {
+  const rows: LendingStoredLoan[] = [
+    {...loan({id:'request'}), state:'date_requested', pickupOn:'2026-12-08'},
+    {...loan({id:'hold'}), state:'date_held', pickupOn:'2026-12-08', acceptedCondition:'Owner note'},
+    {...loan({id:'physical',state:'out',handedOverAt:now}), pickupOn:'2026-12-08'},
+  ];
+  assert.ok(itemProblem(ctx('owner'),input(),item(),[{...rows[1],pickupOn:'2026-12-01',dueOn:'2026-12-02'}]));
+  assert.equal(itemProblem(ctx('owner'),input(),item(),[rows[0]]), null);
+  assert.equal(setItemState(ctx('owner'),item(),[rows[1]],'paused',now).loans[0].state, 'date_held');
+  const archived = setItemState(ctx('owner'),item(),rows,'archived',now);
+  assert.deepEqual(archived.loans.map(row=>row.state), ['cancelled','cancelled','out']);
+  assert.equal(archived.loans[1].pickupOn, '2026-12-08');
+  assert.equal(archived.loans[1].endedAt, now);
+  const erased = eraseLendingAccount('owner',[item()],rows,now);
+  assert.deepEqual(erased.loans.map(row=>row.state), ['cancelled','cancelled','out']);
+  assert.equal(erased.loans[1].acceptedCondition, '');
+  assert.equal(erased.loans[1].pickupOn, '2026-12-08');
+  assert.equal(erased.loans[1].endedAt, now);
+  assert.equal(erased.loans[2].endedAt, null);
 });

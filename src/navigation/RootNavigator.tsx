@@ -112,6 +112,7 @@ import { EditMechanicScreen, MechanicScreen, MySkillsScreen, WhoCanHelpScreen } 
 import { EditListingScreen, ListingScreen, SwapSellScreen } from '../screens/swap';
 import { HelpPostsScreen, HelpPostDetailScreen, HelpPostEditScreen } from '../screens/helpPosts';
 import { LendingLibraryScreen, LendingItemScreen, MyLoansScreen, LendingLoanScreen } from '../screens/lending';
+import { LendingDatesScreen, MyLendingReservationsScreen, LendingReservationScreen } from '../screens/lendingReservations';
 import { EditLendingItemScreen } from '../screens/lendingItemForm';
 import { InformalPlansScreen, InformalPlanScreen, InformalPlanEditScreen } from '../screens/informalPlans';
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
@@ -696,6 +697,9 @@ export function RootNavigator() {
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
             <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
             <Stack.Screen name="LendingLibrary" component={LendingLibraryScreen} options={{ title: 'Borrow gear' }} />
+            <Stack.Screen name="LendingDates" component={LendingDatesScreen} options={{ title: 'Choose dates' }} />
+            <Stack.Screen name="MyLendingReservations" component={MyLendingReservationsScreen} options={{ title: 'Date reservations' }} />
+            <Stack.Screen name="LendingReservation" component={LendingReservationScreen} options={{ title: 'Date reservation' }} />
             <Stack.Screen name="LendingItem" component={LendingItemScreen} options={{ title: 'Lending item' }} />
             <Stack.Screen name="EditLendingItem" component={EditLendingItemScreen} options={({ route }) => ({ title: route.params.id ? 'Edit item' : 'Offer an item' })} />
             <Stack.Screen name="MyLoans" component={MyLoansScreen} options={{ title: 'My borrowing & lending' }} />

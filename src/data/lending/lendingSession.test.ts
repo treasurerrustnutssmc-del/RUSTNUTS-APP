@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createLendingAuthority, createLendingSessions, LendingRefused, type LendingCommand, type LendingResult } from './lendingSession';
+import { createLendingAuthority, createLendingSessions, LendingDateFinalRefusal, LendingRefused, type LendingCommand, type LendingResult } from './lendingSession';
 
 const command = { operation:'accept' as const, loanId:'loan', expectedRevision:2, input:{conditionNote:'Case latch sticks.'} };
 const result: LendingResult = { itemId:'item',loanId:'loan',revision:3,state:'reserved' };
@@ -63,4 +63,51 @@ test('sessions and captures isolate accounts and demo/live modes',async()=>{
   const {sessions,session,authority,guard}=fixture();await session.submit(command,()=> 'key',guard(),async()=>{throw new Error('Lost response');});
   assert.equal(sessions.get('other','demo').snapshot().command,null);assert.equal(sessions.get('owner','live').snapshot().command,null);
   const prior=guard();authority.update('owner',true,'live');assert.throws(prior);assert.throws(()=>authority.capture('owner','demo'));
+});
+
+const dated = {operation:'handover_dates' as const,loanId:'loan',expectedRevision:2,input:{expectedDay:'2027-04-05'}};
+test('only a definitive dated response unlocks the dated action, even on first contact',async()=>{
+  const {session,guard} = fixture();
+  await session.submit(dated,()=> 'frozen',guard(),async()=>{throw new LendingRefused('Generic reply');});
+  assert.equal(session.snapshot().phase,'uncertain');
+  assert.equal(session.snapshot().command?.requestId,'frozen');
+  await session.submit(undefined,()=> 'new-key',guard(),async c=>{
+    assert.equal(c.requestId,'frozen');
+    assert.equal(c.input.expectedDay,'2027-04-05');
+    throw new LendingDateFinalRefusal('The Melbourne date changed. Refresh and review this action.');
+  });
+  assert.equal(session.snapshot().phase,'refused');
+  assert.equal(session.snapshot().command,null);
+  await session.submit({...dated,input:{expectedDay:'2027-04-06'}},()=> 'deliberate',guard(),async c=>{
+    assert.equal(c.requestId,'deliberate');
+    return {reservationId:'loan',itemId:'item',revision:3,state:'out'};
+  });
+  assert.equal(session.snapshot().phase,'complete');
+});
+
+test('a consumed dated key clears uncertainty without a target or an inference about its outcome',async()=>{
+  const {session,guard} = fixture();
+  await session.submit(dated,()=> 'frozen',guard(),async()=>{throw new Error('Reply lost');});
+  await session.submit(undefined,()=> 'new-key',guard(),async c=>{
+    assert.equal(c.requestId,'frozen');
+    return {removed:true};
+  });
+  assert.equal(session.snapshot().phase,'complete');
+  assert.equal(session.snapshot().command,null);
+  assert.deepEqual(session.snapshot().result,{removed:true});
+});
+
+test('dated final proof cannot release an ordinary command or cross an access-generation change',async()=>{
+  const ordinary = fixture();
+  await ordinary.session.submit(command,()=> 'legacy',ordinary.guard(),async()=>{throw new LendingDateFinalRefusal('Wrong operation proof');});
+  assert.equal(ordinary.session.snapshot().phase,'uncertain');
+  assert.equal(ordinary.session.snapshot().command?.requestId,'legacy');
+  const {authority,session,guard} = fixture();
+  const reply = deferred<LendingResult>();
+  const pending = session.submit(dated,()=> 'frozen',guard(),()=>reply.promise);
+  authority.invalidate();
+  reply.reject(new LendingDateFinalRefusal('Stale access response'));
+  await pending;
+  assert.equal(session.snapshot().phase,'uncertain');
+  assert.equal(session.snapshot().command?.requestId,'frozen');
 });

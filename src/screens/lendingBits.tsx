@@ -4,12 +4,17 @@ import React, { useState } from 'react';
 import { useClub } from '../data/clubContext';
 import { useChat } from '../data/chat/ChatProvider';
 import { useLending, useLendingSubmission } from '../data/lending/LendingProvider';
-import type { LendingDraftCommand } from '../data/lending/lendingSession';
+import type { LendingDraftCommand, LendingSession } from '../data/lending/lendingSession';
 import { directProblem } from '../domain/chat';
+import { LENDING_ACTIVE, LENDING_DATE_OVERLAP } from '../domain/lending';
+import { isLendingDateOperation } from '../domain/lendingReservations';
 import type { RootParams } from '../navigation/types';
 import { Body, Button, Card, H2, Notice, Screen, Small, Stack } from '../ui/primitives';
 import { finishLendingAction } from './lendingUi';
 import { useLendingPresent } from './lendingHooks';
+
+// The account/mode session keeps refusals after it clears their commands.
+const datedSubmission = new WeakSet<LendingSession>();
 
 export function LendingGate({children}:{children:React.ReactNode}) {
   const lending=useLending();const club=useClub();
@@ -19,29 +24,65 @@ export function LendingGate({children}:{children:React.ReactNode}) {
 export function useLendingAction(){
   const lending=useLending();const present=useLendingPresent();const [error,setError]=useState<string|null>(null);
   const run=async(draft?:LendingDraftCommand)=>{
-    let guard;try{guard=lending.capture();setError(null);return await finishLendingAction(guard,()=>lending.submit(draft),present,()=>{});}
+    if(!present())return null;
+    let guard;
+    try{
+      guard=lending.capture();setError(null);
+      return await finishLendingAction(guard,()=>{
+        const result=lending.submit(draft);
+        // Submission installs its frozen command synchronously, before awaiting the write.
+        const command=lending.session.snapshot().command;
+        if(command){
+          if(isLendingDateOperation(command.operation))datedSubmission.add(lending.session);
+          else datedSubmission.delete(lending.session);
+        }
+        return result;
+      },present,()=>{});
+    }
     catch(e){try{guard?.();if(present())setError(e instanceof Error?e.message:'Could not check this action.');}catch{}return null;}
   };
   return {run,error};
 }
-export function LendingPending(){
-  const lending=useLending();const state=useLendingSubmission();const navigation=useNavigation<NativeStackNavigationProp<RootParams>>();const {run,error}=useLendingAction();
+export function LendingPending({
+  dateReservations = false, currentReservation,
+}: {
+  dateReservations?: boolean;
+  currentReservation?: { id: string; refresh: () => Promise<void> };
+} = {}){
+  const lending=useLending();const state=useLendingSubmission();const navigation=useNavigation<NativeStackNavigationProp<RootParams>>();const {run,error}=useLendingAction();const present=useLendingPresent();
   if(state.phase==='idle')return null;
-  if(state.phase==='complete')return <Card><H2>Action saved</H2><Body>{state.result?.removed?'This record is no longer available to you. No new record was created.':'Open the current record to see its latest status.'}</Body>
-    <Button label={state.result?.removed?'Back to my borrowing':'Open saved record'} onPress={()=>{
-      try{lending.capture()();const result=state.result;if(!lending.session.clearCompleted())return;
-        if(result?.removed)navigation.popTo('MyLoans');else if(result?.loanId)navigation.popTo('LendingLoan',{id:result.loanId});else if(result?.itemId)navigation.popTo('LendingItem',{id:result.itemId});
+  if(state.phase==='complete')return <Card>{state.result?.removed?null:<H2>Action saved</H2>}<Body>{state.result?.removed?'This action is closed. Refresh your records to see what is available.':'Open the current record to see its latest status.'}</Body>
+    <Button label={state.result?.removed?(dateReservations?'Back to date reservations':'Back to my borrowing'):'Open saved record'} onPress={()=>{
+      try{lending.capture()();const result=state.result;if(!present()||lending.session.snapshot()!==state||!lending.session.clearCompleted())return;
+        if(result?.removed){if(dateReservations)navigation.popTo('MyLendingReservations');else navigation.popTo('MyLoans');}
+        else if(result?.reservationId){
+          if(currentReservation?.id===result.reservationId)void currentReservation.refresh();
+          navigation.popTo('LendingReservation',{id:result.reservationId});
+        }
+        else if(result?.loanId)navigation.popTo('LendingLoan',{id:result.loanId});
+        else if(result?.itemId)navigation.popTo('LendingItem',{id:result.itemId});
       }catch{}
     }}/></Card>;
+  const pendingError=state.error??error;
+  // A receipt from another view does not prove that occupancy can be disclosed on this screen.
+  const privateError=pendingError&&(pendingError.includes('Collection can’t go ahead yet. The owner needs to check the item.')||
+    (dateReservations||datedSubmission.has(lending.session))&&[LENDING_ACTIVE,LENDING_DATE_OVERLAP].some(copy=>pendingError.includes(copy)));
   return <Stack>
     {state.phase==='saving'?<Notice>Saving this action…</Notice>:null}
-    {state.error||error?<Notice tone="danger">{state.error??error}</Notice>:null}
+    {pendingError?<Notice tone="danger">{privateError?'Refresh and review the current record before trying again.':pendingError}</Notice>:null}
     {state.phase==='uncertain'?<><Body>The result is not confirmed. Check the original action before making another change. Leaving this screen keeps it pending for this account while the app stays open.</Body><Button label="Check this action" onPress={()=>void run()}/></>:null}
   </Stack>;
 }
-export function LendingReadMessage({loading,error,missing,refresh}:{loading:boolean;error:string|null;missing?:boolean;refresh:()=>Promise<void>}) {
+export function LendingPaging({next,cursors,setCursors}:{next:string|null;cursors:(string|null)[];setCursors:(v:(string|null)[])=>void}) {
+  return <Stack>
+    {next?<Button label="Next page" kind="secondary" onPress={()=>setCursors([...cursors,next])}/>:null}
+    {cursors.length>1?<Button label="Previous page" kind="quiet" onPress={()=>setCursors(cursors.slice(0,-1))}/>:null}
+  </Stack>;
+}
+
+export function LendingReadMessage({loading,error,missing,missingMessage,refresh}:{loading:boolean;error:string|null;missing?:boolean;missingMessage?:string;refresh:()=>Promise<void>}) {
   if(loading)return <Small>Loading current lending details…</Small>;
-  if(error||missing)return <Stack><Notice>{error??'This item or loan is unavailable. It may have been removed or your access changed.'}</Notice><Button label="Try again" kind="secondary" onPress={()=>void refresh()}/></Stack>;
+  if(error||missing)return <Stack><Notice>{error??missingMessage??'This item or loan is unavailable. It may have been removed or your access changed.'}</Notice><Button label="Try again" kind="secondary" onPress={()=>void refresh()}/></Stack>;
   return null;
 }
 export function LendingContact({id,name}:{id:string;name:string}) {

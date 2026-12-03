@@ -4,7 +4,7 @@ import { createLendingHubState } from './lendingHubState';
 import { demoSession } from '../reviewMode';
 
 function createHub(){
-  return createLendingHubState({now:()=>demoSession.now().toISOString(),newId:Crypto.randomUUID,
+  return createLendingHubState({seedNow:()=>demoSession.now().toISOString(),now:()=>new Date().toISOString(),newId:Crypto.randomUUID,
     sha256:value=>Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,value)});
 }
 const HubContext=createContext<ReturnType<typeof createHub>|null>(null);

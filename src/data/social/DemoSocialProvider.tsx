@@ -215,7 +215,7 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
       }
       if(lending.demoReports().some(r=>r.id===id)) {
         reportGuard();const current=lendingCurrent.current;
-        const contentReports=resolveLendingDemo(current.me,current.data,lending.demoReports(),lending.state,id,remove,demoSession.now().toISOString());
+        const contentReports=resolveLendingDemo(current.me,current.data,lending.demoReports(),lending.state,id,remove,lending.decisionInstant().at);
         lending.saveDemoReports(contentReports);return;
       }
       if(lostProperty.demoReports().some(r=>r.id===id)) {
