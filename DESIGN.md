@@ -414,6 +414,18 @@ Use one quiet member screen reached from Me or ride detail, with the explanation
 
 After Send, freeze the displayed audience and actual timestamp. An uncertain result keeps Check request and Retry same request distinct; neither changes the request. Say Not confirmed yet when checking finds no receipt. A confirmed result says “Message saved in N private chats. It may not have been read.” Removed/unavailable references show their truthful outcome without restoring names or content. Never add a safety badge, countdown, map, alarm, preselected ride roster or automatic send. A stale view cannot initiate work or navigate for another account.
 
+## Next-build everyday and event tools
+
+**Who's free?** is one clear row under My plans. The form starts with no kind, audience or duration selected. Stencil choices are at least 48pt; the optional activity note uses body type and shows its character count. An active note replaces the form with its chosen audience, Melbourne expiry and an inline two-step End now action. Available members appear as ordinary profile rows, preserving existing contact/block/report controls. Empty, refreshing and unavailable states must not look like an active note.
+
+**Ride jobs** opens from a ride or its preparation view. Job description is the main content; state, assignee and due date are secondary. Managers get a simple inline edit screen, searchable assignee choices and explicit reopen/cancel actions. A completed job names who marked it done and when. No readiness score or second set of crew/briefing controls.
+
+**Service-history export** opens from the owner's service book, including removed bikes. Show the bike, snapshot date, record counts and the exact sharing scope before the PDF action. Web says Print / save PDF; native says Share PDF. Long records wrap and can be revealed in batches without silently truncating the generated report. Use existing real report assets, no new artwork. Errors hide stale private facts.
+
+**First-event checklist** is an optional expanding guide inside a current guest pass. It uses ordered plain steps, existing declaration/contact actions and no completion ticks or progress score. A refresh retains only the user's expansion choice; the guide itself depends on current pass facts. Cancelled, withdrawn, removed and expired passes do not offer travel steps.
+
+The floating ride-comms controls reserve their existing bottom region on the new member screens so every form action remains reachable at 390px and 320px widths. Guest screens retain their existing public layout.
+
 ## Officer handover signposts
 
 Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back; add no count, all-clear claim, successor selector or automatic transfer.

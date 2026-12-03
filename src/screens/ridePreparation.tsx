@@ -128,6 +128,7 @@ function PreparationSnapshot({ route: nav, navigation, scopeKey }: RootScreen<'R
       </Card>
     </Stack>
     <Small>A recent snapshot of the club’s records. Open each item to review or change its current details.</Small>
+    <Button label="Ride jobs" kind="secondary" icon="checkbox-outline" onPress={() => navigation.navigate('RideJobs', { rideId: model.ride.id })} />
     <Button label="Refresh preparation" kind="secondary" icon="refresh" onPress={() => { void refresh(); }} />
     <Button label="Back to ride" kind="secondary" onPress={back} />
   </Screen>;

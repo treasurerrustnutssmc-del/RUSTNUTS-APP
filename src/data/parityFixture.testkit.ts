@@ -43,6 +43,8 @@ import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalP
 import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
 import { lendingParityAnswer } from './lendingParity.testkit';
 import { homeSafeParityAnswer } from './homeSafeParity.testkit';
+import { availabilityParityAnswer } from './availabilityParity.testkit';
+import { rideJobsParityAnswer } from './rideJobsParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -769,6 +771,8 @@ export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
     { prefix: 'lending', answer: lendingParityAnswer },
     { prefix: 'maintenance', answer: maintenanceParityAnswer },
     { prefix: 'homeSafe', answer: homeSafeParityAnswer },
+    { prefix: 'availability', answer: availabilityParityAnswer },
+    { prefix: 'rideJobs', answer: rideJobsParityAnswer },
   ].find(({ prefix }) => action.startsWith(prefix));
   if (!adapter) return demoAnswer(c);
   const today = parityToday();

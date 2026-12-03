@@ -17623,6 +17623,425 @@
       "badChat": "extra",
       "allowed": false,
       "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "availability: ordinary member explicitly publishes to own chapter",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "west",
+      "allowed": true
+    },
+    {
+      "name": "availability: approved introduced member can volunteer",
+      "action": "availabilitySave",
+      "as": "nick",
+      "audience": "club",
+      "allowed": true
+    },
+    {
+      "name": "availability: legacy member can volunteer",
+      "action": "availabilitySave",
+      "as": "hacker",
+      "audience": "club",
+      "allowed": true
+    },
+    {
+      "name": "availability: Family is excluded",
+      "action": "availabilitySave",
+      "as": "josh",
+      "actorApproval": "approved",
+      "audience": "club",
+      "allowed": false
+    },
+    {
+      "name": "availability: pending account cannot volunteer",
+      "action": "availabilitySave",
+      "as": "dylan",
+      "audience": "club",
+      "allowed": false
+    },
+    {
+      "name": "availability: posting agreement required",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "rulesNotAgreed": true,
+      "audience": "club",
+      "allowed": false
+    },
+    {
+      "name": "availability: audience must be explicit",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "missing",
+      "allowed": false
+    },
+    {
+      "name": "availability: cannot publish in another chapter",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "north",
+      "allowed": false
+    },
+    {
+      "name": "availability: duration is bounded",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "club",
+      "durationHours": 25,
+      "allowed": false
+    },
+    {
+      "name": "availability: active note must end first",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "seedActive": true,
+      "expectedRevision": 1,
+      "allowed": false
+    },
+    {
+      "name": "availability: stale save cannot replace a new note",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "seedActive": true,
+      "expectedRevision": 0,
+      "allowed": false
+    },
+    {
+      "name": "availability: chapter reader can read",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "allowed": true
+    },
+    {
+      "name": "availability: another chapter cannot read",
+      "action": "availabilityRead",
+      "as": "crank",
+      "allowed": false
+    },
+    {
+      "name": "availability: whole club permits another chapter",
+      "action": "availabilityRead",
+      "as": "crank",
+      "audience": "club",
+      "allowed": true
+    },
+    {
+      "name": "availability: owner block hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "blocked": "owner",
+      "allowed": false
+    },
+    {
+      "name": "availability: reader block hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "blocked": "reader",
+      "allowed": false
+    },
+    {
+      "name": "availability: exact expiry hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "expired": true,
+      "allowed": false
+    },
+    {
+      "name": "availability: owner can see expired note",
+      "action": "availabilityRead",
+      "as": "spanner",
+      "expired": true,
+      "allowed": true
+    },
+    {
+      "name": "availability: ended note is private",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "ended": true,
+      "allowed": false
+    },
+    {
+      "name": "availability: owner losing membership hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "ownerApproval": "suspended",
+      "allowed": false
+    },
+    {
+      "name": "availability: owner chapter change hides old scope",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "ownerChapter": "north",
+      "allowed": false
+    },
+    {
+      "name": "availability: signed out cannot read",
+      "action": "availabilityRead",
+      "as": null,
+      "allowed": false
+    },
+    {
+      "name": "availability: own note can end early",
+      "action": "availabilityEnd",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "availability: another person cannot end the note",
+      "action": "availabilityEnd",
+      "as": "rusty",
+      "allowed": false
+    },
+    {
+      "name": "availability: stale end cannot change newer note",
+      "action": "availabilityEnd",
+      "as": "spanner",
+      "expectedRevision": 0,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: approved member reads",
+      "action": "rideJobsRead",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: other chapter member reads",
+      "action": "rideJobsRead",
+      "as": "crank",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: no guest read",
+      "action": "rideJobsRead",
+      "as": null,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: pending cannot read",
+      "action": "rideJobsRead",
+      "as": "dylan",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: approved Family cannot read",
+      "action": "rideJobsRead",
+      "as": "josh",
+      "actorApproval": "approved",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: cancelled ride retains private history",
+      "action": "rideJobsRead",
+      "as": "spanner",
+      "ride": "cancelled-north",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: manager creates",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: other chapter manager cannot manage",
+      "action": "rideJobsCreate",
+      "as": "crank",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: ordinary member cannot manage",
+      "action": "rideJobsEdit",
+      "as": "spanner",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: FNG assignee is permitted",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "assignee": "finn",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: pending assignee is refused",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "assignee": "dylan",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: invalid due date is refused",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "dueOn": "2027-02-29",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: empty description is refused",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "description": " ",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: own assignee completes",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: another member cannot complete",
+      "action": "rideJobsComplete",
+      "as": "gravel",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: stale completion is refused",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "expectedVersion": 0,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: already done cannot complete again",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "seedDone": true,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: reassigned member cannot complete",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "seedAssignee": "gravel",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: suspended assignee cannot complete",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "actorApproval": "suspended",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: lost management cannot edit",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "managerLost": true,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: changed completed facts require reopen",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "state": "done",
+      "description": "Different work",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: manager reopens changed completed job",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "state": "open",
+      "description": "Different work",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: manager cancels",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: job cannot move across rides",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "targetRide": "future-club",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: cancel retains suspended historical assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: cancel retains Family historical assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "assigneeStatus": "family",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: cancel completed job retains unavailable historical assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: cancel cannot assign different unavailable member",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedAssignee": "gravel",
+      "assignee": "spanner",
+      "unavailableMember": "spanner",
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: cancelled creation cannot assign unavailable member",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: reopen cannot retain suspended assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "assigneeApproval": "suspended",
+      "state": "open",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: reopen can explicitly unassign Family assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "assigneeStatus": "family",
+      "assignee": null,
+      "state": "open",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: historical cancellation requires current manager",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "managerLost": true,
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: historical cancellation requires current version",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "expectedVersion": 0,
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
     }
   ],
   "chapters": [

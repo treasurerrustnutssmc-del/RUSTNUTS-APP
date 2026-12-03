@@ -40,6 +40,7 @@ export type RootParams = {
   EditProfile: undefined;
   Saved: undefined;
   MyPlans: undefined;
+  Availability: undefined;
   SavedMessage: { messageId: string };
   DeleteAccount: undefined; // Delete my account
   AskClub: undefined; // Ask the club, the club assistant
@@ -50,6 +51,7 @@ export type RootParams = {
   BikeMaintenanceEntry: { bookId: string; entryId?: string; completeTaskId?: string };
   BikeMaintenanceTask: { bookId: string; taskId?: string };
   BikeMaintenanceOdometer: { bookId: string };
+  BikeMaintenanceExport: { bookId: string };
   EditContact: { contactId?: string };
   ManageMember: { memberId: string };
   // Stage 5: meetings and votes
@@ -73,6 +75,7 @@ export type RootParams = {
   // ride briefings
   Briefing: { rideId: string };
   RidePreparation: { rideId: string };
+  RideJobs: { rideId: string };
   EditBriefing: { rideId: string };
   PlanRide: { rideId: string };
   CallRide: { rideId: string };

@@ -885,6 +885,8 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
 
       {canPrepareRide(me, ride, data) ? <Button label="Ride preparation" kind="secondary" icon="list-outline"
         onPress={() => navigation.navigate('RidePreparation', { rideId: ride.id })} /> : null}
+      <Button label="Ride jobs" kind="secondary" icon="checkbox-outline"
+        onPress={() => navigation.navigate('RideJobs', { rideId: ride.id })} />
 
       <BriefingSection
         ride={ride}
