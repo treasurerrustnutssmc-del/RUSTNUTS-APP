@@ -1,4 +1,5 @@
 import { terminalLoan, type LendingItemView, type LendingLoanView, type LoanAction } from '../domain/lending';
+import { isRealIsoDate } from '../domain/dates';
 import type { LendingGuard } from '../data/lending/lendingSession';
 
 export const LENDING_CATEGORY_LABEL={tools:'Tools',trailer:'Trailer',radio:'Radio',camping:'Camping',other:'Other'};
@@ -26,6 +27,23 @@ function loanStateWords(loan:LendingLoanView):{status:string;next:string} {
 export function loanWords(loan:LendingLoanView):{status:string;next:string} {
   const words=loanStateWords(loan);const timing=loan.timing==='expired'?'expired':loan.timing==='overdue'?'overdue':null;
   return timing&&!words.status.toLowerCase().includes(timing)?{...words,status:`${words.status} · ${timing}`}:words;
+}
+/** Read-only cues for an existing physical loan. Never advances custody or sends a reminder. */
+export function loanReturnReminder(loan:LendingLoanView,today:string):{text:string;tone:'normal'|'warn'|'danger'}|null {
+  if(loan.state==='return_claimed') {
+    if(loan.role==='owner'&&loan.actions.includes('confirm_return'))
+      return {text:'Return claimed — confirm only when received',tone:'warn'};
+    if(loan.role==='borrower'&&loan.actions.includes('withdraw_return_claim')&&!loan.actions.includes('remove_my_history'))
+      return {text:'Return claimed — waiting for receipt',tone:'normal'};
+    return {text:'Return claim recorded — open the loan for options',tone:'normal'};
+  }
+  if(loan.state!=='out'||!isRealIsoDate(today)||!isRealIsoDate(loan.dueOn))return null;
+  const days=Math.round((Date.parse(`${loan.dueOn}T00:00:00Z`)-Date.parse(`${today}T00:00:00Z`))/86400000);
+  const prefix=loan.role==='owner'?'Due back':'Return due';
+  if(days<0)return {text:`Return overdue by ${-days} ${days===-1?'day':'days'}`,tone:'danger'};
+  if(days===0)return {text:`${prefix} today`,tone:'warn'};
+  if(days===1)return {text:`${prefix} tomorrow`,tone:'warn'};
+  return {text:`${prefix} in ${days} days`,tone:'normal'};
 }
 const ACTION_LABEL:Record<LoanAction,string>={withdraw:'Withdraw request',decline:'Decline request',accept:'Accept request',acknowledge:'Agree to collect',cancel:'Cancel collection',handover:'Handed over',claim_return:'I’ve returned it',withdraw_return_claim:'Withdraw return claim',confirm_return:'Confirm received back',remove_my_history:'Remove from my history'};
 export const lendingActionLabel=(action:LoanAction,loan:LendingLoanView)=>action==='remove_my_history'&&!terminalLoan(loan)?'Remove my unresolved record':ACTION_LABEL[action];

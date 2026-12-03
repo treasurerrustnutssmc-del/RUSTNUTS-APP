@@ -2,8 +2,61 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createLendingLifecycle } from '../data/lending/lendingLifecycle';
 import type { LendingLoanView } from '../domain/lending';
-import { loanWords, lendingActionLabel, finishLendingAction } from './lendingUi';
+import { eraseLendingAccount, loanView, newLoan } from '../domain/lending';
+import { buildDemoData } from '../data/demoData';
+import { lendingDemoSeed } from '../data/lending/lendingSeeds';
+import { loanWords, lendingActionLabel, finishLendingAction, loanReturnReminder } from './lendingUi';
 const loan=(patch:Partial<LendingLoanView>)=>({state:'reserved',role:'borrower',actions:['acknowledge','cancel'],acknowledgedAt:null,timing:'current',...patch}) as LendingLoanView;
+
+test('physical loans show role-specific due today and tomorrow reminders',()=>{
+  const out=loan({state:'out',dueOn:'2026-12-03',actions:['claim_return']});
+  assert.deepEqual(loanReturnReminder(out,'2026-12-03'),{text:'Return due today',tone:'warn'});
+  assert.deepEqual(loanReturnReminder({...out,role:'owner'},'2026-12-03'),{text:'Due back today',tone:'warn'});
+  assert.deepEqual(loanReturnReminder({...out,dueOn:'2026-12-04'},'2026-12-03'),{text:'Return due tomorrow',tone:'warn'});
+  assert.deepEqual(loanReturnReminder({...out,role:'owner',dueOn:'2026-12-04'},'2026-12-03'),{text:'Due back tomorrow',tone:'warn'});
+});
+
+test('overdue and future day counts are whole calendar days, including leap and daylight-saving boundaries',()=>{
+  const out=loan({state:'out',dueOn:'2026-12-02'});
+  assert.deepEqual(loanReturnReminder(out,'2026-12-03'),{text:'Return overdue by 1 day',tone:'danger'});
+  assert.deepEqual(loanReturnReminder({...out,role:'owner',dueOn:'2026-12-01'},'2026-12-03'),{text:'Return overdue by 2 days',tone:'danger'});
+  assert.deepEqual(loanReturnReminder({...out,dueOn:'2026-10-05'},'2026-10-03'),{text:'Return due in 2 days',tone:'normal'});
+  assert.deepEqual(loanReturnReminder({...out,role:'owner',dueOn:'2028-03-01'},'2028-02-28'),{text:'Due back in 2 days',tone:'normal'});
+});
+
+test('requests, reservations and finished history are not physical-return reminders',()=>{
+  for(const state of ['requested','reserved','returned','cancelled','declined','withdrawn'] as const)
+    assert.equal(loanReturnReminder(loan({state,dueOn:'2026-01-01'}),'2026-12-03'),null);
+});
+
+test('a claimed return asks an authorised owner to check receipt without nagging the borrower again',()=>{
+  const claimed=loan({state:'return_claimed',dueOn:'2026-01-01',actions:['withdraw_return_claim']});
+  assert.deepEqual(loanReturnReminder(claimed,'2026-12-03'),{text:'Return claimed — waiting for receipt',tone:'normal'});
+  assert.deepEqual(loanReturnReminder({...claimed,role:'owner',actions:['confirm_return']},'2026-12-03'),{text:'Return claimed — confirm only when received',tone:'warn'});
+});
+
+test('restricted claims do not promise an unavailable confirmation or expose private notes',()=>{
+  const restricted=loan({state:'return_claimed',visibility:'settlement',dueOn:'2026-01-01',counterparty:null,actions:['remove_my_history'],acceptedCondition:'private',returnCondition:'private'});
+  for(const role of ['owner','borrower'] as const) assert.deepEqual(loanReturnReminder({...restricted,role},'2026-12-03'),{text:'Return claim recorded — open the loan for options',tone:'normal'});
+});
+
+test('an erased owner cannot confirm receipt even when the borrower can withdraw the claim',()=>{
+  const now='2026-12-03T01:00:00Z';const members=buildDemoData(new Date(now)).members.map(m=>({...m,postingRulesAcceptedOn:'2026-12-03'}));
+  const context={me:members.find(m=>m.id==='m-spanner')!,members,authIds:members.map(m=>m.id),blocks:[],reports:[],today:'2026-12-03'};
+  const item=lendingDemoSeed(now).items.find(i=>i.id==='lending-demo-camping')!;
+  const original={...newLoan(context,item,{dueOn:'2026-12-04',expectedItemRevision:1},'claim',now),state:'return_claimed' as const,returnClaimedAt:now};
+  const erased=eraseLendingAccount(item.ownerId!,[item],[original],now);
+  const view=loanView(context,erased.items[0],erased.loans[0])!;
+  assert.equal(view.visibility,'settlement');assert.equal(view.counterparty,null);
+  assert.deepEqual(view.actions,['withdraw_return_claim','remove_my_history']);
+  assert.deepEqual(loanReturnReminder(view,'2026-12-03'),{text:'Return claim recorded — open the loan for options',tone:'normal'});
+});
+
+test('unusable calendar dates do not manufacture return urgency',()=>{
+  const out=loan({state:'out',dueOn:'2026-12-03'});
+  assert.equal(loanReturnReminder(out,'2026-02-30'),null);
+  assert.equal(loanReturnReminder({...out,dueOn:'bad'},'2026-12-03'),null);
+});
 test('acceptance, borrower agreement and physical handover have distinct responsible next steps',()=>{
   assert.match(loanWords(loan({})).next,/Agree to collect/);
   assert.match(loanWords(loan({role:'owner',actions:['cancel']})).next,/borrower/);

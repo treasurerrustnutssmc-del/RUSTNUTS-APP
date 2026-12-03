@@ -19,8 +19,10 @@ export function MyPlansScreen({ navigation }: RootScreen<'MyPlans'>) {
       <Card style={{ padding: 0, gap: 0 }}>
         <ListRow title="Catch-ups" subtitle="Coffee, shed sessions and BBQs. Choose Mine for your plans." lines="all"
           left={<IconBadge icon="cafe-outline" />} onPress={() => navigation.navigate('InformalPlans')} />
-        <ListRow last title="Service reminders" subtitle="Your bikes’ due tasks, readings and upcoming work" lines="all"
+        <ListRow title="Service reminders" subtitle="Your bikes’ due tasks, readings and upcoming work" lines="all"
           left={<IconBadge icon="build-outline" />} onPress={() => navigation.navigate('ServiceReminders')} />
+        <ListRow last title="My borrowing & lending" subtitle="Gear to collect, return or confirm received" lines="all"
+          left={<IconBadge icon="construct-outline" />} onPress={() => navigation.navigate('MyLoans')} />
       </Card>
       <H2>Your rides</H2>
       {plans.rides.length ? (

@@ -9,6 +9,7 @@ import { buildDemoData } from '../data/demoData';
 import { createLendingHubState } from '../data/lending/lendingHubState';
 import type { LendingDraftCommand } from '../data/lending/lendingSession';
 import type { Block } from '../domain/chat';
+import { colors } from '../brand';
 type Tree={type:any;props:any};
 const tick=()=>new Promise<void>(resolve=>setImmediate(resolve));
 function host(){let index=0;const slots:any[]=[];const hooks={
@@ -23,13 +24,30 @@ function load(file:string,hooks:any,stubs:Record<string,unknown>,extra=''){
 function find(tree:any,type:string,label?:string):Tree|undefined{if(!tree||typeof tree!=='object')return;if(tree.type===type&&(!label||tree.props.label===label))return tree;
   for(const child of [tree.props?.children??[]].flat(8)){const found=find(child,type,label);if(found)return found;}return undefined;}
 function loan(patch:Partial<LendingLoanView>):LendingLoanView{return {id:'loan',itemId:'item',revision:4,state:'reserved',dueOn:'2026-12-10',role:'borrower',visibility:'participant',itemTitle:'Torque kit',counterparty:{id:'owner',name:'Owner'},terms:null,acceptedCondition:'Existing marks',returnCondition:'',receiptCondition:'',acknowledgedAt:null,handedOverAt:null,returnClaimedAt:null,returnedAt:null,endedAt:null,endedReason:null,createdAt:'2026-12-03T00:00:00Z',updatedAt:'2026-12-03T00:00:00Z',timing:'current',actions:['acknowledge','cancel'],...patch};}
-function loanHarness(){const h=host();const writes:any[]=[];let list:LendingLoanView[]=[];const module=load('lending',h.hooks,{
-  '../data/clubContext':{useClub:()=>({me:{id:'borrower',approval:'approved',status:'full'}})},
+function loanHarness(){const h=host();const writes:any[]=[];const opens:any[]=[];let list:LendingLoanView[]=[];const module=load('lending',h.hooks,{
+  '../data/clubContext':{useClub:()=>({me:{id:'borrower',approval:'approved',status:'full'},today:'2026-12-03'})},
+  '../theme':{colors,space:{xs:4}},
   '../data/lending/LendingProvider':{useLendingSubmission:()=>({phase:'idle'})},'../data/reviewMode':{},
   './lendingHooks':{useLendingRead:()=>({data:{items:list,nextCursor:null}})},'../ui/ReportBox':{ReportBox:'ReportBox'},
   './lendingBits':{LendingContact:'Contact',useLendingAction:()=>({error:null,run:async(c:any)=>{writes.push(c);}})},
-},'\nexport { LoanContent,MyLoans };');return {writes,render:(l:LendingLoanView)=>h.render(()=>module.LoanContent({loan:l})),
-  list:(l:LendingLoanView)=>{list=[l];return h.render(()=>module.MyLoans({navigation:{}}));}};}
+},'\nexport { LoanContent,MyLoans };');return {writes,opens,render:(l:LendingLoanView)=>h.render(()=>module.LoanContent({loan:l})),
+  list:(l:LendingLoanView)=>{list=[l];return h.render(()=>module.MyLoans({navigation:{navigate:(...args:any[])=>opens.push(args)}}));}};}
+
+test('return reminder row keeps the agreed date and only opens the existing private loan',()=>{
+  const h=loanHarness();const row=find(h.list(loan({state:'out',dueOn:'2026-12-04',actions:['claim_return']})),'ListRow')!;
+  const copy=JSON.stringify(row.props.subtitle);
+  assert.match(copy,/Return due tomorrow/);assert.match(copy,/04\/12\/2026/);
+  assert.equal(row.props.lines,'all');row.props.onPress();
+  assert.deepEqual(h.opens,[['LendingLoan',{id:'loan'}]]);assert.deepEqual(h.writes,[]);
+});
+
+test('claimed-return row shows waiting or receipt-check wording without changing the loan',()=>{
+  for(const role of ['owner','borrower'] as const){
+    const h=loanHarness();const row=find(h.list(loan({state:'return_claimed',role,actions:role==='owner'?['confirm_return']:['withdraw_return_claim']})),'ListRow')!;
+    assert.match(JSON.stringify(row.props.subtitle),role==='owner'?/confirm only when received/:/waiting for receipt/);
+    assert.deepEqual(h.writes,[]);
+  }
+});
 
 function requestedGear(){
   const now='2026-12-03T00:00:00Z';let n=0;

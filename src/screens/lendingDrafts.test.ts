@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { colors } from '../brand';
 function harness(kind:'edit'|'request'|'condition') {
   let active:any={slots:[],index:0};const host=()=>({slots:[],index:0});const hooks:any={
     createElement:(type:any,props:any,...children:any[])=>({type,key:props?.key,props:{...props,children}}),
@@ -23,6 +24,7 @@ function harness(kind:'edit'|'request'|'condition') {
     name==='../data/lending/LendingProvider'?{useLending:()=>({actor,allowed,capture:()=>()=>{}}),useLendingSubmission:()=>({phase:'idle'})}:
     name==='../data/reviewMode'?{demoSession:{now:()=>new Date('2026-12-03T00:00:00Z')}}:name==='./lendingHooks'?stubHooks:
     name==='./lendingBits'?{LendingGate:'Gate',LendingPending:'Pending',LendingReadMessage:'Read',LendingContact:'Contact',useLendingAction:()=>({error:null,run:async(c:any)=>{actions.push(c);}})}:
+    name==='../theme'?{colors,space:{xs:4}}:
     name==='../ui/primitives'?new Proxy({},{get:(_t,k)=>String(k)}):name==='../ui/ReportBox'?{ReportBox:'Report'}:real(name),exports);
   let loader=host(),form=host();let priorKey:any;const contentName=kind==='edit'?'ItemForm':kind==='request'?'ItemContent':'LoanContent';
   const invoke=(h:any,fn:any,p:any)=>{active=h;h.index=0;return fn(p);};

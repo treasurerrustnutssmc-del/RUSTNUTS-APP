@@ -9,7 +9,8 @@ import { demoSession } from '../data/reviewMode';
 import type { RootScreen } from '../navigation/types';
 import { Body, Button, Card, Choices, ConfirmButton, Field, H2, KeyValue, ListRow, Notice, Screen, Small, Stack } from '../ui/primitives';
 import { ReportBox } from '../ui/ReportBox';
-import { lendingActionLabel, lendingItemStatus, LENDING_CATEGORY_LABEL, loanWords, primaryLoanAction } from './lendingUi';
+import { lendingActionLabel, lendingItemStatus, LENDING_CATEGORY_LABEL, loanWords, loanReturnReminder, primaryLoanAction } from './lendingUi';
+import { colors, space } from '../theme';
 import { useLendingRead, useLendingRetainedSource } from './lendingHooks';
 import { LendingGate, LendingPending, LendingReadMessage, LendingContact, useLendingAction } from './lendingBits';
 
@@ -37,14 +38,22 @@ function Library({navigation}:RootScreen<'LendingLibrary'>) {
 }
 export function MyLoansScreen(props:RootScreen<'MyLoans'>) {const {actor}=useLending();return <LendingGate><MyLoans key={actor} {...props}/></LendingGate>;}
 function MyLoans({navigation}:RootScreen<'MyLoans'>) {
+  const {today}=useClub();
   const [scope,setScope]=useState<'current'|'history'>('current');const [cursors,setCursors]=useState<(string|null)[]>([null]);
   const query={scope,cursor:cursors.at(-1),limit:30};const read=useLendingRead(JSON.stringify(query),api=>api.listMyLoans(query));
   return <Screen onRefresh={read.refresh}><H2>My borrowing & lending</H2><Small>Your requests, items lent out and private return records.</Small><LendingPending/>
     <Choices minChoiceHeight={48} options={[{value:'current',label:'Current'},{value:'history',label:'History'}]} value={scope} onChange={v=>{setScope(v);setCursors([null]);}}/>
     <LendingReadMessage {...read}/>
     {!read.loading&&!read.error&&!read.data?.items.length?<Notice>{scope==='current'?'No current requests or loans.':'No loan history to show.'}</Notice>:null}
-    {read.data?.items.length?<Card style={{padding:0,gap:0}}>{read.data.items.map((loan,index)=><ListRow key={loan.id} lines="all" title={loan.terms?.title??loan.itemTitle}
-      subtitle={`${loan.role==='owner'?'Lending':'Borrowing'} · ${loanWords(loan).status}\nReturn by ${formatAuDate(loan.dueOn)}`} onPress={()=>navigation.navigate('LendingLoan',{id:loan.id})} last={index===read.data!.items.length-1}/>)}</Card>:null}
+    {read.data?.items.length?<Card style={{padding:0,gap:0}}>{read.data.items.map((loan,index)=>{
+      const reminder=loanReturnReminder(loan,today);
+      return <ListRow key={loan.id} lines="all" title={loan.terms?.title??loan.itemTitle}
+        subtitle={<Stack gap={space.xs}>
+          <Small>{loan.role==='owner'?'Lending':'Borrowing'} · {loanWords(loan).status}</Small>
+          <Small>Return by {formatAuDate(loan.dueOn)}</Small>
+          {reminder?<Small style={{color:reminder.tone==='danger'?colors.danger:reminder.tone==='warn'?colors.warn:colors.boneDim}}>{reminder.text}</Small>:null}
+        </Stack>} onPress={()=>navigation.navigate('LendingLoan',{id:loan.id})} last={index===read.data!.items.length-1}/>;
+    })}</Card>:null}
     {read.data?<Paging next={read.data.nextCursor} cursors={cursors} setCursors={setCursors}/>:null}
   </Screen>;
 }
