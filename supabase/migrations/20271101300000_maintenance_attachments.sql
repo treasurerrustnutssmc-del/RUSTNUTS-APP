@@ -23,6 +23,7 @@ create table public.bike_maintenance_attachments(
    and result_book_revision=book_revision+1 and result_entry_revision=entry_revision+1))
 );
 create index maintenance_attachments_entry on public.bike_maintenance_attachments(book_id,entry_id,id);
+create index maintenance_attachments_entry_parent on public.bike_maintenance_attachments(entry_id);
 create index maintenance_attachments_expiry on public.bike_maintenance_attachments(expires_at,owner_id,book_id,entry_id) where state='pending';
 create table private.maintenance_attachment_requests(
  owner_id uuid not null references auth.users(id) on delete cascade,request_id uuid not null,

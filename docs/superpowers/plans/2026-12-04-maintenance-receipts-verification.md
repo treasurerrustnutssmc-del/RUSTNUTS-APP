@@ -23,6 +23,8 @@ The new migration `20271101300000_maintenance_attachments.sql` was applied trans
 
 Eighteen registered shared scenarios execute the real canonical demo store and the real SQL reserve/finalize/read/remove RPCs. The final dedicated run passed **20/20**, including those scenarios and the actual local SQL aggregate. The actual canonical SQL generator also executed the eighteen cases successfully. `scripts/test-db.sh` registers the feature migration/tests and concurrency runner; full-from-empty Linux replay remains the draft checkpoint CI gate.
 
+The initial checkpoint `fe72152` passed GitHub's app job, but canonical database run `47119375800` exposed a missing leading-column index for the receipt table's `entry_id` foreign key. The existing book-first compound index did not cover entry-parent cascades. The unchanged performance fixture reproduced that failure locally; adding the single `maintenance_attachments_entry_parent(entry_id)` index made all four performance assertions pass. Actual receipt SQL parity remained 20/20. The index repair and full CI rerun are tracked separately from the earlier source review; no hosted schema has changed.
+
 ## Independent review
 
 Contract, binary, SQL/shared integration, endpoint, live transport/UI, demo/state/provider and platform files each have independent SPEC/QUALITY PASS reports. Important findings were repaired with maintained failing-then-passing tests. The final artifact bridge review passed 83 focused client/platform tests and eight extra probes using real adapters, mounted providers and account replacement. It supplements the earlier client/platform reviews rather than relying on their superseded hashes.
