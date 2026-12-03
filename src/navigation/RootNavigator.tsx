@@ -12,6 +12,7 @@ import { usageNewVisit, usageScreenChanged, usageScreenReader, useUsageSender } 
 import { startsNewVisit } from '../domain/appUsage';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
+import { ChatMuteScreen } from '../screens/chatMute';
 import { pendingFor } from '../domain/access';
 import { needsPostingRules } from '../domain/postingRules';
 import { BoardScreen, ManageMemberScreen } from '../screens/board';
@@ -442,6 +443,7 @@ export function RootNavigator() {
             <Stack.Screen name="ClubWords" component={ClubWordsScreen} options={{ title: 'Club words' }} />
             {/* Family chat: the one chat, its photos and the club rules Family agree to before posting */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
+            <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
             <Stack.Screen name="MediaViewer" component={MediaViewerScreen} options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
             <Stack.Screen name="PostingRules" component={PostingRulesScreen} options={{ title: 'Chat and posting rules' }} />
           </>
@@ -557,6 +559,7 @@ export function RootNavigator() {
             {/* One screen per chat (and per ride below), so opening another one from a notification never
                 reuses the one on screen with its half-typed message. */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
+            <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
             <Stack.Screen name="NewChat" component={NewChatScreen} options={{ title: 'New private chat' }} />
             <Stack.Screen name="NewGroup" component={NewGroupScreen} options={({ route }) => ({ title: route.params?.chatId ? 'Add people' : 'New group' })} />
             <Stack.Screen name="GroupInfo" component={GroupInfoScreen} options={{ title: 'Group' }} />

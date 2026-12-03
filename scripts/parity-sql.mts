@@ -805,6 +805,8 @@ const call = (c: ParityCase & Record<string, any>): string => {
     case 'markDocumentReviewed':
     case 'signDocument':
       return documentCall(resolveCase(c, today) as ParityCase & Record<string, any>);
+    case 'chatMute':
+      return `public.set_chat_mute(${caseChat}, ${c.duration == null ? 'null' : q(c.duration)})`;
     case 'chatSend':
       return `public.send_message(${caseChat}, ${text(c.body, c.repeat)}, ${voiceNote(c.voice)} || ${gifs(c.gifs)}, ${c.replyTo ? id('msg', c.replyTo) : 'null'})`;
     case 'chatRemove':

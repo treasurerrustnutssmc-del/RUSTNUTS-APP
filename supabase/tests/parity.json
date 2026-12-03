@@ -300,6 +300,18 @@
     }
   ],
   "cases": [
+    {"name": "Chat mute: hour for a readable club chat", "as": "spanner", "action": "chatMute", "chat": "club", "duration": "hour", "allowed": true},
+    {"name": "Chat mute: eight hours for an introduced reader", "as": "nick", "action": "chatMute", "chat": "club", "duration": "eight_hours", "allowed": true},
+    {"name": "Chat mute: week for a private chat participant", "as": "spanner", "action": "chatMute", "chat": "direct:gravel:spanner", "duration": "week", "allowed": true},
+    {"name": "Chat mute: forever for a chapter reader", "as": "spanner", "action": "chatMute", "chat": "chapter:west", "duration": "forever", "allowed": true},
+    {"name": "Chat mute: off is allowed without posting rules", "as": "spanner", "action": "chatMute", "chat": "club", "duration": "off", "rulesNotAgreed": true, "allowed": true},
+    {"name": "Chat mute: anonymous is refused", "as": null, "action": "chatMute", "chat": "club", "duration": "hour", "allowed": false, "refusal": "Sign in first."},
+    {"name": "Chat mute: pending reader is refused before invalid duration", "as": "dylan", "action": "chatMute", "chat": "club", "duration": "invalid", "allowed": false, "refusal": "Only approved members can do that."},
+    {"name": "Chat mute: suspended account is refused", "as": "benched", "action": "chatMute", "chat": "club", "duration": "hour", "allowed": false, "refusal": "Only approved members can do that."},
+    {"name": "Chat mute: another chapter is inaccessible", "as": "spanner", "action": "chatMute", "chat": "chapter:north", "duration": "hour", "allowed": false},
+    {"name": "Chat mute: board privilege is required", "as": "spanner", "action": "chatMute", "chat": "board:west", "duration": "off", "allowed": false},
+    {"name": "Chat mute: unknown duration is refused", "as": "spanner", "action": "chatMute", "chat": "club", "duration": "tomorrow", "allowed": false, "refusal": "Choose 1 hour, 8 hours, 1 week, until unmuted or Unmute."},
+    {"name": "Chat mute: null duration is refused", "as": "spanner", "action": "chatMute", "chat": "club", "duration": null, "allowed": false, "refusal": "Choose 1 hour, 8 hours, 1 week, until unmuted or Unmute."},
     { "name": "Lending: chapter reader sees available item", "action": "lendingReadItem", "as": "gravel", "allowed": true },
     { "name": "Lending: other chapter cannot see chapter item", "action": "lendingReadItem", "as": "crank", "allowed": false, "refusal": "This item or loan is unavailable." },
     { "name": "Lending: whole club offer reaches other chapter", "action": "lendingReadItem", "as": "crank", "audience": "club", "allowed": true },

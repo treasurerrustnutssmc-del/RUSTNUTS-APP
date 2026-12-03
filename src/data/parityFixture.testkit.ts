@@ -32,6 +32,7 @@ import { melbourneDate } from '../domain/rides';
 import { runStage4Action, STAGE4_ACTIONS, type Stage4Action } from './demoStage4';
 import { readGpx } from '../domain/gpx';
 import type { Conversation } from '../domain/chat';
+import { chatMuteProblem } from '../domain/chatMute';
 import { directId, runChatAction, type ChatAction, type ChatData } from './chat/demoChatActions';
 import { LEDGER_ACTIONS, runLedgerAction, type LedgerAction } from './ledgerActions'; // Stage 5B
 import { runSocialAction, type SocialAction, type SocialData } from './social/demoSocialActions'; // Stage 7: social extras
@@ -913,6 +914,9 @@ function demoAnswerOf(c: ParityCase): string | null {
     if (DOCUMENT_ACTIONS.has(String(c.action))) {
       runDocumentAction({ data, me, today }, resolveCase(c, today) as unknown as DocumentAction);
       return null;
+    }
+    if (c.action === 'chatMute') {
+      return chatMuteProblem(me, fixtureChat().conversations.find(chat => chat.id === c.chat), data, c.duration);
     }
     if (String(c.action).startsWith('chat')) {
       runChatAction({ chat: fixtureChat(), club: data, me, now: PARITY_CHAT_NOW }, c as unknown as ChatAction);

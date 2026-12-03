@@ -131,6 +131,7 @@ export type RootParams = {
   // Stage 3 (lane B): chats and photos
   Chat: { chatId: string; /** Lane E: share in. What was shared, as the starting draft. */ shared?: { text: string; media: PickedMedia[] } };
   NewChat: undefined;
+  ChatMute: {chatId:string};
   /** Board members and the NEC: a new group, or (with chatId) more people for that group. */
   NewGroup: { chatId?: string } | undefined;
   GroupInfo: { chatId: string };
