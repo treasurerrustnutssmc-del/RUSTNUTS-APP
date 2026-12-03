@@ -1,4 +1,4 @@
-# Charity bike-place waiting list — candidate verification
+# Charity bike-place waiting list â€” candidate verification
 
 4 December 2026. All seven implementation units and the whole-feature correction passed independent review. The final E04b-only candidate passes combined tests, types, lint and preview, and its paired website transport passes against the actual amended local database. Canonical source-matched Linux CI remains pending. This is source evidence, not a public release or a statement that a hosted migration has run.
 
@@ -54,3 +54,9 @@ The independently approved correction closes all three Important findings, the t
 The final E04b-only export passes 6,770 tests, zero failures and eight explained skips out of 6,778. Full types, lint and the 13.33 MB/36-asset preview pass, with types completed before preview. The eight skips cover unavailable ffprobe, three opt-in SQL aggregates and four missing sibling-website tests; the separate real PostgreSQL and website checks provide the corresponding scoped evidence. Logs use `C:/Users/trish/.codex/tmp/e04b-final-`.
 
 Root cloned the protected 158-migration predecessor into `charity_place_wait_checkpoint_1204`, applied the exact amended migration and passed all four actual website-to-site-api-to-role-scoped-RPC journey groups. The source export requires its explicit base revision variables; an initial metadata lookup failed before a journey, then the supported source-export inputs passed without application edits. The website's unchanged reviewed source retains 187 passing tests and one existing skip. The combined later G03 parent replay also passed all 2,077 canonical SQL cases. Local gate log: `C:/Users/trish/.codex/tmp/e04b-g03-final-db.log`.
+
+## Canonical CI catalogue reconciliation
+
+E04b source checkpoint `96f68451bbe290710ba0883dc50a722070c2d071` passed the App job in run `47213948265`. The Database job found two unregistered direct-position readers in the existing acting catalogue. The production functions were reviewed: one pins stored seat/cover rows against concurrent change; the other retains the established held/duty rules across transaction and current wall-clock dates. Exactly those two functions now have explicit catalogue reasons. Both forward and reverse guard directions, policy checks and pending-reason checks remain unchanged. Independent SPEC and QUALITY review pass.
+
+The full acting fixture passes locally after two Windows-only changes in an ignored copy: the psql output sink and dblink test connection host. All committed Linux assertions and connection code remain intact. The diagnostic authority matrix passes 72 cases, the actual seat/cover lock probes pass, and the feature SQL plus all 24 independent-session cases pass. Shifted-calendar diagnostics do not establish a real elapsed Melbourne midnight. The original CI failure remains recorded; the combined E04b/G03 source now proceeds to a new canonical Linux run.

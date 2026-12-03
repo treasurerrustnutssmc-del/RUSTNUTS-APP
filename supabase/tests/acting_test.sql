@@ -1016,6 +1016,8 @@ insert into positions_readers (name, why) values
   ('check_covers', 'the covers trigger reads the covered row as stored'),
   ('on_position_end', 'the ending trigger, a writer'),
   ('lock_guest_buddy_sources', 'locks stored seats and their covers against concurrent changes; authority is then checked through the current-role views'),
+  ('charity_wait_pin', 'locks the caller''s open seat rows and their open covers with FOR UPDATE NOWAIT before the separate authority check'),
+  ('charity_wait_manager', 'uses runs_charity on the transaction day; after Melbourne midnight it evaluates held seats, uncovered duties and ride chapter at the wall-clock date on the pinned sources'),
   ('has_carried_nec_vote', 'history: who held a seat when a vote carried'),
   ('acting_cap', 'a run''s start, from ended rows (Task 4)'),
   ('acting_needs_vote', 'when the President seat fell empty, from ended rows (Task 4)'),
