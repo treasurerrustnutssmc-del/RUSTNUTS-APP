@@ -27,6 +27,7 @@ test('both providers settle on the ticking today', () => {
   const storedRows = /^\s*const \[raw, ([A-Za-z_]\w*)\] = useState<ClubData>\(/m;
   const settledRows = /^\s*const data = useMemo\(\(\) => settleActing\(raw, today\), \[raw, today\]\);$/m;
   const demoLifetimeSeed = /^\s*const \[homeSafe\] = useState\(\(\) => createDemoHomeSafeLifetime\(raw\.members\.find\(m => m\.id === meId\) \?\? null, raw\.members\)\);$/;
+  const demoPassSeed = /^\s*const \[guestPassSource\] = useState\(\(\) => createDemoGuestPassSource\(raw\)\);$/;
   const liveReloadCheck = /^\s*if \(!needsReloadAfterSettle\(raw, loadedOn\.current, today, userId\)\) return;$/;
   const liveReloadDependencies = /^\s*}, \[raw, today, userId, reload\]\);$/;
   for (const file of ['DemoClubProvider.tsx', 'LiveClubProvider.tsx']) {
@@ -35,13 +36,18 @@ test('both providers settle on the ticking today', () => {
     assert.ok(stored, `${file} keeps the stored rows as raw`);
     const writer = src.match(/^  const setData = [^\n]*React\.SetStateAction<ClubData>[^\n]*\n([\s\S]*?)^  }/m);
     assert.ok(writer, `${file} has a writer for the stored rows`);
-    assert.match(writer[1], new RegExp(`^\\s*${stored[1]}\\(next\\);$`, 'm'), `${file} publishes writes to the same raw state`);
+    const demo = file === 'DemoClubProvider.tsx';
+    assert.match(writer[1], new RegExp(`^\\s*${stored[1]}\\(${demo ? 'accepted' : 'next'}\\);$`, 'm'), `${file} publishes writes to the same raw state`);
+    if (demo) {
+      assert.match(writer[1], /const accepted = typeof next === 'function' \? next\(guestPassSource\.read\(\)\) : next;/, 'functional writes read the canonical unfiltered state');
+      assert.match(writer[1], /guestPassSource\.publish\(accepted\);/, 'observers receive the same accepted write');
+      assert.match(src, /useLayoutEffect\(\(\) => \{ guestPassSource\.publish\(data\); \}, \[data, guestPassSource\]\);/, 'the canonical source is settled for the current club day');
+    }
     assert.match(src, /const today = useClubToday\(\);/, `${file} reads the ticking today`);
     assert.doesNotMatch(src, /const today = melbourneDate\(/, `${file} no longer reads the day once a render`);
     assert.match(src, settledRows, `${file} settles them`);
-    const demo = file === 'DemoClubProvider.tsx';
-    // Only the demo member directory seed and live reload check read raw outside settlement.
-    const rawUses = [storedRows, settledRows, ...(demo ? [demoLifetimeSeed] : [liveReloadCheck, liveReloadDependencies])];
+    // Only canonical demo seeds and the live reload check read raw outside settlement.
+    const rawUses = [storedRows, settledRows, ...(demo ? [demoLifetimeSeed, demoPassSeed] : [liveReloadCheck, liveReloadDependencies])];
     for (const line of src.split(/\r?\n/).filter((l) => /\braw\b/.test(l))) {
       assert.ok(rawUses.some(pattern => pattern.test(line)), `${file} reads raw rows: ${line.trim()}`);
     }

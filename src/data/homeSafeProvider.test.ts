@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import React, { createElement as el, useLayoutEffect } from 'react';
+import React, { createElement as el, useContext, useLayoutEffect } from 'react';
 import { useClub, type ClubContextValue } from './clubContext';
 import { useChat, type ChatContextValue } from './chat/chatContext';
 import { createAppMode } from './appMode';
@@ -10,6 +10,7 @@ import { createGuardedAuthStorage } from './guardedAuthStorage';
 import { buildDemoData } from './demoData';
 import { createHomeSafeDemoReceipts } from './chat/homeSafeDemo';
 import { HOME_SAFE_RECIPIENTS_CHANGED } from '../domain/homeSafe';
+import { DemoGuestPassSource, type createDemoGuestPassSource } from './demoGuestPassSource';
 
 const req = createRequire(import.meta.url);
 const { createRoot } = req('react-dom/client');
@@ -117,27 +118,30 @@ substitute('./chat/homeSafeDemo', {
 const { DemoClubProvider } = req('./DemoClubProvider');
 const { ChatProvider } = req('./chat/ChatProvider');
 const { LendingHubProvider } = req('./lending/LendingHub');
+const { LostPropertyHubProvider } = req('./lostPropertyHub');
 const feature: typeof import('./HomeSafeProvider') = req('./HomeSafeProvider');
 function fixture(isLive = false) {
   live = isLive;
   let club!: ClubContextValue;
   let chat!: ChatContextValue;
   let home!: ReturnType<typeof feature.useHomeSafe>;
+  let guestSource: ReturnType<typeof createDemoGuestPassSource> | null = null;
   function Probe() {
     const c = useClub(), api = useChat();
     const state = feature.useHomeSafe();
-    useLayoutEffect(() => { club = c; chat = api; home = state; });
+    const source = useContext(DemoGuestPassSource);
+    useLayoutEffect(() => { club = c; chat = api; home = state; guestSource = source; });
     return null;
   }
   const root = createRoot(container());
   const render = () => flushSync(() => {
     const children = el(ChatProvider, null, el(feature.HomeSafeProvider, null, el(Probe)));
-    root.render(el(LendingHubProvider, null, el(isLive ? LiveClubProvider : DemoClubProvider, null, children)));
+    root.render(el(LendingHubProvider, null, el(LostPropertyHubProvider, null, el(isLive ? LiveClubProvider : DemoClubProvider, null, children))));
   });
   render();
   const signIn = (id: string) => flushSync(() => club.signInAs(id));
   if (!isLive) signIn('m-torque');
-  return { render, signIn, club: () => club, chat: () => chat, home: () => home, end: () => root.unmount() };
+  return { render, signIn, club: () => club, chat: () => chat, home: () => home, guestSource: () => guestSource, end: () => root.unmount() };
 }
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 async function liveFixture() {
@@ -146,6 +150,39 @@ async function liveFixture() {
   assert.equal(h.club().me?.id, actor);
   return h;
 }
+
+test('actual demo guest pass source keeps authoritative members when Family view filters the club', () => {
+  const h = fixture();
+  try {
+    const source = h.guestSource();
+    assert.ok(source, 'DemoClubProvider publishes the authoritative guest pass source');
+    const members = source.read().members;
+    h.signIn('m-kerry');
+    assert.equal(h.club().level, 'family');
+    assert.ok(h.club().data.members.length < members.length);
+    assert.equal(source.read().members, members);
+    assert.ok(source.read().members.some(member => member.id === 'm-torque'));
+  } finally { h.end(); }
+});
+
+test('actual demo source reports every accepted change before batched rendering and keeps functional updates', async () => {
+  const h = fixture();
+  try {
+    const source = h.guestSource();
+    assert.ok(source);
+    const observed: (string | null)[] = [];
+    const off = source.subscribe(() => observed.push(source.read().members.find(member => member.id === 'm-torque')!.bio));
+    flushSync(() => {
+      h.club().demoClearBio!('m-torque');
+      h.club().demoClearBio!('m-spanner');
+    });
+    off();
+    assert.equal(observed.length, 2);
+    assert.deepEqual(observed, [null, null]);
+    assert.equal(source.read().members.find(member => member.id === 'm-torque')!.bio, null);
+    assert.equal(source.read().members.find(member => member.id === 'm-spanner')!.bio, null);
+  } finally { h.end(); }
+});
 test('fix1 actual live publisher invalidates pending dispatch on batched access loss and restoration', async () => {
   liveMemberApproval = 'approved';
   const h = await liveFixture();

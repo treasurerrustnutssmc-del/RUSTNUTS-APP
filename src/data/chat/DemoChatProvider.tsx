@@ -2,11 +2,11 @@
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
 import React, { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { canSeeReport, readProblem, withParent, type MessageMedia } from '../../domain/chat';
+import { canSeeReport, memberProblem, readProblem, withParent, type MessageMedia } from '../../domain/chat';
 import { cleanAnswers } from '../../domain/chatPolls';
 import type { ClubData, Member } from '../../domain/types';
 import { NotAllowedError, useClub } from '../clubContext';
-import { addProblem as galleryAddProblem, albumChoices, approveProblem, removeProblem as galleryRemoveProblem, waitsForWebsite, type GalleryItem } from '../../domain/gallery';
+import { addProblem as galleryAddProblem, albumChoices, approveProblem, waitsForWebsite, type GalleryItem } from '../../domain/gallery';
 import { cleanCaption, isSitePhotoEditor } from '../../domain/sitePhotos';
 import { demoSitePhotoCrew } from '../sitePhotosData';
 import { ChatContext, receiptChatMember, type Attachment, type ChatContextValue, type ReportView } from './chatContext';
@@ -26,6 +26,11 @@ import { createDemoGalleryReceipts } from './gallerySubmissionDemo';
 import { useGallerySessions } from './useGallerySessions';
 import { newClientRef } from '../../domain/shopCart';
 import { useLendingHub } from '../lending/LendingHub';
+import { createDemoGalleryModeration } from '../demoGalleryModeration';
+import { DemoGalleryModerationContext, useDemoReportRevision, useGalleryRemovalCapability, useGalleryRemovalHub } from '../galleryRemovalContext';
+import { GalleryRemovalRequestError } from '../galleryRemovalApi';
+import { canReadGalleryItem } from '../../domain/galleryRemoval';
+import { GALLERY_ACCOUNT_CHANGED } from '../../domain/gallerySubmission';
 
 const toNewMedia = (a: Attachment): Omit<MessageMedia, 'id' | 'messageId' | 'position'> =>
   a.kind === 'gif'
@@ -42,12 +47,16 @@ const voiceOf = (m: { media: MessageMedia[] }) => {
 export function DemoChatProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
   const { data, me, today } = useClub();
+  const removalHub = useGalleryRemovalHub();
+  const reportsRevision = useDemoReportRevision();
+  const [galleryRevision, setGalleryRevision] = useState(0);
   // The chats and the past ride are built for the demo session's instant, like the club itself.
   const [pastRides] = useState(() => demoPastRides(demoSession.now()));
   const club: ClubData = useMemo(() => ({ ...data, rides: [...pastRides, ...data.rides] }), [data, pastRides]);
   const lifetime = useContext(DemoHomeSafeLifetime);
   if (!lifetime) throw new Error('Demo chat needs the demo club lifetime.');
   const sessionKey = useSyncExternalStore(lifetime.subscribe, lifetime.revision, lifetime.revision);
+  const gallerySessionKey = useSyncExternalStore(lifetime.subscribeIdentity, lifetime.identityRevision, lifetime.identityRevision);
   const [store] = useState(() => {
     const seed = demoChatData(demoSession.now(), data.rides);
     return createHomeSafeDemoReceipts(value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
@@ -109,7 +118,8 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
   // Existing read helpers return their signed-out projection for a caller whose lifetime ended.
   const readSource = (): [act.ChatData, ClubData, Member | null] => {
     const { club: visible, me: member } = readContext();
-    return [store.getChat(), visible, current() ? member : null];
+    const reportedGalleryIds = removalHub.reports.get().filter(r => r.kind === 'gallery_media' && r.reporterId === owner && !r.resolvedAt).map(r => r.targetId);
+    return [{ ...store.getChat(), gallery: currentGallery.current, reportedGalleryIds }, visible, current() ? member : null];
   };
   const bookmarkSource = () => {
     const [source, visible, member] = readSource();
@@ -165,6 +175,42 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
   const [galleryFiles] = useState(() => new Map<string, string>());
   const currentGallery = useRef(chat.gallery ?? []);
   useLayoutEffect(() => { currentGallery.current = chat.gallery ?? []; }, [chat.gallery]);
+  // The bridge only stores these callbacks. Reads/commits happen during explicit actions, never render.
+  // eslint-disable-next-line react-hooks/refs
+  const [moderation] = useState(() => createDemoGalleryModeration({ reports: removalHub.reports,
+    getGallery: () => currentGallery.current,
+    replaceGallery: next => { currentGallery.current = next; },
+    getContext: () => { const { club: visible, me: member } = readContext(); return {
+      me: member, authExists: !!member && lifetime.owns(member.id), positions: visible.positions,
+      blocks: store.getChat().blocks, crew: demoCrew,
+    }; }, now: () => demoSession.now().toISOString(),
+  }));
+  useLayoutEffect(() => lifetime.onErase(id => {
+    moderation.eraseAccount(id); removalHub.registry.forget(id);
+  }), [lifetime, moderation, removalHub]);
+  useLayoutEffect(() => removalHub.reports.subscribe(() => {
+    const next = { ...store.getChat(), gallery: currentGallery.current };
+    try { store.setChat(next); } catch (error) {
+      // Publication already committed before observers run; a failed observer cannot undo erasure.
+      if (store.getChat() !== next) throw error;
+    }
+  }), [removalHub, store]);
+  const beginRemoval = () => {
+    const identity = lifetime.captureIdentity();
+    const guard = () => {
+      if (!mounted.current || !lifetime.owns(owner) || lifetime.identityRevision() !== gallerySessionKey || !identity()) throw new Error(GALLERY_ACCOUNT_CHANGED);
+      const problem = memberProblem(readContext().me); if (problem) throw new Error(problem); };
+    guard(); return guard;
+  };
+  const removal = useGalleryRemovalCapability(owner, {
+    request: async (input, guard = beginRemoval()) => {
+      guard();
+      try { const result = moderation.request(input, guard); guard(); return result; }
+      catch (error) { guard(); throw new GalleryRemovalRequestError(error instanceof Error ? error.message : 'Request refused.', 'refused'); }
+    },
+    mine: async (cursor, guard = beginRemoval()) => { guard(); return moderation.mine(cursor, guard); },
+    reviewMedia: async (id, guard = beginRemoval()) => { guard(); return moderation.reviewMedia(id, guard); },
+  }, beginRemoval, gallerySessionKey);
   const { gallerySession, galleryUnsettled } = useGallerySessions(me, false, {
     validate: async (draft, guard) => {
       guard();
@@ -183,6 +229,8 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     publish: async (attempt, guard) => {
       guard();
       const result = galleryReceipts.publish(me, club.rides, currentGallery.current, new Set(galleryFiles.keys()), attempt, demoSession.now().toISOString());
+      // This is the publication action, outside render; the bridge only retains accessor callbacks.
+      // eslint-disable-next-line react-hooks/immutability
       currentGallery.current = result.gallery;
       setChat(c => ({ ...c, gallery: [...new Map([...(c.gallery ?? []), ...result.gallery].map(item => [item.id, item])).values()] }));
       return result.receipt;
@@ -207,6 +255,10 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     },
     gallerySession,
     galleryUnsettled,
+    galleryRemoval: removal,
+    galleryRevision: `${galleryRevision}:${reportsRevision}:${JSON.stringify(chat.gallery)}`,
+    reportedGalleryIds: removalHub.reports.get().filter(r => r.kind === 'gallery_media' && r.reporterId === owner && !r.resolvedAt).map(r => r.targetId),
+    invalidateGallery: () => setGalleryRevision(v => v + 1),
     ready: true,
     list,
     unreadTotal: list.reduce((sum, s) => sum + s.unread, 0),
@@ -336,11 +388,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       return added.length;
     },
     removeGalleryItem: async (id) => {
-      const item = chat.gallery?.find((g) => g.id === id);
-      const cant = galleryRemoveProblem(me, club.positions, demoCrew, item);
-      if (cant) throw new NotAllowedError(cant);
-      const now = new Date().toISOString();
-      setChat((c) => ({ ...c, gallery: (c.gallery ?? []).map((g) => (g.id === id ? { ...g, removedAt: now } : g)) }));
+      moderation.takeDown(id, beginRemoval());
     },
     galleryAlbums: async guard => {
       guard();
@@ -350,7 +398,8 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     galleryForSite: async () => {
       const [source, visible, member] = readSource();
       return isSitePhotoEditor(member, visible.positions, demoCrew)
-        ? (source.gallery ?? []).filter(waitsForWebsite).map((g) => ({ ...g, albumTitle: visible.rides.find((r) => r.id === g.rideId)?.title ?? null }))
+        ? (source.gallery ?? []).filter(g => waitsForWebsite(g) && canReadGalleryItem(member, g, source.blocks,
+          (source.reportedGalleryIds ?? []).map(targetId => ({ kind: 'gallery_media', targetId })), !!member)).map((g) => ({ ...g, albumTitle: visible.rides.find((r) => r.id === g.rideId)?.title ?? null }))
         : [];
     },
     approveGalleryForSite: async (id, caption) => {
@@ -367,17 +416,17 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     mediaUrl: async (path) => {
       assertHomeSafeCurrent(current);
       const localFile = galleryFiles.get(path);
-      if (localFile === undefined) return DEMO_MEDIA[path] ?? path;
       const { member, sources } = bookmarkSource();
       const item = sources.gallery?.find(entry => entry.path === path || entry.posterPath === path);
-      if (!item || !bookmarkTarget(member, { kind: 'gallery_media', targetId: item.id }, sources)) {
+      const reviewable = item && removalHub.reports.get().some(r => r.kind === 'gallery_media' && r.targetId === item.id && moderation.reviewMedia(r.id));
+      if ((item || path.startsWith('gallery/')) && (!item || (!bookmarkTarget(member, { kind: 'gallery_media', targetId: item.id }, sources) && !reviewable))) {
         throw new NotAllowedError('That photo or video is no longer available.');
       }
-      return localFile;
+      return localFile ?? DEMO_MEDIA[path] ?? path;
     },
     linkPreview: async (url) => DEMO_PREVIEWS[url] ?? null,
     refresh: async () => {},
   };
 
-  return <ChatContext.Provider value={value}><DemoBlockContext.Provider value={chat.blocks}>{children}</DemoBlockContext.Provider></ChatContext.Provider>;
+  return <DemoGalleryModerationContext.Provider value={moderation}><ChatContext.Provider value={value}><DemoBlockContext.Provider value={chat.blocks}>{children}</DemoBlockContext.Provider></ChatContext.Provider></DemoGalleryModerationContext.Provider>;
 }

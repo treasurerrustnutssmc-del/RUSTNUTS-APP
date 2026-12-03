@@ -80,6 +80,7 @@ export type RootParams = {
   RideDaySheet: { rideId: string };
   RideJobs: { rideId: string };
   AfterRide: { rideId: string };
+  LostProperty: { rideId: string };
   AlbumSlideshow: { rideId: string };
   EditBriefing: { rideId: string };
   PlanRide: { rideId: string };
@@ -161,6 +162,9 @@ export type RootParams = {
   AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string; draftId?: string; sharedBatchId?: string } | undefined;
   RideWall: { rideId: string };
   MediaViewer: { items?: FeedItem[]; index?: number; saved?: BookmarkMediaRef };
+  RequestGalleryRemoval: { galleryId: string };
+  MyGalleryRemovalRequests: undefined;
+  ReviewGalleryRemoval: { reportId: string };
   // Website-and-app task 23: club photos on the website
   WebsitePhotos: undefined;
   PickWebsitePhoto: undefined;

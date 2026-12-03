@@ -50,7 +50,7 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
         route?.name === 'BikeMaintenance' || route?.name === 'BikeMaintenanceBook' ||
         route?.name === 'BikeMaintenanceEntry' || route?.name === 'BikeMaintenanceTask' ||
         route?.name === 'BikeMaintenanceOdometer' || route?.name === 'LendingLibrary' ||
-        route?.name === 'MyLoans' || route?.name === 'LendingItem' ||
+        route?.name === 'MyLoans' || route?.name === 'LendingItem' || route?.name === 'LostProperty' ||
         route?.name === 'LendingLoan' || route?.name === 'EditLendingItem' || route?.name === 'ChatMute' ||
         route?.name === 'Availability' || route?.name === 'RideJobs' || route?.name === 'MyRideJobs' || route?.name === 'AfterRide' || route?.name === 'BikeMaintenanceExport' || route?.name === 'MaintenanceCosts' || route?.name === 'HistoryYearReport' || route?.name === 'QuietChatHours' || route?.name === 'RidePreparation' || route?.name === 'RideDaySheet' || route?.name === 'Photos' || route?.name === 'RideWall',
       ready: !!route,

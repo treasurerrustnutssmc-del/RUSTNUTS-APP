@@ -26,6 +26,7 @@ const source=evaluate(path.join(process.cwd(),'src/screens/photos.tsx'),{
  '../domain/afterRide':{canOpenAfterRide:()=>false},'../domain/dates':{formatAuDate:x=>x},'../domain/gallery':{canAddToGallery:()=>false},'../domain/rideLabels':{},'../domain/profile':{displayName:x=>x.id},'../domain/rides':{melbourneDate:x=>x},
  '../theme':{colors:{},fonts:{},MAX_CONTENT_WIDTH:640,space:{lg:20,xxl:48},type:{},rideColors:{}},'../data/saveMedia':{},'../data/sitePhotos':{},'../ui/ChatBits':{MediaTile:edge('MediaTile')},'../ui/ZoomablePhoto':{},
  '../ui/GallerySearchForm':{GallerySearchForm:edge('Search')},'../ui/primitives':{Button:edge('Button'),Card:pass,Choices:edge('Choices'),Screen:pass,Small:()=>null,Notice:edge('Notice')},'./sitePhotos':{WebsitePhotosRow:()=>null},'../domain/memberBookmarks':{},'../ui/SaveItemButton':{},'../ui/useSavedContent':{},
+ '../ui/useGalleryCurrentMedia':{},
 });
 const tick=async()=>{await new Promise(resolve=>setImmediate(resolve));flushSync(()=>{});await new Promise(resolve=>setImmediate(resolve));};
 function fixture(existingChat){
@@ -34,19 +35,20 @@ function fixture(existingChat){
  const photo={id:'photo-a',gallery:{caption:'a'},kind:'photo',authorId:'a',createdAt:'2026-12-03T00:00:00Z'};
  let club={mode:'demo',me:{id:'a',approval:'approved',status:'full',chapterId:'west'},data:{positions:[],members:[]},today:'2026-12-03'};
  let resolveRideChat,rejectRideChat;
- const chat={ready:true,blocks:[],reportedMessageIds:[],list:[],rideWall:async()=>({ride:{id:'ride-a',title:'ride-a',startsAt:'2026-12-01T00:00:00Z'},chatId:existingChat?'existing-chat':null,media:[photo]}),rideChat:id=>{calls.push(id);return new Promise((resolve,reject)=>{resolveRideChat=resolve;rejectRideChat=reject;});}};
+ const chat={ready:true,blocks:[],reportedMessageIds:[],galleryRemoval:{sessionKey:0},list:[],rideWall:async()=>({ride:{id:'ride-a',title:'ride-a',startsAt:'2026-12-01T00:00:00Z'},chatId:existingChat?'existing-chat':null,media:[photo]}),rideChat:id=>{calls.push(id);return new Promise((resolve,reject)=>{resolveRideChat=resolve;rejectRideChat=reject;});}};
  const root=createRoot(container());
  const render=()=>flushSync(()=>root.render(el(Club.Provider,{value:club},el(Chat.Provider,{value:chat},el(Nav.Provider,{value:navigation},opened?el(source.RideWallScreen,{navigation,route:{params:{rideId:'ride-a'}}}):null)))));
  render();
  return {navigations,calls,get:(kind,label)=>[...rendered.values()].find(c=>c.kind===kind&&(!label||c.label===label)),
   blur:()=>{focused=false;flushSync(()=>{for(const f of [...listeners.blur])f();});},
   ownerCycle:()=>{for(const id of ['b','a']){club={...club,me:{...club.me,id}};render();}},
+  session:()=>{chat.galleryRemoval={sessionKey:2};render();},
   approval:()=>{club={...club,me:{...club.me,approval:'suspended'}};render();},
   unmount:()=>{opened=false;render();},resolve:()=>resolveRideChat('created-chat'),reject:()=>rejectRideChat(new Error('late request failure')),end:()=>flushSync(()=>root.unmount()),
  };
 }
 (async()=>{
- for(const existing of [false,true])for(const reset of ['blur','ownerCycle','approval','unmount']){
+ for(const existing of [false,true])for(const reset of ['blur','ownerCycle','session','approval','unmount']){
   const f=fixture(existing);
   try{
    await tick();const retainedTile=f.get('MediaTile').onPress,retainedChat=f.get('Button','Ride chat').onPress;
@@ -55,7 +57,7 @@ function fixture(existingChat){
    assert.equal(f.navigations.length,0,`retained callbacks must not navigate after ${reset}`);
   }finally{f.end();await tick();}
  }
- for(const reset of ['blur','ownerCycle','approval','unmount'])for(const outcome of ['resolve','reject']){
+ for(const reset of ['blur','ownerCycle','session','approval','unmount'])for(const outcome of ['resolve','reject']){
   const f=fixture(false);
   try{await tick();f.get('Button','Ride chat').onPress();assert.equal(f.calls.length,1);f[reset]();f[outcome]();await tick();assert.equal(f.navigations.length,0);assert.ok(![...rendered.values()].some(c=>c.kind==='Notice'&&c.children==='late request failure'));}
   finally{f.end();await tick();}
@@ -65,5 +67,5 @@ function fixture(existingChat){
   try{await tick();f.get('Button','Ride chat').onPress();if(!existing)f.resolve();await tick();assert.deepEqual(f.navigations,[['Chat',{chatId:existing?'existing-chat':'created-chat'}]]);}
   finally{f.end();await tick();}
  }
- console.log('RideWall lifecycle cases passed: 8 retained callbacks, 8 pending outcomes, 2 current actions.');
+ console.log('RideWall lifecycle cases passed: 10 retained callbacks, 10 pending outcomes, 2 current actions.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

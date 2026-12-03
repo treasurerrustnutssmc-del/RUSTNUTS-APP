@@ -19,21 +19,36 @@ import { DemoBlockContext } from '../chat/demoBlockContext';
 import { DemoLendingReportsContext, useLendingHub } from '../lending/LendingHub';
 import { reportLendingDemo, resolveLendingDemo } from '../lending/lendingReports';
 import { createLendingLifecycle } from '../lending/lendingLifecycle';
+import { DemoGalleryModerationContext, useDemoReportRevision, useGalleryRemovalHub } from '../galleryRemovalContext';
+import { useLostPropertyHub } from '../lostPropertyHub';
+import { reportLostPropertyDemo, resolveLostPropertyDemo } from '../lostPropertyReports';
 
 export function DemoSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
   const { data, me, today, demoClearBio } = useClub();
   const lending = useLendingHub();
+  const lostProperty = useLostPropertyHub();
+  const reportHub = useGalleryRemovalHub();
+  useDemoReportRevision();
+  const galleryModeration = useContext(DemoGalleryModerationContext);
   // Seeded for the demo session's day, the same instant the club and the chats are built for.
-  const [social, setSocialState] = useState<act.SocialData>(() => demoSocialData(melbourneDate(demoSession.now().toISOString())));
+  const [socialData, setSocialState] = useState<Omit<act.SocialData, 'contentReports'>>(() => {
+    const { contentReports, ...seed } = demoSocialData(melbourneDate(demoSession.now().toISOString()));
+    if (contentReports.length) reportHub.reports.update(rows => [...rows, ...contentReports]);
+    return seed;
+  });
+  const social = { ...socialData, contentReports: reportHub.reports.get() };
   const gearReports=useSyncExternalStore(lending.subscribe,lending.demoReports,lending.demoReports);
+  const lostReports=useSyncExternalStore(lostProperty.subscribe,lostProperty.demoReports,lostProperty.demoReports);
   const [helpPostsRevision, setHelpPostsRevision] = useState(0);
   const [plansRevision, setPlansRevision] = useState(0);
   const currentMember = useRef(me);
-  const socialRef = useRef(social);
+  const socialRef = useRef(socialData);
   const setSocial=(next:act.SocialData)=>{
-    socialRef.current=next;setSocialState(next);
+    const { contentReports, ...nextData } = next;
+    socialRef.current=nextData;setSocialState(nextData);
+    reportHub.reports.update(() => contentReports);
   };
-  useLayoutEffect(()=>{currentMember.current=me;socialRef.current=social;},[me,social]);
+  useLayoutEffect(()=>{currentMember.current=me;socialRef.current=socialData;},[me,socialData]);
   const allDemoBlocks = useContext(DemoBlockContext);
   const [lendingAuthority]=useState(createLendingLifecycle);
   useEffect(()=>()=>lendingAuthority.invalidate(),[lendingAuthority]);
@@ -42,9 +57,9 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
   let reportGuard:()=>void;try{reportGuard=lendingAuthority.capture();}catch(error){reportGuard=()=>{throw error;};}
   const lendingCurrent=useRef({me,data,today,blocks:allDemoBlocks});
   useLayoutEffect(()=>{lendingCurrent.current={me,data,today,blocks:allDemoBlocks};},[me,data,today,allDemoBlocks]);
-  const ctx = (): act.SocialCtx => ({ social, club: data, me, today, blocks: allDemoBlocks, now: demoSession.now().toISOString() });
-  const planAccess = (): PlanAccess => ({ me, members:data.members,blocks:allDemoBlocks,reports:social.contentReports.filter(r=>r.reporterId===me?.id&&!r.resolvedAt) });
-  const updatePlans = (store: ReturnType<typeof emptyPlanStore>) => { const next = {...socialRef.current,informalPlans:store}; socialRef.current=next;setSocial(next);setPlansRevision(v=>v+1); };
+  const ctx = (): act.SocialCtx => ({ social: { ...socialRef.current, contentReports: reportHub.reports.get() }, club: data, me, today, blocks: allDemoBlocks, now: demoSession.now().toISOString() });
+  const planAccess = (): PlanAccess => ({ me, members:data.members,blocks:allDemoBlocks,reports:reportHub.reports.get().filter(r=>r.reporterId===me?.id&&!r.resolvedAt) });
+  const updatePlans = (store: ReturnType<typeof emptyPlanStore>) => { const next = {...socialRef.current,informalPlans:store,contentReports:reportHub.reports.get()};setSocial(next);setPlansRevision(v=>v+1); };
   // Kept the same between renders, so a screen that loads on change doesn't load forever.
   // Like the database: nothing from anyone you've blocked.
   const notApproved = memberProblem(me) !== null;
@@ -174,21 +189,39 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
     answerInvite: async (input) => setSocial(act.answerInvite(ctx(), input)),
     archiveInvite: async (id) => setSocial(act.archiveInvite(ctx(), id)),
     // Member content rules
-    myOpenReports: act.myOpenContentReports(me?.id, {...social,contentReports:[...social.contentReports,...gearReports]}),
+    myOpenReports: act.myOpenContentReports(me?.id, {...social,contentReports:[...social.contentReports,...gearReports,...lostReports]}),
     reportContent: async (kind, targetId, reason) => {
       if(kind==='lending_item') {
         reportGuard();const current=lendingCurrent.current;
         const contentReports=reportLendingDemo({me:current.me,members:current.data.members,authIds:current.data.members.map(m=>m.id),blocks:current.blocks,reports:[],today:current.today},lending.state,lending.demoReports(),targetId,reason,demoSession.now().toISOString(),newClientRef());
         lending.saveDemoReports(contentReports);return;
       }
+      if(kind==='lost_property') {
+        reportGuard();const current=lendingCurrent.current;
+        const contentReports=reportLostPropertyDemo({me:current.me,data:current.data,blocks:current.blocks,reports:[],now:demoSession.now().toISOString()},lostProperty.state,lostProperty.demoReports(),targetId,reason,demoSession.now().toISOString(),newClientRef());
+        lostProperty.saveDemoReports(contentReports);return;
+      }
       setSocial(act.reportContent(ctx(), kind, targetId, reason).social);
     },
-    contentReports: async () => act.contentReportsFor(me,{...social,contentReports:[...social.contentReports,...lending.demoReports()]},data).map(lending.boardReport),
+    contentReports: async () => act.contentReportsFor(me,{...socialRef.current,contentReports:[...reportHub.reports.get(),...lending.demoReports(),...lostProperty.demoReports()]},data).map(r => {
+      const { id, kind, targetId, authorId, reporterId, reason, snapshot, createdAt, resolvedAt, resolvedBy, outcome } = r;
+      return lostProperty.boardReport(lending.boardReport({ id, kind, targetId, authorId, reporterId, reason, snapshot, createdAt, resolvedAt, resolvedBy, outcome }));
+    }),
     resolveContentReport: async (id, remove) => {
+      if (reportHub.reports.get().some(r => r.id === id && r.kind === 'gallery_media')) {
+        reportGuard();
+        if (!galleryModeration) throw new Error('Gallery requests are unavailable.');
+        galleryModeration.resolve(id, remove, reportGuard); return;
+      }
       if(lending.demoReports().some(r=>r.id===id)) {
         reportGuard();const current=lendingCurrent.current;
         const contentReports=resolveLendingDemo(current.me,current.data,lending.demoReports(),lending.state,id,remove,demoSession.now().toISOString());
         lending.saveDemoReports(contentReports);return;
+      }
+      if(lostProperty.demoReports().some(r=>r.id===id)) {
+        reportGuard();const current=lendingCurrent.current;
+        const contentReports=resolveLostPropertyDemo(current.me,current.data,lostProperty.demoReports(),lostProperty.state,id,remove,demoSession.now().toISOString());
+        lostProperty.saveDemoReports(contentReports);return;
       }
       const result = act.resolveContentReport(ctx(), id, remove);
       setSocial(result.social);

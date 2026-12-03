@@ -1,0 +1,18 @@
+[
+  { "name": "Buddy request: explicit guest consent and current selection create a request", "as": null, "action": "guestRideBuddyRequest", "allowed": true },
+  { "name": "Buddy request: missing explicit guest consent is refused", "as": null, "action": "guestRideBuddyRequest", "consent": false, "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy request: an official-start guest without a selected meetup is refused", "as": null, "action": "guestRideBuddyRequest", "joined": false, "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy request: a stale selection cannot create an introduction", "as": null, "action": "guestRideBuddyRequest", "staleSelection": true, "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy retry: the same request preserves one unchanged introduction", "as": null, "action": "guestRideBuddyRetry", "allowed": true },
+  { "name": "Buddy retry: a request key cannot be reused with the new selection", "as": null, "action": "guestRideBuddyRetry", "changedSelection": true, "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy confirm: requested then offered then organiser-confirmed supports name-only introduction", "as": "torque", "action": "guestRideBuddyConfirm", "allowed": true },
+  { "name": "Buddy confirm: an organiser cannot skip the host offer", "as": "torque", "action": "guestRideBuddyConfirm", "beforeOffer": true, "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy offer: an ordinary member who is not the selected host is refused", "as": "gravel", "action": "guestRideBuddyOffer", "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy offer: approved Family cannot offer", "as": "josh", "action": "guestRideBuddyOffer", "actorApproval": "approved", "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy confirm: an ordinary member cannot confirm the host offer", "as": "gravel", "action": "guestRideBuddyConfirm", "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy confirm: approved Family cannot confirm the host offer", "as": "josh", "action": "guestRideBuddyConfirm", "actorApproval": "approved", "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy offer: the selected host must give explicit consent", "as": "spanner", "action": "guestRideBuddyOffer", "consent": false, "allowed": false, "refusal": "This introduction is unavailable." },
+  { "name": "Buddy cancel: the guest ends a confirmed introduction and terminal retries never revive it", "as": null, "action": "guestRideBuddyCancel", "allowed": true },
+  { "name": "Buddy selection: an RSVP change ends confirmation and old request retry stays ended", "as": null, "action": "guestRideBuddySelectionChange", "allowed": true },
+  { "name": "Buddy slot: one host cannot offer a second simultaneous introduction", "as": "spanner", "action": "guestRideBuddySlot", "allowed": false, "refusal": "This introduction is unavailable." }
+]

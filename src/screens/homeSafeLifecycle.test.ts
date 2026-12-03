@@ -202,6 +202,7 @@ const { DemoClubProvider }: typeof import('../data/DemoClubProvider') = req('../
 const { LiveClubProvider }: typeof import('../data/LiveClubProvider') = req('../data/LiveClubProvider');
 const { ChatProvider }: typeof import('../data/chat/ChatProvider') = req('../data/chat/ChatProvider');
 const { LendingHubProvider }: typeof import('../data/lending/LendingHub') = req('../data/lending/LendingHub');
+const { LostPropertyHubProvider }: typeof import('../data/lostPropertyHub') = req('../data/lostPropertyHub');
 const { HomeSafeProvider }: typeof import('../data/HomeSafeProvider') = req('../data/HomeSafeProvider');
 
 const firstClock = '2026-12-03T10:07:08.000Z';
@@ -301,7 +302,7 @@ function fixture(isLive = false, duplicateRoadName?: string) {
 
   const root = createRoot(container());
   const render = () => flushSync(() => {
-    root.render(el(LendingHubProvider, null, el(isLive ? LiveClubProvider : DemoClubProvider, null, el(SourceProjection))));
+    root.render(el(LendingHubProvider, null, el(LostPropertyHubProvider, null, el(isLive ? LiveClubProvider : DemoClubProvider, null, el(SourceProjection)))));
   });
   render();
   if (!isLive) flushSync(() => club.signInAs('m-torque'));

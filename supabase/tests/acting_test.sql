@@ -1015,6 +1015,7 @@ insert into positions_readers (name, why) values
   ('close_lapsed_acting', 'the lazy close, a writer'),
   ('check_covers', 'the covers trigger reads the covered row as stored'),
   ('on_position_end', 'the ending trigger, a writer'),
+  ('lock_guest_buddy_sources', 'locks stored seats and their covers against concurrent changes; authority is then checked through the current-role views'),
   ('has_carried_nec_vote', 'history: who held a seat when a vote carried'),
   ('acting_cap', 'a run''s start, from ended rows (Task 4)'),
   ('acting_needs_vote', 'when the President seat fell empty, from ended rows (Task 4)'),

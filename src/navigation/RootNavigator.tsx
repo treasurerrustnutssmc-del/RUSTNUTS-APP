@@ -23,6 +23,7 @@ import { TopicInfoScreen, TopicsScreen } from '../screens/chatTopics';
 import { ChatPeopleScreen, SeenByScreen } from '../screens/chatSeen';
 import { NewPollScreen, PollVotesScreen } from '../screens/chatPolls';
 import { MediaViewerScreen, PhotosScreen, RideWallScreen } from '../screens/photos';
+import { MyGalleryRemovalRequestsScreen, RequestGalleryRemovalScreen, ReviewGalleryRemovalScreen } from '../screens/galleryRemoval';
 import { PickWebsitePhotoScreen, WebsitePhotosScreen } from '../screens/sitePhotos'; // club photos on the website
 import { EditBikeScreen, EditContactScreen, EditProfileScreen, MeScreen } from '../screens/me';
 import { SavedItemsScreen, SavedMessageScreen } from '../screens/savedItems';
@@ -31,6 +32,7 @@ import { MyRideJobsScreen } from '../screens/myRideJobsScreen';
 import { AvailabilityScreen } from '../screens/availability';
 import { RideJobsScreen } from '../screens/rideJobs';
 import { AfterRideScreen } from '../screens/afterRideScreen';
+import { LostPropertyScreen } from '../screens/lostPropertyScreen';
 import { AlbumSlideshowScreen } from '../screens/albumSlideshowScreen';
 import { MaintenanceExportScreen } from '../screens/maintenanceExportScreen';
 import { ServiceRemindersScreen } from '../screens/serviceReminders';
@@ -347,6 +349,12 @@ function AfterRideRoute({ route, navigation }: RootScreen<'AfterRide'>) {
     onAlbum={rideId => navigation.navigate('RideWall', { rideId })}
     onRoute={routeId => navigation.navigate('Route', { routeId })}
     onRideJobs={rideId => navigation.navigate('RideJobs', { rideId })}
+    onLostProperty={rideId => navigation.navigate('LostProperty', { rideId })}
+    onBack={() => navigation.goBack()} />;
+}
+function LostPropertyRoute({ route, navigation }: RootScreen<'LostProperty'>) {
+  return <LostPropertyScreen rideId={route.params.rideId}
+    onMember={memberId => navigation.navigate('MemberDetail', { memberId })}
     onBack={() => navigation.goBack()} />;
 }
 function AlbumSlideshowRoute({ route, navigation }: RootScreen<'AlbumSlideshow'>) {
@@ -542,6 +550,7 @@ export function RootNavigator() {
             <Stack.Screen name="RideDaySheet" component={RideDaySheetScreen} options={{ title: 'Ride day sheet' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="RideJobs" component={RideJobsScreen} options={{ title: 'Ride jobs' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="AfterRide" component={AfterRideRoute} options={{ title: 'After the ride' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="LostProperty" component={LostPropertyRoute} options={{ title: 'Lost & found' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditBriefing" component={EditBriefingScreen} options={{ title: 'Edit briefing' }} />
             <Stack.Screen name="PlanRide" component={PlanRideScreen} options={{ title: 'Plan the ride' }} />
             <Stack.Screen name="CallRide" component={CallRideScreen} options={{ title: 'Ride’s off or postponed' }} />
@@ -612,6 +621,9 @@ export function RootNavigator() {
             <Stack.Screen name="ChatPeople" component={ChatPeopleScreen} options={{ title: 'People' }} />
             <Stack.Screen name="ChatReports" component={ChatReportsScreen} options={{ title: 'Reports' }} />
             <Stack.Screen name="Photos" component={PhotosScreen} options={{ title: 'Photos' }} />
+            <Stack.Screen name="RequestGalleryRemoval" component={RequestGalleryRemovalScreen} options={{ title: 'Request removal' }} />
+            <Stack.Screen name="MyGalleryRemovalRequests" component={MyGalleryRemovalRequestsScreen} options={{ title: 'My removal requests' }} />
+            <Stack.Screen name="ReviewGalleryRemoval" component={ReviewGalleryRemovalScreen} options={{ title: 'Review gallery request' }} />
             <Stack.Screen name="AddToGallery" component={AddToGalleryScreen} options={{ title: 'Add to the gallery' }} />
             <Stack.Screen name="RideWall" component={RideWallScreen} options={{ title: 'Ride album', ...twoLineHeader }} />
             <Stack.Screen name="AlbumSlideshow" component={AlbumSlideshowRoute} options={{ title: 'Photo slideshow' }} getId={({ params }) => params.rideId} />

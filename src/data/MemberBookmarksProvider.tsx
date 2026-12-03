@@ -54,7 +54,7 @@ function SavedSession({ children, records }: { children: React.ReactNode; record
     const gallery = media.map(savedGallerySource).filter((item): item is GalleryItem => item !== null);
     return { me: current.me, sources: { club: current.data, conversations, messages, gallery, today: current.today,
       listings: socials.listings, reportedListingIds: socials.myOpenReports.filter(report => report.kind === 'listing').map(report => report.targetId),
-      blocks, reportedMessageIds: chats.reportedMessageIds } };
+      blocks, reportedMessageIds: chats.reportedMessageIds, reportedGalleryIds: chats.reportedGalleryIds } };
   }, []);
   const getApi = useCallback(() => club.isDemo ? createDemoBookmarksApi(records, readDemoSources) : createBookmarksApi(async (name, args) => {
     const result = await (supabase() as unknown as SupabaseClient).rpc(name, args);
@@ -74,7 +74,7 @@ function SavedSession({ children, records }: { children: React.ReactNode; record
     const api = getApi();
     return readSavedContent(ref, api.resolve, api.content, versionId);
   }, [getApi]);
-  const sourceKey = `${chat.blocks.map(block => `${block.blockerId}:${block.blockedId}`).join('|')}#${chat.reportedMessageIds.join('|')}#${chat.list.map(row => `${row.conversation.id}:${row.conversation.memberIds.join(',')}:${row.last?.id}:${row.last?.body}:${row.last?.removed}`).join('|')}`;
+  const sourceKey = `${chat.galleryRevision}#${chat.blocks.map(block => `${block.blockerId}:${block.blockedId}`).join('|')}#${chat.reportedMessageIds.join('|')}#${chat.list.map(row => `${row.conversation.id}:${row.conversation.memberIds.join(',')}:${row.last?.id}:${row.last?.body}:${row.last?.removed}`).join('|')}`;
   useEffect(() => {
     if (club.me?.approval === 'approved') void refresh();
     else controller.reset();

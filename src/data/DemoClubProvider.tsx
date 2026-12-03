@@ -6,6 +6,7 @@ import * as Crypto from 'expo-crypto';
 import { createMaintenanceDemoStore } from './bikeMaintenanceDemo';
 import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
 import { useLendingHub } from './lending/LendingHub';
+import { useLostPropertyHub } from './lostPropertyHub';
 import { melbourneDate } from '../domain/rides';
 import { accessLevel } from '../domain/access';
 import { settleActing } from '../domain/acting'; // Acting roles
@@ -36,9 +37,11 @@ import * as acting from './actingActions'; // Acting roles
 import { assertHomeSafeCurrent, createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from './homeSafeLifetime';
 import { useClubToday } from './useClubToday';
 import { listGuestCharityEvents } from './guestCharityApi';
+import { createDemoGuestPassSource, DemoGuestPassSource } from './demoGuestPassSource';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
+  const lostProperty = useLostPropertyHub();
   const [maintenance] = useState(() => createMaintenanceDemoStore({
     sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
     newId: Crypto.randomUUID, now: () => demoSession.now().toISOString(),
@@ -56,6 +59,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const reviewing = appMode.reviewing();
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
   const [homeSafe] = useState(() => createDemoHomeSafeLifetime(raw.members.find(m => m.id === meId) ?? null, raw.members));
+  const [guestPassSource] = useState(() => createDemoGuestPassSource(raw));
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -67,9 +71,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     setMeId(id);
   };
   const setData = (next: React.SetStateAction<ClubData>) => {
-    // Functional updates here change only a bio or notification preferences.
-    if (typeof next !== 'function') homeSafe.updateMembers(next.members);
-    publishData(next);
+    // Commit once, before observers or React rendering: persona filtering must never
+    // look like the removal of a booking/host, and batched updates cannot erase a transition.
+    const accepted = typeof next === 'function' ? next(guestPassSource.read()) : next;
+    homeSafe.updateMembers(accepted.members);
+    latest.current = accepted;
+    publishData(accepted);
+    guestPassSource.publish(accepted);
   };
   // The routes' GPX files, by route id, apart from the club data as the database keeps them.
   const routeFiles = useRef(new Map(Object.entries(DEMO_ROUTE_GPX)));
@@ -78,6 +86,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   // Acting roles: the club as it stands today, a stint past its until date ended. Every action,
   // guard and screen reads these rows, so writing them back is the demo's lazy close.
   const data = useMemo(() => settleActing(raw, today), [raw, today]);
+  useLayoutEffect(() => { guestPassSource.publish(data); }, [data, guestPassSource]);
 
   const me = useMemo(() => data.members.find((m) => m.id === meId) ?? null, [data.members, meId]);
   const level = accessLevel(me, data.positions);
@@ -98,7 +107,6 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   };
   const keep = (next: ClubData, erasedOwner?: string) => {
     if (erasedOwner) homeSafe.erase(erasedOwner);
-    latest.current = next;
     setData(next);
   };
   const refresh = useCallback(async () => {}, []);
@@ -131,6 +139,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       const next = act.deleteMyAccount(current);
       maintenance.eraseOwner(current.me!.id);
       lending.eraseAccount(current.me!.id);
+      lostProperty.eraseAccount(current.me!.id);
       keep(next, current.me!.id);
       await value.signOut();
     },
@@ -485,5 +494,5 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}>{children}</DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>{children}</DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

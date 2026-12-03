@@ -112,6 +112,10 @@ import { helpPostFromRow, helpPostPageFromJson, helpPostQueryArgs, helpPostSaveA
 import { reportLendingLive } from '../lending/lendingReports';
 import { lendingTransport } from '../lending/lendingLive';
 import { useLendingHub } from '../lending/LendingHub';
+import { useLostPropertyHub } from '../lostPropertyHub';
+import { reportLostPropertyLive } from '../lostPropertyReports';
+import { myRideJobsTransport } from '../myRideJobsLive';
+import { useChat } from '../chat/chatContext';
 
 /** A content report as content_reports() hands it over. */
 interface ContentReportJson {
@@ -146,7 +150,9 @@ async function call(fn: string, args: Record<string, unknown>): Promise<unknown>
 }
 
 export function LiveSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
+  const chat = useChat();
   const lending = useLendingHub();
+  const lostProperty = useLostPropertyHub();
   const { me, data: club, today } = useClub();
   const [ready, setReady] = useState(false);
   const [helpPostsRevision, setHelpPostsRevision] = useState(0);
@@ -523,7 +529,8 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
       await load().catch(() => undefined);
     },
     // Member content rules
-    myOpenReports,
+    myOpenReports: [...myOpenReports.filter(r => r.kind !== 'gallery_media'),
+      ...chat.reportedGalleryIds.map(targetId => ({ kind: 'gallery_media' as const, targetId }))],
     reportContent: async (kind, targetId, reason) => {
       if(kind==='lending_item') {
         refuse(memberProblem(me));const current=planOwner();
@@ -536,6 +543,19 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
           const fresh=mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id}));
           setMyOpenReports(fresh.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?fresh:[...fresh,{kind:'lending_item',targetId}]);
         }catch{/* Keep the confirmed target hidden until a later successful refresh. */}
+        return;
+      }
+      if(kind==='lost_property') {
+        refuse(memberProblem(me));const current=planOwner();
+        const guard=()=>{if(!current())throw new Error('Your account changed. Reopen Lost property.');};
+        await reportLostPropertyLive({auth:db().auth,transport:(token,valid)=>myRideJobsTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,valid)},me!,current,targetId,reason);guard();
+        setMyOpenReports(prior=>prior.some(r=>r.kind==='lost_property'&&r.targetId===targetId)?prior:[...prior,{kind:'lost_property',targetId}]);lostProperty.changed();
+        // Confirmation already hides this notice; an optional queue refresh cannot undo it.
+        try {
+          const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];guard();
+          const fresh=mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id}));
+          setMyOpenReports(fresh.some(r=>r.kind==='lost_property'&&r.targetId===targetId)?fresh:[...fresh,{kind:'lost_property',targetId}]);
+        }catch{/* Keep the confirmed hide until a later successful refresh. */}
         return;
       }
       if(kind==='informal_plan'){
@@ -552,12 +572,18 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
     },
     contentReports: async () => {
       if (!approved) return [];
-      return (((await call('content_reports', {})) ?? []) as ContentReportJson[]).map(toContentReport);
+      const current = planOwner();
+      const rows = await planCall('content_reports', {}, current);
+      if (!current()) throw new Error('Your account changed. Open the reports again.');
+      return ((rows ?? []) as ContentReportJson[]).map(toContentReport);
     },
     resolveContentReport: async (id, remove) => {
       const current=planOwner();await planCall('resolve_content_report', { p_report: id, p_remove: remove },current);
       if(!current())throw new Error('Your account changed. Open the reports again.');
       lending.changed();
+      lostProperty.changed();
+      chat.invalidateGallery();
+      await chat.refresh();
       setHelpPostsRevision(v => v + 1);
       setPlansRevision(v => v + 1);
       await load();

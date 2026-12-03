@@ -21,7 +21,8 @@ export function saveName(kind: 'photo' | 'video', path: string, createdAt: strin
   return `rustnuts-${createdAt.slice(0, 10)}-${id.replace(/[^a-z0-9]/gi, '').slice(0, 8)}.${ending(kind, path)}`;
 }
 
-export async function saveToPhone(source: MediaSource, item: { kind: 'photo' | 'video'; path: string; createdAt: string; id: string }): Promise<void> {
+export async function saveToPhone(source: MediaSource, item: { kind: 'photo' | 'video'; path: string; createdAt: string; id: string }, guard: () => void = () => {}): Promise<void> {
+  guard();
   const name = saveName(item.kind, item.path, item.createdAt, item.id);
   // The demo's own pictures: a number on phones, an object with a uri on the web.
   const bundled = source as unknown as { uri?: string };
@@ -29,9 +30,11 @@ export async function saveToPhone(source: MediaSource, item: { kind: 'photo' | '
     typeof source === 'string' ? source
     : typeof bundled === 'object' && bundled?.uri ? bundled.uri
     : (await Asset.fromModule(source as number).downloadAsync()).localUri ?? null;
+  guard();
   if (!url) throw new SaveProblem('That one couldn’t be saved. Try again.');
   if (Platform.OS === 'web') {
     const blob = await (await fetch(url)).blob();
+    guard();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -40,14 +43,17 @@ export async function saveToPhone(source: MediaSource, item: { kind: 'photo' | '
     return;
   }
   if (!(await Sharing.isAvailableAsync())) throw new SaveProblem('This phone can’t save from the app. Try again after an update.');
+  guard();
   let local: string;
   if (url.startsWith('file:')) {
     local = url;
   } else {
     const file = await File.downloadFileAsync(url, new File(Paths.cache, name), { idempotent: true });
+    guard();
     local = file.uri;
   }
   const mov = /\.mov$/i.test(name);
+  guard();
   await Sharing.shareAsync(local, {
     mimeType: item.kind === 'video' ? (mov ? 'video/quicktime' : 'video/mp4') : 'image/jpeg',
     UTI: item.kind === 'video' ? (mov ? 'com.apple.quicktime-movie' : 'public.mpeg-4') : 'public.jpeg',

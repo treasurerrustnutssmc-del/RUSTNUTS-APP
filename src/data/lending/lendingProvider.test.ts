@@ -75,8 +75,8 @@ test('actual same-user token refresh preserves the source scope and already capt
 test('actual demo deletion erases lending only after successful account validation',async()=>{
   const source=readFileSync(new URL('../DemoClubProvider.tsx',import.meta.url),'utf8');const body=source.match(/deleteMyAccount: async \(\) => \{([\s\S]*?)\n    \},/)![1];
   const compiled=ts.transpileModule(`async function run(){${body}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const execute=new Function('act','fresh','maintenance','lending','keep','value',`${compiled};return run();`);const calls:string[]=[];
-  const invoke=(fail:boolean)=>execute({deleteMyAccount:()=>{if(fail)throw new Error('Step down first');calls.push('validated');return{};}},()=>({me:{id:'owner'}}),{eraseOwner:()=>calls.push('maintenance')},{eraseAccount:(id:string)=>calls.push(`lending:${id}`)},()=>calls.push('published'),{signOut:async()=>calls.push('signout')});
+  const execute=new Function('act','fresh','maintenance','lending','keep','value','lostProperty',`${compiled};return run();`);const calls:string[]=[];
+  const invoke=(fail:boolean)=>execute({deleteMyAccount:()=>{if(fail)throw new Error('Step down first');calls.push('validated');return{};}},()=>({me:{id:'owner'}}),{eraseOwner:()=>calls.push('maintenance')},{eraseAccount:(id:string)=>calls.push(`lending:${id}`)},()=>calls.push('published'),{signOut:async()=>calls.push('signout')},{eraseAccount() {}});
   await assert.rejects(invoke(true),/Step down/);assert.deepEqual(calls,[]);await invoke(false);assert.deepEqual(calls,['validated','maintenance','lending:owner','published','signout']);
 });
 function liveDeletionFixture() {
@@ -111,6 +111,7 @@ function liveDeletionFixture() {
         signOutErased: async (_actor: string, guard: () => void, _auth: unknown, done: () => void) => { guard(); done(); return 'cleared'; },
       }),
       lending: { eraseAccount: (id: string) => calls.push(`erased:${id}`) },
+      lostProperty: { eraseAccount() {} },
       homeSafe: { erase: (id: string) => calls.push(`lifetime-erased:${id}`) },
       clubCache: { clearFor: async (id: string) => { calls.push(`cache:${id}`); return true; } },
       latest: { current: 0 }, knownPrefs: { current: null }, showing: { current: 'owner' }, onSavedCopy: { current: false },

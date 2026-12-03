@@ -1451,8 +1451,14 @@ function GroupColour({ picked, automatic, canChange, busy, onPick }: {
   );
 }
 
-export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
-  const { data } = useClub();
+export function ChatReportsScreen(props: RootScreen<'ChatReports'>) {
+  const { mode, me, data } = useClub(); const chat = useChat();
+  const scope = JSON.stringify([mode, me?.id, me?.approval, me?.status, data.positions, chat.galleryRemoval.sessionKey]);
+  return <ChatReportsContent key={scope} {...props} />;
+}
+
+function ChatReportsContent({ navigation }: RootScreen<'ChatReports'>) {
+  const { data, me, mode } = useClub();
   const chat = useChat();
   // A report's chat opens for the board unless it's private: a private chat, a group, or a topic in one.
   const openable = (c: ReportView['conversation']): boolean => {
@@ -1464,50 +1470,51 @@ export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
   // Member content rules: reports of listings, build updates, nominations, workshops and profiles
   const [posts, setPosts] = useState<ContentReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(
-    () =>
-      Promise.all([chat.reports(), social.contentReports().catch(() => [] as ContentReport[])]).then(
-        ([a, b]) => {
-          setReports(a);
-          setPosts(b);
-        },
-        (e: Error) => setError(e.message),
-      ),
-    [chat, social.contentReports], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  useEffect(() => {
-    let live = true;
-    Promise.all([chat.reports(), social.contentReports().catch(() => [] as ContentReport[])]).then(
-      ([a, b]) => {
-        if (!live) return;
-        setReports(a);
-        setPosts(b);
-      },
-      (e: Error) => live && setError(e.message),
-    );
-    return () => {
-      live = false;
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const name = (id: string) => chatMemberName(data.members.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' });
-  const deal = async (id: string, remove: boolean) => {
+  const [busy, setBusy] = useState(false); const deciding = useRef(false);
+  const latest = useRef({ chat, social });
+  useLayoutEffect(() => { latest.current = { chat, social }; }, [chat, social]);
+  const generation = useRef(0);
+  const [queueGuard, setQueueGuard] = useState<() => void>(() => () => { throw new Error('Loading reports.'); });
+  const load = useCallback(async () => {
+    const epoch = ++generation.current; setReports(null); setPosts(null); setError(null);
     try {
+      const owner = latest.current.chat.galleryRemoval.begin();
+      const guard = () => { owner(); if (epoch !== generation.current) throw new Error('Open the reports again.'); };
+      const [a, b] = await Promise.all([latest.current.chat.reports(), latest.current.social.contentReports()]);
+      guard(); setReports(a); setPosts(b); setQueueGuard(() => guard);
+    } catch (e) { if (epoch === generation.current) setError(e instanceof Error ? e.message : 'Reports couldn’t be loaded. Try again.'); }
+  }, []);
+  const reportScope = JSON.stringify([mode, me?.id, me?.approval, me?.status, data.positions, chat.galleryRemoval.sessionKey, chat.galleryRevision]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { generation.current++; setReports(null); setPosts(null); setError(null); };
+  }, [load, reportScope])); // eslint-disable-line react-hooks/exhaustive-deps -- Authority/source changes must invalidate the focused queue.
+  const name = (id: string | null) => chatMemberName(data.members.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' });
+  const deal = async (id: string, remove: boolean) => {
+    if (deciding.current) return; deciding.current = true; setBusy(true);
+    try {
+      queueGuard();
       await chat.resolveReport(id, remove);
+      queueGuard();
       await load();
     } catch (e) {
-      setError((e as Error).message);
-    }
+      try { queueGuard(); setError((e as Error).message); } catch { /* stale queue */ }
+    } finally { deciding.current = false; setBusy(false); }
   };
   const dealPost = async (id: string, remove: boolean) => {
+    if (deciding.current) return; deciding.current = true; setBusy(true);
     try {
+      queueGuard();
       await social.resolveContentReport(id, remove);
+      queueGuard();
       await load();
     } catch (e) {
-      setError((e as Error).message);
-    }
+      try { queueGuard(); setError((e as Error).message); } catch { /* stale queue */ }
+    } finally { deciding.current = false; setBusy(false); }
   };
   // Where Open goes for a reported post: the listing, the build, the award, the workshop or the member.
   const openPost = (r: ContentReport): (() => void) | null => {
+    if (r.kind === 'gallery_media') return () => { try { queueGuard(); navigation.navigate('ReviewGalleryRemoval', { reportId: r.id }); } catch { /* stale queue */ } };
     if (r.kind === 'listing') return () => navigation.navigate('Listing', { listingId: r.targetId });
     if (r.kind === 'mechanic') return () => navigation.navigate('Mechanic', { mechanicId: r.targetId });
     if (r.kind === 'profile') return () => navigation.navigate('MemberDetail', { memberId: r.targetId });
@@ -1515,6 +1522,7 @@ export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
       const u = social.buildUpdates.find((x) => x.id === r.targetId);
       return u ? () => navigation.navigate('BuildThread', { bikeId: u.bikeId }) : null;
     }
+    if (r.kind !== 'nomination') return null;
     const n = social.nominations.find((x) => x.id === r.targetId);
     return n ? () => navigation.navigate('Award', { awardId: n.awardId }) : null;
   };
@@ -1522,8 +1530,9 @@ export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
   return (
     <Screen onRefresh={load}>
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {!loaded ? <Small>Loading…</Small> : null}
-      {loaded && reports.length === 0 && posts.length === 0 ? <Notice tone="ok" title="All clear">No reports waiting.</Notice> : null}
+      {error ? <Button label="Retry" kind="secondary" onPress={load} /> : null}
+      {!loaded && !error ? <Small>Loading…</Small> : null}
+      {loaded && !error && reports.length === 0 && posts.length === 0 ? <Notice tone="ok" title="All clear">No reports waiting.</Notice> : null}
       {posts?.map((r) => {
         const open = openPost(r);
         const what = r.kind === 'profile' ? 'Profile' : REPORT_KIND_LABEL[r.kind];
@@ -1545,11 +1554,12 @@ export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
               label="Remove it"
               confirmLabel="Yes, remove it"
               icon="trash-outline"
-              confirmNote={r.kind === 'profile' ? 'Clears their bio. Suspending their access is under Manage member.' : 'Takes it down for everyone.'}
+              confirmNote={r.kind === 'gallery_media' ? 'It leaves the gallery, and the website if it’s there.' : r.kind === 'profile' ? 'Clears their bio. Suspending their access is under Manage member.' : 'Takes it down for everyone.'}
+              disabled={busy}
               onConfirm={() => dealPost(r.id, true)}
             />
-            <Button label="Leave it up" kind="secondary" onPress={() => dealPost(r.id, false)} />
-            {open ? <Button label={`Open the ${what.toLowerCase()}`} kind="quiet" icon="open-outline" onPress={open} /> : null}
+            <Button label="Leave it up" kind="secondary" disabled={busy} onPress={() => dealPost(r.id, false)} />
+            {open ? <Button label={r.kind === 'gallery_media' ? 'View item' : `Open the ${what.toLowerCase()}`} kind="quiet" icon="open-outline" disabled={busy} onPress={open} /> : null}
           </Card>
         );
       })}
@@ -1573,8 +1583,8 @@ export function ChatReportsScreen({ navigation }: RootScreen<'ChatReports'>) {
               Reported by {name(r.reporterId)}
               {r.reason ? `: “${r.reason}”` : ''}
             </Small>
-            <ConfirmButton label="Remove the message" confirmLabel="Yes, remove it" icon="trash-outline" onConfirm={() => deal(r.id, true)} />
-            <Button label="Leave it up" kind="secondary" onPress={() => deal(r.id, false)} />
+            <ConfirmButton label="Remove the message" confirmLabel="Yes, remove it" icon="trash-outline" disabled={busy} onConfirm={() => deal(r.id, true)} />
+            <Button label="Leave it up" kind="secondary" disabled={busy} onPress={() => deal(r.id, false)} />
             {/* The board dealing with a private chat or group (or a group's topic) isn't in it. */}
             {openable(r.conversation) ? (
               <Button label="Open the chat" kind="quiet" icon="chatbubbles-outline" onPress={() => navigation.navigate('Chat', { chatId: r.conversation.id })} />

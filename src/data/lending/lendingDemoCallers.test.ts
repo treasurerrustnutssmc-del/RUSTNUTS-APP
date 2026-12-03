@@ -10,6 +10,8 @@ import type { ChatContextValue } from '../chat/chatContext';
 import { createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from '../homeSafeLifetime';
 import type { ContentReport } from '../../domain/reports';
 import { createLendingHubState } from './lendingHubState';
+import { createLostPropertyHub } from '../lostPropertyHubState';
+import { createGalleryRemovalHub } from '../galleryRemovalContext';
 const now='2026-12-03T00:00:00Z';
 function fixture(){
   let data=buildDemoData(new Date(now));data={...data,members:data.members.map(m=>({...m,postingRulesAcceptedOn:'2026-12-03'}))};let me=data.members.find(m=>m.id==='m-spanner')!;let blocks:any[]=[];
@@ -19,6 +21,11 @@ function fixture(){
     lifetime.select(id);
   };
   const hub=createLendingHubState({now:()=>now,newId:()=> 'generated',sha256:async s=>createHash('sha256').update(s).digest('hex')});
+  const instant=new Date(now);const lostProperty=createLostPropertyHub(()=>instant);
+  const galleryHub=createGalleryRemovalHub();
+  const galleryContext={useGalleryRemovalHub:()=>galleryHub,useDemoReportRevision:()=>galleryHub.revision(),
+    DemoGalleryModerationContext:{Provider:'gallery'},
+    useGalleryRemovalCapability:(_owner:unknown,api:unknown,begin:unknown)=>({...api as object,begin,resume:()=>null})};
   const source=readFileSync(new URL('../social/DemoSocialProvider.tsx',import.meta.url),'utf8');const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
   function mount(){let index=0;const slots:any[]=[];const cleanups:(()=>void)[]=[];let lastValue:any;const hooks={
     useState(initial:any){const i=index++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],(v:any)=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
@@ -38,6 +45,8 @@ function fixture(){
     name==='../reviewMode'?{demoSession:{now:()=>new Date(now)}}:name==='../chat/ChatProvider'?{useChat:()=>({blocks})}:
     name==='../chat/demoMedia'?{DEMO_MEDIA:{}}:name==='../chat/demoBlockContext'?{DemoBlockContext:'blocks'}:
     name==='../lending/LendingHub'?{useLendingHub:()=>hub,DemoLendingReportsContext:{Provider:'reports'}}:
+    name==='../lostPropertyHub'?{useLostPropertyHub:()=>lostProperty}:
+    name==='../galleryRemovalContext'?galleryContext:
     name==='./socialContext'?{SocialContext:{Provider:'social'}}:real(name),exports);
     function render(){index=0;lastValue=exports.DemoSocialProvider({children:null,submissions:{pending:()=>null}});return lastValue;}
     return Object.assign(render,{published:()=>lastValue,unmount:()=>{cleanups.forEach(fn=>fn());}});
@@ -96,6 +105,7 @@ function fixture(){
       './chatContext': { ChatContext: { Provider: 'chat' } },
       './demoBlockContext': { DemoBlockContext: { Provider: 'blocks' } },
       '../lending/LendingHub': { useLendingHub: () => hub },
+      '../galleryRemovalContext': galleryContext,
       './useGallerySessions': { useGallerySessions: () => ({ gallerySession: () => null, galleryUnsettled: () => [] }) },
     };
     // The synthetic createElement returns the actual context value for the tests to call.

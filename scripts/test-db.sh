@@ -888,10 +888,16 @@ done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
 
 # New reader/writer lifecycles use separate fixtures on the full current schema.
-for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission informal_plans bike_maintenance lending_library home_safe availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs; do
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property; do
   database="rustnuts_${feature}"
   if [[ "$feature" == home_safe ]]; then
     database=home_safe_runner
+  fi
+  if [[ "$feature" == gallery_removal_requests ]]; then
+    database=gallery_removal_runner
+  fi
+  if [[ "$feature" == lost_property ]]; then
+    database=lostproperty_runner
   fi
   "${PSQL[@]}" -c "create database $database" >/dev/null
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -905,6 +911,12 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   fi
   if [[ "$feature" == gallery_submission ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-gallery-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == gallery_removal_requests ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-gallery-removal-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == guest_ride_buddy ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_ride_buddy_concurrency_test.sql"
   fi
   if [[ "$feature" == informal_plans ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-informal-plan-concurrency.mjs" "$database"
@@ -923,6 +935,9 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   fi
   if [[ "$feature" == maintenance_costs ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/maintenanceCostsConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == lost_property ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/lostPropertyConcurrency.testkit.ts" "$database"
   fi
 done
 

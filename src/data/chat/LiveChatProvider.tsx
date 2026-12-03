@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { addProblem as galleryAddProblem, GALLERY_FOLDER } from '../../domain/gallery';
-import { chatTitle, EDIT_TOO_LATE, editProblem, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
+import { chatTitle, EDIT_TOO_LATE, editProblem, memberProblem, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
 import { cleanAnswers, endPollProblem, startPollProblem, voteProblem } from '../../domain/chatPolls';
 import { NotAllowedError, useClub } from '../clubContext';
 import { appMode } from '../reviewMode';
@@ -55,6 +55,8 @@ import { submitGalleryBatch, type GallerySubmissionClient } from './gallerySubmi
 import { useGallerySessions } from './useGallerySessions';
 import { GALLERY_ACCOUNT_CHANGED, type GalleryGuard } from '../../domain/gallerySubmission';
 import { clearChatNotifications } from '../clearChatNotifications';
+import { createGalleryRemovalApi } from '../galleryRemovalApi';
+import { useGalleryRemovalCapability, useGalleryRemovalHub } from '../galleryRemovalContext';
 
 const PAGE = 40;
 const BUCKET = 'chat-media';
@@ -134,6 +136,9 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const [blocks, setBlocks] = useState<Block[]>([]);
   // Member content rules: messages I've reported that the board hasn't dealt with yet.
   const [reportedMessageIds, setReportedMessageIds] = useState<string[]>([]);
+  const [reportedGalleryIds, setReportedGalleryIds] = useState<string[]>([]);
+  const [galleryEpoch, setGalleryEpoch] = useState(0);
+  const removalHub = useGalleryRemovalHub();
   // Chats opened from somewhere other than the list (a ride outside its week, a photo, a report).
   const [extra, setExtra] = useState<Record<string, Conversation>>({});
   // Receipts require current list and block evidence. The auxiliary ordinary-chat cache may outlive a row.
@@ -148,6 +153,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const lifetime = useContext(LiveHomeSafeLifetime);
   if (!lifetime) throw new Error('Live chat needs the live club lifetime.');
   const sessionKey = useSyncExternalStore(lifetime.subscribe, lifetime.revision, lifetime.revision);
+  const gallerySessionKey = useSyncExternalStore(lifetime.subscribeIdentity, lifetime.identityRevision, lifetime.identityRevision);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -162,6 +168,17 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     const storageAndSession = homeSafeLive.capture();
     return () => mounted.current && lifetime.matches(meId, sessionKey) && storageAndSession();
   }, [homeSafeLive, lifetime, meId, sessionKey]);
+  const beginRemoval = useCallback(() => {
+    const identity = lifetime.captureIdentity(); const storage = accountAuthStorage().capture();
+    const guard = () => {
+      if (!mounted.current || !lifetime.owns(meId) || lifetime.identityRevision() !== gallerySessionKey || !identity()) throw new Error(GALLERY_ACCOUNT_CHANGED);
+      storage();
+      const problem = memberProblem(lifetime.currentRecipient(me ?? undefined) ?? null); if (problem) throw new Error(problem);
+    };
+    guard(); return guard;
+  }, [lifetime, me, meId, gallerySessionKey]);
+  const invalidateGallery = useCallback(() => { urls.current.clear(); setGalleryEpoch(n => n + 1); }, []);
+  useEffect(() => lifetime.onErase(id => removalHub.registry.forget(id)), [lifetime, removalHub]);
 
   const loadList = useCallback(async (current?: HomeSafeGuard) => {
     const read = receiptListRead.current;
@@ -177,9 +194,28 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   }, [captureHomeSafe]);
 
   const loadMyReports = useCallback(async () => {
-    const mine = (await rpc<{ kind: string; target_id: string }[]>('my_open_reports').catch(() => [])) ?? [];
+    const current = captureHomeSafe();
+    const mine = (await rpc<{ kind: string; target_id: string }[]>('my_open_reports')) ?? [];
+    if (!current()) return;
     setReportedMessageIds(mine.filter((r) => r.kind === 'message').map((r) => r.target_id));
-  }, []);
+    setReportedGalleryIds(mine.filter((r) => r.kind === 'gallery_media').map((r) => r.target_id));
+  }, [captureHomeSafe]);
+  const removalApi = useMemo(() => {
+    // The factory retains begin/checkOwner; it never reads current authority during render.
+    // eslint-disable-next-line react-hooks/refs
+    const api = createGalleryRemovalApi({ ownerId: meId ?? '', url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY,
+      begin: beginRemoval, checkOwner: async guard => {
+        guard(); const { data, error } = await db().auth.getSession(); guard();
+        if (error || !data.session || data.session.user.id !== meId) throw new Error(GALLERY_ACCOUNT_CHANGED);
+        return { id: data.session.user.id, accessToken: data.session.access_token };
+      } });
+    return { ...api, request: async (...args: Parameters<typeof api.request>) => {
+      const status = await api.request(...args);
+      if (!status.outcome) setReportedGalleryIds(ids => ids.includes(status.targetId) ? ids : [...ids, status.targetId]);
+      invalidateGallery(); return status;
+    } };
+  }, [meId, beginRemoval, invalidateGallery]);
+  const galleryRemoval = useGalleryRemovalCapability(meId, removalApi, beginRemoval, gallerySessionKey);
   const loadBlocks = useCallback(async () => {
     const read = receiptBlockRead.current;
     const serial = ++read.started;
@@ -399,8 +435,23 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     await after(chatId);
   };
 
-  // One request per file however many tiles ask at once.
+  const checkGalleryOwner = useCallback(async (guard: GalleryGuard) => {
+    guard();
+    const { data, error } = await db().auth.getSession();
+    guard();
+    if (error || data.session?.user.id !== me?.id) throw new Error(GALLERY_ACCOUNT_CHANGED);
+    return galleryTransport(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, data.session!.access_token, guard);
+  }, [me?.id]);
+
+  // One request per chat file; gallery always checks current storage access.
   const mediaUrl = useCallback(async (path: string): Promise<MediaSource> => {
+    if (path.startsWith(`${GALLERY_FOLDER}/`)) {
+      const guard = beginRemoval();
+      const client = await checkGalleryOwner(guard); guard();
+      const { data, error } = await client.storage.from(BUCKET).createSignedUrl(path, URL_LIFE_S); guard();
+      if (error || !data) throw friendlyError(error);
+      return data.signedUrl;
+    }
     if (path.startsWith('https://')) return path;
     const kept = urls.current.get(path);
     if (kept && kept.until > Date.now()) return kept.url;
@@ -414,7 +465,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     urls.current.set(path, { url, until: Date.now() + URL_KEEP_MS });
     url.catch(() => urls.current.delete(path));
     return url;
-  }, []);
+  }, [beginRemoval, checkGalleryOwner]);
 
   const linkPreview = useCallback(async (url: string): Promise<LinkPreview | null> => {
     const kept = previews.current.get(url);
@@ -428,13 +479,6 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
 
   const reports = useCallback(async () => ((await rpc<ReportJson[]>('chat_reports')) ?? []).map(toReport), []);
 
-  const checkGalleryOwner = async (guard: GalleryGuard) => {
-    guard();
-    const { data, error } = await db().auth.getSession();
-    guard();
-    if (error || data.session?.user.id !== me?.id) throw new Error(GALLERY_ACCOUNT_CHANGED);
-    return galleryTransport(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, data.session!.access_token, guard);
-  };
   const { gallerySession, galleryUnsettled } = useGallerySessions(me, true, {
     validate: async (draft, guard) => {
       const client = await checkGalleryOwner(guard); guard();
@@ -512,6 +556,10 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     },
     gallerySession,
     galleryUnsettled,
+    galleryRemoval,
+    galleryRevision: `${galleryEpoch}:${JSON.stringify([reportedGalleryIds, blocks, club.positions])}`,
+    reportedGalleryIds,
+    invalidateGallery,
     ready,
     list,
     unreadTotal: list.reduce((sum, s) => sum + s.unread, 0),
@@ -529,6 +577,13 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
         blocks.some(block => block.blockerId === meId && block.blockedId === message.authorId) ? null : message;
     },
     lookupMedia: async ref => {
+      if (ref.kind === 'gallery_media') {
+        const guard = beginRemoval();
+        const client = await checkGalleryOwner(guard); guard();
+        const { data: raw, error } = await client.rpc('bookmark_source_media', { p_kind: ref.kind, p_target: ref.targetId }); guard();
+        if (error) throw friendlyError(error);
+        return raw ? toFeedItem({ ...raw as FeedJson, author_id: (raw as FeedJson).author_id ?? '' }) : null;
+      }
       const raw = await rpc<FeedJson | null>('bookmark_source_media', { p_kind: ref.kind, p_target: ref.targetId });
       return raw ? toFeedItem({ ...raw, author_id: raw.author_id ?? '' }) : null;
     },
@@ -702,9 +757,17 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       }
     },
     removeGalleryItem: async (id) => {
-      await rpc('remove_gallery_item', { p_id: id });
+      const guard = beginRemoval(); const client = await checkGalleryOwner(guard); guard();
+      const { error } = await client.rpc('remove_gallery_item', { p_id: id }); guard();
+      if (error) throw friendlyError(error);
+      invalidateGallery();
     },
-    galleryForSite: async () => ((await rpc<FeedJson[]>('gallery_for_site')) ?? []).map(toGalleryItem),
+    galleryForSite: async () => {
+      const guard = beginRemoval(); const client = await checkGalleryOwner(guard); guard();
+      const { data, error } = await client.rpc('gallery_for_site'); guard();
+      if (error) throw friendlyError(error);
+      return ((data ?? []) as FeedJson[]).map(toGalleryItem);
+    },
     galleryAlbums: async guard => galleryOwnerAction(guard, checkGalleryOwner, async client => {
       const { data: albums, error } = await client.rpc('gallery_albums'); guard();
       if (error) throw friendlyError(error);
@@ -720,6 +783,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     mediaUrl,
     linkPreview,
     refresh: async () => {
+      invalidateGallery();
       await Promise.all([loadList(), loadBlocks(), loadMyReports(), ...[...openChats.current.keys()].map((id) => loadPage(id))]);
     },
   };

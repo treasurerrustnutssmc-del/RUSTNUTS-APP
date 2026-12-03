@@ -3,6 +3,7 @@ import type { ClubData, Member } from './types';
 import { readsDocument, shownVersion } from './documents';
 import type { GalleryItem } from './gallery';
 import { albumLabel } from './gallery';
+import { canReadGalleryItem } from './galleryRemoval';
 import { priceLabel, type Listing } from './social/swap';
 import { melbourneDate } from './rides';
 
@@ -14,7 +15,7 @@ export interface BookmarkTarget extends BookmarkRef { title: string; excerpt: st
   versionId?: string | null; status?: 'Sold' | 'Found' | null; mediaKind?: 'photo' | 'video'; messageId?: string }
 export interface BookmarkEntry extends BookmarkRef { savedAt: string; target: BookmarkTarget | null }
 export interface BookmarkSources { club: ClubData; conversations: Conversation[]; messages: Message[]; blocks: Block[]; reportedMessageIds: string[];
-  gallery?: GalleryItem[]; listings?: Listing[]; reportedListingIds?: string[]; today?: string }
+  gallery?: GalleryItem[]; reportedGalleryIds?: string[]; listings?: Listing[]; reportedListingIds?: string[]; today?: string }
 export const BOOKMARK_UNAVAILABLE = 'That item is unavailable.';
 export const BOOKMARK_KIND = 'Choose an item to save.';
 export const BOOKMARK_TARGET = 'Choose an item to save.';
@@ -50,7 +51,8 @@ export function bookmarkTarget(me: Member | null, ref: BookmarkRef, sources: Boo
   }
   if (ref.kind === 'gallery_media') {
     const item = sources.gallery?.find(row => row.id === ref.targetId);
-    if (memberProblem(me) || !item || item.removedAt || sources.blocks.some(block => block.blockerId === me.id && block.blockedId === item.uploadedBy)) return null;
+    if (!item || !canReadGalleryItem(me, item, sources.blocks,
+      (sources.reportedGalleryIds ?? []).map(targetId => ({ kind: 'gallery_media', targetId })), true)) return null;
     return { ...plain, title: item.albumTitle || albumLabel(item.rideId, sources.club.rides), excerpt: item.caption,
       mediaKind: item.kind };
   }

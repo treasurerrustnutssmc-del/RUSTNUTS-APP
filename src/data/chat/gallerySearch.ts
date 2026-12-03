@@ -1,5 +1,6 @@
 import { memberProblem, readProblem, withParent } from '../../domain/chat';
 import type { Album } from '../../domain/gallery';
+import { canReadGalleryItem } from '../../domain/galleryRemoval';
 import { cleanGallerySearch, galleryWordsMatch, type AlbumCursor, type AlbumSearch, type GallerySearch } from '../../domain/gallerySearch';
 import { melbourneDate } from '../../domain/rides';
 import type { ClubData, Member } from '../../domain/types';
@@ -36,7 +37,8 @@ function groupsFor(chat: ChatData, club: ClubData, me: Member | null): Group[] {
       text: [message.body, ride?.title, ride?.location].filter(Boolean).join(' '), items });
   }
   for (const item of chat.gallery ?? []) {
-    if (item.removedAt || (item.uploadedBy && blocked.has(item.uploadedBy))) continue;
+    if (!canReadGalleryItem(me, item, chat.blocks,
+      (chat.reportedGalleryIds ?? []).map(targetId => ({ kind: 'gallery_media', targetId })), true)) continue;
     const cursor: PhotoCursor = { id: item.id, createdAt: item.createdAt, gallery: true };
     const ride = club.rides.find((candidate) => candidate.id === item.rideId);
     groups.push({ ...cursor, authorId: item.uploadedBy ?? '', rideId: item.rideId,

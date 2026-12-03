@@ -7,6 +7,9 @@ import { createHash } from 'node:crypto';
 import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
 import { maintenanceCostsCaseSetup, maintenanceCostsParityFunctions } from '../src/data/maintenanceCostsSqlParity.testkit';
 import { myRideJobsCaseSetup, myRideJobsCaseCall, myRideJobsParityFunctions } from '../src/data/myRideJobsParity.testkit';
+import { lostPropertyCaseSetup, lostPropertyCaseCall, lostPropertyParityFunctions } from '../src/data/lostPropertyParity.testkit';
+import { galleryRemovalCaseSetup, galleryRemovalCaseCall, galleryRemovalParityFunctions } from '../src/data/galleryRemovalParity.testkit';
+import { guestRideBuddyCaseSetup, guestRideBuddyCaseCall, guestRideBuddyParityFunctions } from '../src/data/guestRideBuddyParity.testkit';
 import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
 import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } from './home-safe-parity.mts';
 import { availabilityCaseSetup, availabilityCaseCall, availabilityParityFunctions } from '../src/data/availabilityParity.testkit';
@@ -657,6 +660,9 @@ const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
   if (String(c.action).startsWith('myRideJobs')) return myRideJobsCaseCall(c, { id, q });
+  if (String(c.action).startsWith('lostProperty')) return lostPropertyCaseCall(c, { id, q });
+  if (String(c.action).startsWith('galleryRemoval')) return galleryRemovalCaseCall(c, { id, q });
+  if (String(c.action).startsWith('guestRideBuddy')) return guestRideBuddyCaseCall(c, { id, q });
   if (String(c.action).startsWith('maintenanceCost'))
     return `pg_temp.maintenance_cost_case(${q(JSON.stringify(c))}::jsonb,${id('cost-book','parity')},${id('cost-entry','parity')},${id('cost-request','action')})`;
   if (String(c.action).startsWith('maintenance'))
@@ -1483,6 +1489,9 @@ sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated
 sql(maintenanceParityFunctions);
 sql(maintenanceCostsParityFunctions);
 sql(myRideJobsParityFunctions);
+sql(lostPropertyParityFunctions);
+sql(galleryRemovalParityFunctions);
+sql(guestRideBuddyParityFunctions);
 sql(lendingParityFunctions);
 sql(homeSafeParityFunctions);
 sql(availabilityParityFunctions);
@@ -1497,6 +1506,9 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('myRideJobs')) myRideJobsCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('lostProperty')) lostPropertyCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('galleryRemoval')) galleryRemovalCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('guestRideBuddy')) guestRideBuddyCaseSetup(c, { id, q }).forEach(sql);
   const homeSafe = String(c.action).startsWith('homeSafe');
   if (homeSafe) {
     sql('set local plpgsql.check_asserts = on;');

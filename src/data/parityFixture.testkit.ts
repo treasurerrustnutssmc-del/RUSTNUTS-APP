@@ -43,6 +43,9 @@ import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalP
 import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
 import { maintenanceCostsParityAnswer } from './maintenanceCostsParity.testkit';
 import { myRideJobsParityAnswer } from './myRideJobsParity.testkit';
+import { lostPropertyParityAnswer } from './lostPropertyParity.testkit';
+import { galleryRemovalParityAnswer } from './galleryRemovalParity.testkit';
+import { guestRideBuddyParityAnswer } from './guestRideBuddyParity.testkit';
 import { lendingParityAnswer } from './lendingParity.testkit';
 import { homeSafeParityAnswer } from './homeSafeParity.testkit';
 import { availabilityParityAnswer } from './availabilityParity.testkit';
@@ -775,6 +778,9 @@ export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
     { prefix: 'maintenanceCost', answer: maintenanceCostsParityAnswer },
     { prefix: 'maintenance', answer: maintenanceParityAnswer },
     { prefix: 'myRideJobs', answer: myRideJobsParityAnswer },
+    { prefix: 'lostProperty', answer: lostPropertyParityAnswer },
+    { prefix: 'galleryRemoval', answer: galleryRemovalParityAnswer },
+    { prefix: 'guestRideBuddy', answer: guestRideBuddyParityAnswer },
     { prefix: 'homeSafe', answer: homeSafeParityAnswer },
     { prefix: 'availability', answer: availabilityParityAnswer },
     { prefix: 'rideJobs', answer: rideJobsParityAnswer },

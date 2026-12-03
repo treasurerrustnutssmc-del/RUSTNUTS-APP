@@ -18092,7 +18092,495 @@
     {"name": "Costs: exact retry once", "action": "maintenanceCostRetry", "as": "spanner", "amountCents": 100, "allowed": true},
     {"name": "Costs: changed retry refused", "action": "maintenanceCostRetry", "as": "spanner", "amountCents": 100, "changedPayload": true, "allowed": false, "refusal": "This request was already used. Check your service history."},
     {"name": "Costs: removed result cannot be recreated", "action": "maintenanceCostRetry", "as": "spanner", "amountCents": 100, "erasedResult": true, "allowed": true},
-    {"name": "Costs: erased account refused", "action": "maintenanceCostSet", "as": "spanner", "accountDeleted": true, "allowed": false, "refusal": "This service history is unavailable."}
+    {"name": "Costs: erased account refused", "action": "maintenanceCostSet", "as": "spanner", "accountDeleted": true, "allowed": false, "refusal": "This service history is unavailable."},
+    {
+      "name": "Lost property: member can post",
+      "as": "spanner",
+      "action": "lostPropertyPost",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: guest cannot post",
+      "as": null,
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: family cannot post",
+      "as": "spanner",
+      "actorStatus": "family",
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: suspended actor cannot read",
+      "as": "spanner",
+      "actorApproval": "suspended",
+      "action": "lostPropertyRead",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: posting rules required",
+      "as": "spanner",
+      "rulesNotAgreed": true,
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "Agree to the club rules for chats and posts first."
+    },
+    {
+      "name": "Lost property: unicode blank refused",
+      "as": "spanner",
+      "action": "lostPropertyPost",
+      "description": " ",
+      "allowed": false,
+      "refusal": "Choose Lost or Found and a description of 1–160 characters without line breaks."
+    },
+    {
+      "name": "Lost property: missing source denied",
+      "as": "spanner",
+      "rideMissing": true,
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: current notices visible",
+      "as": "chair",
+      "action": "lostPropertyRead",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: owner block hides notice",
+      "as": "chair",
+      "blocked": true,
+      "expectedCount": 0,
+      "action": "lostPropertyRead",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: suspended poster hidden",
+      "as": "chair",
+      "ownerApproval": "suspended",
+      "expectedCount": 0,
+      "action": "lostPropertyRead",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: owner resolves explicitly",
+      "as": "spanner",
+      "action": "lostPropertyResolve",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: owner withdraws explicitly",
+      "as": "spanner",
+      "action": "lostPropertyWithdraw",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: board cannot close another owner notice",
+      "as": "chair",
+      "action": "lostPropertyResolve",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: stale revision refused",
+      "as": "spanner",
+      "action": "lostPropertyWithdraw",
+      "expectedRevision": 9,
+      "allowed": false,
+      "refusal": "This notice changed. Refresh before trying again."
+    },
+    {
+      "name": "Lost property: same request retries once",
+      "as": "spanner",
+      "action": "lostPropertyRetry",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: changed retry refused",
+      "as": "spanner",
+      "action": "lostPropertyRetry",
+      "changedPayload": true,
+      "allowed": false,
+      "refusal": "This request was already used. Check the original request."
+    },
+    {
+      "name": "Gallery request: an approved member can request another member's photo",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "allowed": true
+    },
+    {
+      "name": "Gallery request: a video with no retained uploader can still be reported",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "kind": "video",
+      "nullUploader": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery request: approved Family cannot request removal",
+      "as": "josh",
+      "action": "galleryRemovalRequest",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery request: a pending member cannot request removal",
+      "as": "dylan",
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery request: a suspended member cannot request removal",
+      "as": "benched",
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery request: a signed-out guest cannot request removal",
+      "as": null,
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Sign in first."
+    },
+    {
+      "name": "Gallery request: the uploader uses Take down",
+      "as": "gravel",
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Use Take down for your own photo or video."
+    },
+    {
+      "name": "Gallery request: blocking the uploader makes the target unavailable",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "block": "reader",
+      "allowed": false,
+      "refusal": "That photo or video is unavailable."
+    },
+    {
+      "name": "Gallery request: an uploader's reverse block does not hide the target",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "block": "owner",
+      "allowed": true
+    },
+    {
+      "name": "Gallery request: a removed source is unavailable",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "removed": true,
+      "allowed": false,
+      "refusal": "That photo or video is unavailable."
+    },
+    {
+      "name": "Gallery request: a missing source is unavailable",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "missing": true,
+      "allowed": false,
+      "refusal": "That photo or video is unavailable."
+    },
+    {
+      "name": "Gallery retry: a trimmed request returns the same receipt",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "allowed": true
+    },
+    {
+      "name": "Gallery retry: reusing a key with a changed reason is refused",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "changedReason": true,
+      "allowed": false,
+      "refusal": "That request was already used for different details."
+    },
+    {
+      "name": "Gallery retry: reusing a key with a changed target is refused",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "changedTarget": true,
+      "allowed": false,
+      "refusal": "That request was already used for different details."
+    },
+    {
+      "name": "Gallery retry: a new key cannot duplicate an open request",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "differentKey": true,
+      "allowed": false,
+      "refusal": "You already have an open request for this item."
+    },
+    {
+      "name": "Gallery retry: owner takedown and source disappearance preserve the receipt",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "takenDown": true,
+      "missing": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery retry: current suspension prevents replaying an earlier request",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "actorApproval": "suspended",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery history: own minimal history survives owner takedown and source disappearance",
+      "as": "spanner",
+      "action": "galleryRemovalHistory",
+      "takenDown": true,
+      "missing": true,
+      "expectedCount": 1,
+      "allowed": true
+    },
+    {
+      "name": "Gallery history: another member sees none of the requester's receipts",
+      "as": "torque",
+      "action": "galleryRemovalHistory",
+      "expectedCount": 0,
+      "allowed": true
+    },
+    {
+      "name": "Gallery history: a currently suspended requester sees no receipts",
+      "as": "spanner",
+      "action": "galleryRemovalHistory",
+      "actorApproval": "suspended",
+      "expectedCount": 0,
+      "allowed": true
+    },
+    {
+      "name": "Gallery resolve: board removal closes sibling requests and repeats unchanged",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": true,
+      "sibling": true,
+      "retry": "same",
+      "allowed": true
+    },
+    {
+      "name": "Gallery resolve: board dismissal closes sibling requests and repeats unchanged",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": false,
+      "sibling": true,
+      "retry": "same",
+      "allowed": true
+    },
+    {
+      "name": "Gallery resolve: changing a completed removal to dismissal is refused",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": true,
+      "retry": "conflict",
+      "allowed": false,
+      "refusal": "That report was already dealt with."
+    },
+    {
+      "name": "Gallery resolve: changing a completed dismissal to removal is refused",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": false,
+      "retry": "conflict",
+      "allowed": false,
+      "refusal": "That report was already dealt with."
+    },
+    {
+      "name": "Gallery resolve: an ordinary member cannot resolve a request",
+      "as": "spanner",
+      "action": "galleryRemovalResolve",
+      "remove": true,
+      "allowed": false,
+      "refusal": "Only the board can do that."
+    },
+    {
+      "name": "Gallery resolve: dismissing a disappeared source records removed",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": false,
+      "missing": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: board report media bypasses that board member's own hide and block",
+      "as": "torque",
+      "action": "galleryRemovalReview",
+      "reporter": "torque",
+      "block": "reader",
+      "expectedVisible": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: an ordinary member receives no report media",
+      "as": "spanner",
+      "action": "galleryRemovalReview",
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: a closed report grants no review media",
+      "as": "torque",
+      "action": "galleryRemovalReview",
+      "closed": true,
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: a missing report grants no review media",
+      "as": "torque",
+      "action": "galleryRemovalReview",
+      "wrongReport": true,
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery normal read: an open request hides the source from its requester",
+      "as": "spanner",
+      "action": "galleryRemovalRead",
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery normal read: another member can still open the source",
+      "as": "torque",
+      "action": "galleryRemovalRead",
+      "expectedVisible": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery normal read: the reader's block hides the source",
+      "as": "torque",
+      "action": "galleryRemovalRead",
+      "block": "reader",
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Buddy request: explicit guest consent and current selection create a request",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "allowed": true
+    },
+    {
+      "name": "Buddy request: missing explicit guest consent is refused",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "consent": false,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy request: an official-start guest without a selected meetup is refused",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "joined": false,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy request: a stale selection cannot create an introduction",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "staleSelection": true,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy retry: the same request preserves one unchanged introduction",
+      "as": null,
+      "action": "guestRideBuddyRetry",
+      "allowed": true
+    },
+    {
+      "name": "Buddy retry: a request key cannot be reused with the new selection",
+      "as": null,
+      "action": "guestRideBuddyRetry",
+      "changedSelection": true,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy confirm: requested then offered then organiser-confirmed supports name-only introduction",
+      "as": "torque",
+      "action": "guestRideBuddyConfirm",
+      "allowed": true
+    },
+    {
+      "name": "Buddy confirm: an organiser cannot skip the host offer",
+      "as": "torque",
+      "action": "guestRideBuddyConfirm",
+      "beforeOffer": true,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy offer: an ordinary member who is not the selected host is refused",
+      "as": "gravel",
+      "action": "guestRideBuddyOffer",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy offer: approved Family cannot offer",
+      "as": "josh",
+      "action": "guestRideBuddyOffer",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy confirm: an ordinary member cannot confirm the host offer",
+      "as": "gravel",
+      "action": "guestRideBuddyConfirm",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy confirm: approved Family cannot confirm the host offer",
+      "as": "josh",
+      "action": "guestRideBuddyConfirm",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy offer: the selected host must give explicit consent",
+      "as": "spanner",
+      "action": "guestRideBuddyOffer",
+      "consent": false,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy cancel: the guest ends a confirmed introduction and terminal retries never revive it",
+      "as": null,
+      "action": "guestRideBuddyCancel",
+      "allowed": true
+    },
+    {
+      "name": "Buddy selection: an RSVP change ends confirmation and old request retry stays ended",
+      "as": null,
+      "action": "guestRideBuddySelectionChange",
+      "allowed": true
+    },
+    {
+      "name": "Buddy slot: one host cannot offer a second simultaneous introduction",
+      "as": "spanner",
+      "action": "guestRideBuddySlot",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    }
   ],
   "chapters": [
     {

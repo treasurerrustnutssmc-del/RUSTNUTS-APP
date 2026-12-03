@@ -1,4 +1,4 @@
-> Latest3December instruction: deliver the reviewed candidate to members or store approval once all gates clear. The earlier release hold below is historical. Keep the10%usage stop and held features excluded. See checkpoint-four and current handover.
+> Latest 3 December instruction: build the agreed dream as far as available usage permits; actual release is the final phase. Stop at 10% weekly usage remaining, with no resets or purchases. Current branch is codex/dream-three-features-2026-12-03. Gallery removal, personal Ride Buddy and Lost & Found are integrated and undergoing final corrections/review; older held/excluded statements below are historical. See [the current completion checklist](2026-12-03-dream-current-status.md) for built increments and concrete remaining work. Do not use the original audit tables as a current missing-feature list.
 
 # Rustnuts full dream build ledger
 

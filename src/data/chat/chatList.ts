@@ -3,6 +3,7 @@
 // the live app gets the same shapes from the database and sorts them with sortSummaries.
 
 import type { GalleryItem } from '../../domain/gallery';
+import { canReadGalleryItem } from '../../domain/galleryRemoval';
 import { approvalProblem, chatTitle, memberProblem, readProblem, rideChatListed, withParent, type Block, type Message } from '../../domain/chat';
 import type { ClubData, Member } from '../../domain/types';
 import { NotAllowedError } from '../clubContext';
@@ -122,12 +123,10 @@ export const galleryFeedItem = (g: GalleryItem): FeedItem => ({
   gallery: { rideId: g.rideId, caption: g.caption, ...(g.albumTitle !== undefined ? { albumTitle: g.albumTitle } : {}) },
 });
 
-const blockedIds = (chat: ChatData, meId: string) => new Set(chat.blocks.filter((b) => b.blockerId === meId).map((b) => b.blockedId));
-
 /** The gallery items `me` sees: not taken down, not from someone they blocked. */
 function galleryFor(chat: ChatData, me: Member): GalleryItem[] {
-  const blocked = blockedIds(chat, me.id);
-  return (chat.gallery ?? []).filter((g) => !g.removedAt && !(g.uploadedBy && blocked.has(g.uploadedBy)));
+  return (chat.gallery ?? []).filter(g => canReadGalleryItem(me, g, chat.blocks,
+    (chat.reportedGalleryIds ?? []).map(targetId => ({ kind: 'gallery_media', targetId })), true));
 }
 
 /** Photos and videos `me` can see in every chat but private ones and in the gallery, newest

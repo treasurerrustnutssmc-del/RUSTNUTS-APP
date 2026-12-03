@@ -151,3 +151,12 @@ declared above).
 location when in use, location always (live ride, switches off after the ride). Apple will ask why the
 app uses background location: "During a live ride, the riders sharing on that ride see each other on
 the map with the phone in a pocket or on the bike. It switches itself off when the ride ends."
+
+## Three-feature candidate: information to reconcile before submission (3 December 2026)
+
+This is a source inventory for the expanded candidate, not confirmation that either store form or production has changed.
+
+- Gallery removal requests add item/report references, optional reason, a caption/album snapshot and request/decision times to the existing moderation flow. Own history is private; authorised board review can open the exact reported media. Account deletion removes requests made by that account. Source removal closes outstanding requests and unlists website copies.
+- Ride Buddy adds optional adult consent, an exact guest booking/meet-up selection, request state and host/organiser decision identities/times. Only the own guest pass, current host and authorised event organisers see the pairing. Optional photos reuse an exact explicitly approved host portrait/bike pair; no profile-photo import, contact-directory access, location tracking, child data or new recipient service is introduced. Name-only welcomes work. Expired request cleanup must be verified in hosted configuration before activation.
+- Lost & Found adds an optional member-authored 160-character ride notice and its status, author, request receipts and existing moderation reports. Family/guests do not read notices. Account/ride deletion clears notice text and report snapshots; an opaque receipt fingerprint survives ride deletion to prevent replay and is deleted with its account.
+- The application policy and club-domain copy must match this candidate. Reconcile the existing Name/User IDs, Other user-generated content, Other actions and Photos/Video declarations against current official store definitions and live forms during the final store step; do not infer approval from this file. The older statement above that videos never go on the website must also be reconciled with the candidate's explicitly approved gallery-video publishing capability.

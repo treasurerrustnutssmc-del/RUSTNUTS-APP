@@ -12,6 +12,7 @@ import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
 import { MaintenanceCostsLifetimeProvider, MaintenanceCostsProvider } from './src/data/maintenanceCostsProvider';
 import { LendingHubProvider } from './src/data/lending/LendingHub';
+import { LostPropertyHubProvider } from './src/data/lostPropertyHub';
 import { LendingProvider } from './src/data/lending/LendingProvider';
 import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 // Stage 7: social extras
@@ -135,7 +136,7 @@ export default function App() {
     </ClubProvider>
   ) : null;
   return (
-    <LendingHubProvider><SafeAreaProvider style={{ backgroundColor: colors.ink }}>
+    <LendingHubProvider><LostPropertyHubProvider><SafeAreaProvider style={{ backgroundColor: colors.ink }}>
       <StatusBar style="light" />
       {content && IN_PREVIEW_PAGE ? (
         <SafeAreaInsetsContext.Provider value={NO_INSETS}>{content}</SafeAreaInsetsContext.Provider>
@@ -146,6 +147,6 @@ export default function App() {
           <ActivityIndicator color={colors.redText} />
         </View>
       )}
-    </SafeAreaProvider></LendingHubProvider>
+    </SafeAreaProvider></LostPropertyHubProvider></LendingHubProvider>
   );
 }

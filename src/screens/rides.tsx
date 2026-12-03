@@ -890,6 +890,8 @@ export function RideDetailScreen({ route, navigation }: RootScreen<'RideDetail'>
         onPress={() => navigation.navigate('RideJobs', { rideId: ride.id })} />
       {rideDaySheetAllowed(me) ? <Button label="Ride day sheet" kind="secondary" icon="document-text-outline"
         onPress={() => navigation.navigate('RideDaySheet', { rideId: ride.id })} /> : null}
+      {isApprovedMember(me) ? <Button label="Lost & found" kind="secondary" icon="search-outline"
+        onPress={() => navigation.navigate('LostProperty', { rideId: ride.id })} /> : null}
 
       <BriefingSection
         ride={ride}

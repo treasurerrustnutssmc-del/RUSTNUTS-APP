@@ -1,0 +1,18 @@
+[
+ {"name":"Lost property: member can post","as":"spanner","action":"lostPropertyPost","allowed":true},
+ {"name":"Lost property: guest cannot post","as":null,"action":"lostPropertyPost","allowed":false,"refusal":"This lost-property notice is unavailable."},
+ {"name":"Lost property: family cannot post","as":"spanner","actorStatus":"family","action":"lostPropertyPost","allowed":false,"refusal":"This lost-property notice is unavailable."},
+ {"name":"Lost property: suspended actor cannot read","as":"spanner","actorApproval":"suspended","action":"lostPropertyRead","allowed":false,"refusal":"This lost-property notice is unavailable."},
+ {"name":"Lost property: posting rules required","as":"spanner","rulesNotAgreed":true,"action":"lostPropertyPost","allowed":false,"refusal":"Agree to the club rules for chats and posts first."},
+ {"name":"Lost property: unicode blank refused","as":"spanner","action":"lostPropertyPost","description":" ","allowed":false,"refusal":"Choose Lost or Found and a description of 1–160 characters without line breaks."},
+ {"name":"Lost property: missing source denied","as":"spanner","rideMissing":true,"action":"lostPropertyPost","allowed":false,"refusal":"This lost-property notice is unavailable."},
+ {"name":"Lost property: current notices visible","as":"chair","action":"lostPropertyRead","allowed":true},
+ {"name":"Lost property: owner block hides notice","as":"chair","blocked":true,"expectedCount":0,"action":"lostPropertyRead","allowed":true},
+ {"name":"Lost property: suspended poster hidden","as":"chair","ownerApproval":"suspended","expectedCount":0,"action":"lostPropertyRead","allowed":true},
+ {"name":"Lost property: owner resolves explicitly","as":"spanner","action":"lostPropertyResolve","allowed":true},
+ {"name":"Lost property: owner withdraws explicitly","as":"spanner","action":"lostPropertyWithdraw","allowed":true},
+ {"name":"Lost property: board cannot close another owner notice","as":"chair","action":"lostPropertyResolve","allowed":false,"refusal":"This lost-property notice is unavailable."},
+ {"name":"Lost property: stale revision refused","as":"spanner","action":"lostPropertyWithdraw","expectedRevision":9,"allowed":false,"refusal":"This notice changed. Refresh before trying again."},
+ {"name":"Lost property: same request retries once","as":"spanner","action":"lostPropertyRetry","allowed":true},
+ {"name":"Lost property: changed retry refused","as":"spanner","action":"lostPropertyRetry","changedPayload":true,"allowed":false,"refusal":"This request was already used. Check the original request."}
+]

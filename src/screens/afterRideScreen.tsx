@@ -20,6 +20,7 @@ export interface AfterRideScreenProps {
   onAlbum(rideId: string): void;
   onRoute(routeId: string): void;
   onRideJobs(rideId: string): void;
+  onLostProperty(rideId: string): void;
   onBack(): void;
 }
 type Authority = ReturnType<typeof createMyRideJobsAuthority>;
@@ -119,6 +120,7 @@ function SelectedAfterRide(props: AfterRideScreenProps & { authority: Authority;
           : <Body>No open jobs are currently assigned to you on this ride.</Body>}
       <Button label="Open ride checklist" kind="secondary" onPress={() => go(() => props.onRideJobs(model.ride.id))} />
     </Stack>
+    <Button label="Lost & found" kind="secondary" icon="search-outline" onPress={() => go(() => props.onLostProperty(model.ride.id))} />
     <Small>These are recorded details. A past date does not confirm who attended or which tasks were completed.</Small>
     <Button label="Refresh details" kind="secondary" icon="refresh" onPress={() => { void props.refresh(); }} />
     <Button label="Back" kind="secondary" onPress={props.onBack} />

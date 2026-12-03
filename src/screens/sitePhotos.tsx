@@ -3,7 +3,8 @@
 // and can take it down here), and the row on the Photos screen that leads here.
 
 import { Image } from 'expo-image';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { PickProblem, pickMedia } from '../data/chat/media';
@@ -19,6 +20,8 @@ import { CAPTION_MAX, CONSENT_LINE, PHOTOS_SHOWN, type PickablePhoto, type SiteP
 import type { RootScreen } from '../navigation/types';
 import { colors, MAX_CONTENT_WIDTH, space, type } from '../theme';
 import { asImage, MediaTile, useMediaSource } from '../ui/ChatBits';
+import { useGallerySourceScope } from '../ui/useGalleryCurrentMedia';
+import type { GalleryGuard } from '../domain/gallerySubmission';
 import { Button, Card, Chip, ConfirmButton, Field, H2, IconBadge, KeyValue, ListRow, Notice, Row, Screen, SectionTitle, Small, Stack, Toggle } from '../ui/primitives';
 import { MemberPicker } from './adminBits';
 
@@ -84,9 +87,32 @@ function PickForm({
 // ---------------------------------------------------------------------------------------------
 // The list and the crew
 
-export function WebsitePhotosScreen({ navigation }: RootScreen<'WebsitePhotos'>) {
+export function WebsitePhotosScreen(props: RootScreen<'WebsitePhotos'>) {
+  const scope = useGallerySourceScope();
+  return <WebsitePhotosContent key={scope} {...props} />;
+}
+function WebsitePhotosContent({ navigation }: RootScreen<'WebsitePhotos'>) {
   const { me } = useClub();
   const { ready, photos, crew, editor, crewManager, loadError, upload, remove, setCrew, refresh } = useSitePhotos();
+  const chat = useChat(); const latest = useRef({ chat, refresh });
+  useLayoutEffect(() => { latest.current = { chat, refresh }; }, [chat, refresh]);
+  const [checked, setChecked] = useState(false);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const read = useRef(0); const focused = useRef(false);
+  const reload = useCallback(async () => {
+    const order = ++read.current; setChecked(false); setSourceError(null);
+    try {
+      const guard = latest.current.chat.galleryRemoval.begin();
+      await latest.current.refresh(); guard();
+      if (focused.current && order === read.current) setChecked(true);
+    } catch (error) {
+      if (focused.current && order === read.current) setSourceError(error instanceof Error ? error.message : 'Website photos could not be checked.');
+    }
+  }, []);
+  useFocusEffect(useCallback(() => {
+    focused.current = true; void reload();
+    return () => { focused.current = false; read.current++; setChecked(false); setSourceError(null); };
+  }, [reload]));
   const [done, setDone] = useState<string | null>(null);
   const [picked, setPicked] = useState<PickedMedia | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -114,9 +140,10 @@ export function WebsitePhotosScreen({ navigation }: RootScreen<'WebsitePhotos'>)
     }
   };
 
-  const mine = photos.filter((p) => p.postedBy === me.id);
+  const currentPhotos = checked ? photos.filter(p => p.source !== 'gallery' || p.status !== 'removed') : [];
+  const mine = currentPhotos.filter((p) => p.postedBy === me.id);
   return (
-    <Screen onRefresh={refresh}>
+    <Screen onRefresh={reload}>
       {done ? (
         <Notice tone="ok" title="Done">{done}</Notice>
       ) : null}
@@ -151,19 +178,19 @@ export function WebsitePhotosScreen({ navigation }: RootScreen<'WebsitePhotos'>)
 
       {crewManager ? <CrewSection crew={crew} setCrew={setCrew} onDone={setDone} /> : null}
 
-      <SectionTitle title={editor ? 'The list' : 'Your photos on the website'} action={<Small>{editor ? photos.length : mine.length}</Small>} />
-      {loadError ? (
-        <Notice tone="danger">{loadError}</Notice>
-      ) : !ready ? (
+      <SectionTitle title={editor ? 'The list' : 'Your photos on the website'} action={<Small>{editor ? currentPhotos.length : mine.length}</Small>} />
+      {sourceError || loadError ? (
+        <><Notice tone="danger">{sourceError ?? loadError}</Notice><Button label="Retry" kind="secondary" onPress={() => void reload()} /></>
+      ) : !ready || !checked ? (
         <ActivityIndicator color={colors.boneMute} />
-      ) : (editor ? photos : mine).length === 0 ? (
+      ) : (editor ? currentPhotos : mine).length === 0 ? (
         <Notice title={editor ? 'Nothing picked yet' : 'None yet'}>
           {editor
             ? 'The website’s Photos strip stays hidden until there is.'
             : 'When the Social Media Officer or their crew put one of your photos on the club website, it shows here and you can take it down.'}
         </Notice>
       ) : (
-        (editor ? photos : mine).map((p) => <PhotoCard key={p.id} photo={p} canRemove={editor || p.postedBy === me.id} remove={remove} onDone={setDone} />)
+        (editor ? currentPhotos : mine).map((p) => <PhotoCard key={p.id} photo={p} canRemove={editor || p.postedBy === me.id} remove={remove} onDone={setDone} />)
       )}
       {editor || mine.length > 0 ? <Small>Anyone can take their own photo down, any time.</Small> : null}
     </Screen>
@@ -172,33 +199,55 @@ export function WebsitePhotosScreen({ navigation }: RootScreen<'WebsitePhotos'>)
 
 /** What members ticked "OK for the website" in the gallery, for the crew to put up or turn down. */
 function WaitingSection({ onDone }: { onDone: (msg: string) => void }) {
+  const scope = useGallerySourceScope();
+  return <CurrentWaitingSection key={scope} onDone={onDone} />;
+}
+function CurrentWaitingSection({ onDone }: { onDone: (msg: string) => void }) {
   const chat = useChat();
   const { data } = useClub();
-  const [items, setItems] = useState<GalleryItem[] | null>(null);
+  const latest = useRef(chat); useLayoutEffect(() => { latest.current = chat; }, [chat]);
+  const [loaded, setLoaded] = useState<{ items: GalleryItem[]; guard: GalleryGuard } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const load = useCallback(() => {
-    chat.galleryForSite().then(setItems, (e: Error) => setError(e.message));
-  }, [chat]);
-  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const read = useRef(0); const focused = useRef(false);
+  const load = useCallback(async () => {
+    const order = ++read.current; setLoaded(null); setError(null); setBusyId(null);
+    try {
+      const owner = latest.current.galleryRemoval.begin();
+      const guard = () => { owner(); if (!focused.current || order !== read.current) throw new Error('Open website photos again.'); };
+      const items = await latest.current.galleryForSite(); guard();
+      setLoaded({ items, guard });
+    } catch (error) {
+      if (focused.current && order === read.current) setError(error instanceof Error ? error.message : 'Waiting photos could not be checked.');
+    }
+  }, []);
+  useFocusEffect(useCallback(() => {
+    focused.current = true; void load();
+    return () => { focused.current = false; read.current++; setLoaded(null); setError(null); setBusyId(null); };
+  }, [load]));
   const act = async (item: GalleryItem, yes: boolean) => {
+    if (!loaded) return;
+    const guard = loaded.guard;
+    try { guard(); } catch { return; }
     setBusyId(item.id);
     setError(null);
     try {
       if (yes) await chat.approveGalleryForSite(item.id, item.caption ?? '');
       else await chat.declineGalleryForSite(item.id);
-      setItems((now) => (now ?? []).filter((g) => g.id !== item.id));
+      guard();
+      setLoaded(now => now ? { ...now, items: now.items.filter(g => g.id !== item.id) } : null);
       onDone(
         !yes ? 'Turned down. It stays in the club’s gallery.'
         : item.kind === 'video' ? 'Approved. The video shows on the website once it’s copied to the club’s video storage.'
         : 'It’s on the website. The site shows it within a few minutes.',
       );
     } catch (e) {
-      setError((e as Error).message);
+      try { guard(); setError((e as Error).message); } catch { /* stale queue */ }
     }
-    setBusyId(null);
+    try { guard(); setBusyId(null); } catch { /* stale queue */ }
   };
-  if (!items || items.length === 0) return error ? <Notice tone="danger">{error}</Notice> : null;
+  const items = loaded?.items;
+  if (!items || items.length === 0) return error ? <><Notice tone="danger">{error}</Notice><Button label="Retry" kind="secondary" onPress={() => void load()} /></> : null;
   return (
     <>
       <SectionTitle title="Waiting for your OK" action={<Small>{items.length}</Small>} />

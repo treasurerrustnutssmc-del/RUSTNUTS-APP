@@ -12,7 +12,7 @@ import { useClub } from '../data/ClubStore';
 import { createGalleryRefresh } from '../data/galleryRefresh';
 import { createGalleryListSelection, galleryListScope } from '../data/galleryList';
 import { useChat } from '../data/chat/ChatProvider';
-import type { FeedItem } from '../data/chat/chatContext';
+import type { FeedItem, MediaSource } from '../data/chat/chatContext';
 import { appendPhotoPage, photoItemKey } from '../data/chat/photoCursor';
 import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from '../data/chat/gallerySearch';
 import { cleanGallerySearch } from '../domain/gallerySearch';
@@ -35,6 +35,8 @@ import { WebsitePhotosRow } from './sitePhotos';
 import { mediaBookmarkRef } from '../domain/memberBookmarks';
 import { SaveItemButton } from '../ui/SaveItemButton';
 import { SavedContentStatus, useSavedContent } from '../ui/useSavedContent';
+import { useGalleryCurrentMedia } from '../ui/useGalleryCurrentMedia';
+import type { GalleryGuard } from '../domain/gallerySubmission';
 
 const COLUMNS = 3;
 const GAP = 3;
@@ -45,7 +47,7 @@ function useGalleryScope() {
   const { mode, me, data } = useClub();
   const chat = useChat();
   return `${galleryListScope(mode, me, chat.ready, chat.blocks.map(b => b.blockedId), chat.reportedMessageIds)}:${JSON.stringify([
-    data.positions, chat.list.map(c => c.conversation.id).sort(),
+    data.positions, chat.list.map(c => c.conversation.id).sort(), chat.galleryRemoval.sessionKey, chat.galleryRevision,
   ])}`;
 }
 
@@ -204,6 +206,7 @@ function PhotosContent({ navigation, route, scope }: RootScreen<'Photos'> & { sc
         <Button label="Add photos and videos" icon="add-circle-outline" onPress={() => navigation.navigate('AddToGallery')} />
       ) : null}
       <WebsitePhotosRow onOpen={() => navigation.navigate('WebsitePhotos')} />
+      {canAddToGallery(me) ? <ListRow title="My removal requests" subtitle="See what the board decided" onPress={() => navigation.navigate('MyGalleryRemovalRequests')} /> : null}
       <Choices
         options={[
           { value: 'latest', label: 'Latest' },
@@ -322,8 +325,9 @@ function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & 
     onOpen={(items, index) => navigation.navigate('MediaViewer', { items, index })} />;
 }
 
-function VideoPage({ item, width, height, active }: { item: FeedItem; width: number; height: number; active: boolean }) {
-  const source = useMediaSource(item.path);
+function VideoPage({ item, width, height, active, signed }: { item: FeedItem; width: number; height: number; active: boolean; signed?: MediaSource }) {
+  const ordinary = useMediaSource(signed === undefined ? item.path : null);
+  const source = signed ?? ordinary;
   const player = useVideoPlayer(typeof source === 'string' ? source : null, (p) => {
     p.loop = false;
   });
@@ -341,8 +345,9 @@ function VideoPage({ item, width, height, active }: { item: FeedItem; width: num
   );
 }
 
-function PhotoPage({ item, width, height, onZoomed }: { item: FeedItem; width: number; height: number; onZoomed: (zoomed: boolean) => void }) {
-  const source = useMediaSource(item.path);
+function PhotoPage({ item, width, height, onZoomed, signed }: { item: FeedItem; width: number; height: number; onZoomed: (zoomed: boolean) => void; signed?: MediaSource }) {
+  const ordinary = useMediaSource(signed === undefined ? item.path : null);
+  const source = signed ?? ordinary;
   return (
     <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
       {source !== null ? (
@@ -356,8 +361,33 @@ function PhotoPage({ item, width, height, onZoomed }: { item: FeedItem; width: n
   );
 }
 
+function GalleryViewerPage({ item, width, height, active, onZoomed, guard }: {
+  item: FeedItem; width: number; height: number; active: boolean; onZoomed: (zoomed: boolean) => void; guard: GalleryGuard;
+}) {
+  const chat = useChat(); const latest = useRef(chat);
+  useLayoutEffect(() => { latest.current = chat; }, [chat]);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<{ attempt: number; source: MediaSource | null; error: string | null } | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void Promise.resolve().then(async () => {
+      guard(); const source = await latest.current.mediaUrl(item.path); guard();
+      if (mounted) setResult({ attempt: retry, source, error: null });
+    }).catch(error => {
+      try { guard(); if (mounted) setResult({ attempt: retry, source: null, error: error instanceof Error ? error.message : 'Couldn’t load this item. Try again.' }); } catch { /* stale media */ }
+    });
+    return () => { mounted = false; };
+  }, [item.path, guard, retry]);
+  const current = result?.attempt === retry ? result : null;
+  if (!current?.source) return <View style={{ width, height, justifyContent: 'center', padding: space.lg }}>
+    {current?.error ? <><Notice tone="warn">{current.error}</Notice><Button label="Retry" kind="secondary" onPress={() => setRetry(n => n + 1)} /></> : <ActivityIndicator color={colors.boneMute} />}
+  </View>;
+  return item.kind === 'video' ? <VideoPage item={item} width={width} height={height} active={active} signed={current.source} /> :
+    <PhotoPage item={item} width={width} height={height} onZoomed={onZoomed} signed={current.source} />;
+}
+
 /** Save, and for a gallery item its take-down, under the viewer. */
-function ViewerActions({ item, onOpenChat, onTakenDown, savedEntry }: { item: FeedItem; onOpenChat: (chatId: string) => void; onTakenDown: () => void; savedEntry?: boolean }) {
+function ViewerActions({ item, onOpenChat, onTakenDown, onRequestRemoval, guard = () => {}, savedEntry }: { item: FeedItem; onOpenChat: (chatId: string) => void; onTakenDown: () => void; onRequestRemoval: (id: string) => void; guard?: GalleryGuard; savedEntry?: boolean }) {
   const chat = useChat();
   const { me, data } = useClub();
   const { crew } = useSitePhotos();
@@ -370,8 +400,13 @@ function ViewerActions({ item, onOpenChat, onTakenDown, savedEntry }: { item: Fe
     setBusy(true);
     setNote(null);
     try {
-      await saveToPhone(source, { kind, path: item.path, createdAt: item.createdAt, id: item.id });
+      guard();
+      const fresh = item.gallery ? await chat.lookupMedia({ kind: 'gallery_media', targetId: item.id }) : item;
+      guard(); if (!fresh) throw new Error('This item is no longer available.');
+      const url = item.gallery ? await chat.mediaUrl(fresh.path) : source; guard();
+      await saveToPhone(url, { kind, path: fresh.path, createdAt: fresh.createdAt, id: fresh.id }, guard);
     } catch (e) {
+      try { guard(); } catch { return; }
       setNote(e instanceof SaveProblem ? e.message : 'That one couldn’t be saved. Try again.');
     }
     setBusy(false);
@@ -385,9 +420,12 @@ function ViewerActions({ item, onOpenChat, onTakenDown, savedEntry }: { item: Fe
     }) === null;
   const takeDown = async () => {
     try {
+      guard();
       await chat.removeGalleryItem(item.id);
+      guard();
       onTakenDown();
     } catch (e) {
+      try { guard(); } catch { return; }
       setNote((e as Error).message);
     }
   };
@@ -419,13 +457,28 @@ function ViewerActions({ item, onOpenChat, onTakenDown, savedEntry }: { item: Fe
             onConfirm={takeDown}
           />
         ) : null}
+        {item.gallery && me?.id !== item.authorId && canAddToGallery(me) ? <Button label="Request removal" kind="quiet" icon="flag-outline"
+          onPress={() => { try { guard(); onRequestRemoval(item.id); } catch { /* stale viewer */ } }} /> : null}
       </Row>
     </View>
   );
 }
 
 export function MediaViewerScreen(props: RootScreen<'MediaViewer'>) {
-  return props.route.params.saved ? <SavedMediaViewer key={`${props.route.params.saved.kind}:${props.route.params.saved.targetId}`} {...props} /> : <MediaViewerContent {...props} initialItems={props.route.params.items ?? []} />;
+  return props.route.params.saved ? <SavedMediaViewer key={`${props.route.params.saved.kind}:${props.route.params.saved.targetId}`} {...props} /> :
+    props.route.params.items?.some(item => item.gallery) ? <CurrentGalleryViewer {...props} initialItems={props.route.params.items} /> :
+      <MediaViewerContent {...props} initialItems={props.route.params.items ?? []} />;
+}
+
+function CurrentGalleryViewer(props: RootScreen<'MediaViewer'> & { initialItems: FeedItem[] }) {
+  const read = useGalleryCurrentMedia(props.initialItems.filter(item => item.gallery).map(item => item.id));
+  if (read.loading || read.error) return <Screen><Button label="Close" kind="quiet" onPress={() => props.navigation.goBack()} />
+    {read.error ? <><Notice tone="warn">{read.error}</Notice><Button label="Retry" onPress={read.retry} /></> : <Small>Checking this item…</Small>}</Screen>;
+  const items = props.initialItems.flatMap(item => item.gallery ? read.items.filter(fresh => fresh.id === item.id) : [item]);
+  if (!items.length) return <Screen><Notice>This item is no longer available.</Notice><Button label="Close" onPress={() => props.navigation.goBack()} /></Screen>;
+  const selected = props.initialItems[props.route.params.index ?? 0];
+  const index = Math.max(0, items.findIndex(item => photoItemKey(item) === photoItemKey(selected)));
+  return <MediaViewerContent {...props} route={{ ...props.route, params: { ...props.route.params, index } }} initialItems={items} guard={read.guard} />;
 }
 
 function SavedMediaViewer(props: RootScreen<'MediaViewer'>) {
@@ -433,10 +486,10 @@ function SavedMediaViewer(props: RootScreen<'MediaViewer'>) {
   const state = useSavedContent(item);
   if (!state.value || (state.value.kind !== 'gallery_media' && state.value.kind !== 'chat_media'))
     return <SavedContentStatus state={state} item={item} onClose={() => props.navigation.goBack()} />;
-  return <MediaViewerContent {...props} initialItems={[state.value.media]} />;
+  return state.value.kind === 'gallery_media' ? <CurrentGalleryViewer {...props} initialItems={[state.value.media]} /> : <MediaViewerContent {...props} initialItems={[state.value.media]} />;
 }
 
-function MediaViewerContent({ route, navigation, initialItems }: RootScreen<'MediaViewer'> & { initialItems: FeedItem[] }) {
+function MediaViewerContent({ route, navigation, initialItems, guard }: RootScreen<'MediaViewer'> & { initialItems: FeedItem[]; guard?: GalleryGuard }) {
   const [items, setItems] = useState(initialItems);
   const { data } = useClub();
   const { width, height } = useWindowDimensions();
@@ -477,7 +530,7 @@ function MediaViewerContent({ route, navigation, initialItems }: RootScreen<'Med
         }}
         scrollEventThrottle={64}
         renderItem={({ item, index: i }) =>
-          item.kind === 'video' ? (
+          item.gallery && guard ? <GalleryViewerPage item={item} width={width} height={pageHeight} active={i === index} onZoomed={setZoomed} guard={guard} /> : item.kind === 'video' ? (
             <VideoPage item={item} width={width} height={pageHeight} active={i === index} />
           ) : (
             <PhotoPage item={item} width={width} height={pageHeight} onZoomed={setZoomed} />
@@ -489,6 +542,8 @@ function MediaViewerContent({ route, navigation, initialItems }: RootScreen<'Med
           key={photoItemKey(current)}
           item={current}
           savedEntry={!!route.params.saved}
+          guard={guard}
+          onRequestRemoval={galleryId => navigation.navigate('RequestGalleryRemoval', { galleryId })}
           onOpenChat={(chatId) => navigation.popTo('Chat', { chatId })}
           onTakenDown={() => {
             const left = items.filter((m) => photoItemKey(m) !== photoItemKey(current));

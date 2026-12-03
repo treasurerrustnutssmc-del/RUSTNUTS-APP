@@ -4,6 +4,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLendingHub } from './lending/LendingHub';
+import { useLostPropertyHub } from './lostPropertyHub';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
 import { deleteBoundAccount } from './accountDeletion';
 import { liveVoteSnooze } from './liveVoteSnooze';
@@ -146,6 +147,7 @@ const ok = <T extends { error: { message?: string; code?: string } | null }>(r: 
 
 export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
+  const lostProperty = useLostPropertyHub();
   const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
   const [homeSafe] = useState(createLiveHomeSafeLifetime);
   const [userId, setUserId] = useState<string | null>(null);
@@ -435,6 +437,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
           erase:id=>{
             voteSnoozeCleanup = liveVoteSnooze.clearFor(id);
             lending.eraseAccount(id);
+            lostProperty.eraseAccount(id);
             homeSafe.erase(id);
           },clearCache:id=>clubCache.clearFor(id),onCleared:()=>{
             guard();latest.current++;knownPrefs.current=undefined;setData(EMPTY_DATA);setLoadedFor(null);setSavedAt(null);showing.current=null;onSavedCopy.current=false;

@@ -15,6 +15,12 @@ export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMod
   let ownerId = initial?.id ?? null;
   let ended = false;
   let revision = 0;
+  // Identity/session lifetime is separate from Home Safe's private-chat eligibility.
+  let identityRevision = 0;
+  let identitySession: string | null | undefined;
+  let identityMember = JSON.stringify([initial?.id, initial?.approval, initial?.status]);
+  const identityListeners = new Set<() => void>();
+  const invalidateIdentity = () => { identityRevision++; for (const listener of identityListeners) listener(); };
   const erased = new Set<string>();
   const listeners = new Set<() => void>();
   const erasures = new Set<(id: string) => void>();
@@ -24,22 +30,38 @@ export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMod
   return {
     owns,
     revision: () => revision,
+    identityRevision: () => identityRevision,
+    subscribeIdentity(listener: () => void) { identityListeners.add(listener); return () => { identityListeners.delete(listener); }; },
+    captureIdentity() {
+      const key = identityRevision, id = ownerId;
+      const valid = id !== null && owns(id) && (mode === 'demo' || identitySession === undefined || identitySession === id);
+      return () => valid && key === identityRevision && owns(id);
+    },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     update(member: Member | null) {
       if (ended) return;
       ownerId = member?.id ?? null;
-      if (authority.update(ownerId, !homeSafeOwnerProblem(member) && !erased.has(ownerId ?? ''), mode)) notify();
+      const nextIdentity = JSON.stringify([member?.id, member?.approval, member?.status]);
+      const changed = authority.update(ownerId, !homeSafeOwnerProblem(member) && !erased.has(ownerId ?? ''), mode);
+      if (nextIdentity !== identityMember) { identityMember = nextIdentity; invalidateIdentity(); }
+      if (changed) notify();
     },
-    session(id: string | null) { if (!ended && authority.session(id)) notify(); },
+    session(id: string | null) {
+      if (ended) return;
+      const previous = identitySession; identitySession = id;
+      const changed = authority.session(id);
+      if (mode === 'live' && previous !== id && !(previous === undefined && id === ownerId)) invalidateIdentity();
+      if (changed) notify();
+    },
     scope: authority.scope,
     matches(id: string | null, key: number) {
       return key === revision && owns(id);
     },
-    end() { if (!ended) { ended = true; authority.invalidate(); notify(); } },
+    end() { if (!ended) { ended = true; authority.invalidate(); invalidateIdentity(); notify(); } },
     onErase(listener: (id: string) => void) { erasures.add(listener); return () => { erasures.delete(listener); }; },
     erase(id: string) {
       erased.add(id);
-      if (id === ownerId) { authority.invalidate(); notify(); }
+      if (id === ownerId) { authority.invalidate(); invalidateIdentity(); notify(); }
       for (const listener of erasures) listener(id);
     },
   };

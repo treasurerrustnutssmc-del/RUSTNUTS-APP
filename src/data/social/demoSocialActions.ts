@@ -312,6 +312,7 @@ export function reportContent(ctx: SocialCtx, kind: string, targetId: string, re
 /** Deals with a report: takes the thing down (as the board can) or dismisses it; every open report on it closes. */
 export function resolveContentReport(ctx: SocialCtx, id: string, remove: boolean): { social: SocialData; club: ClubData } {
   const r = ctx.social.contentReports.find((x) => x.id === id);
+  if (r?.kind === 'gallery_media') throw new Error('Open the gallery request to resolve it.');
   const author = r && ctx.club.members.find((m) => m.id === r.authorId);
   refuse(resolveContentReportProblem(ctx.me, r, author, ctx.club.positions));
   const report = r!;
