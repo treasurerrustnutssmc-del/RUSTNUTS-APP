@@ -18042,7 +18042,22 @@
       "assigneeApproval": "suspended",
       "state": "cancelled",
       "allowed": false
-    }
+    },
+    {"name": "quiet hours: approved owner reads default off", "action": "quietHoursRead", "as": "spanner", "allowed": true},
+    {"name": "quiet hours: signed out cannot read", "action": "quietHoursRead", "as": null, "allowed": false},
+    {"name": "quiet hours: pending cannot read", "action": "quietHoursRead", "as": "dylan", "allowed": false},
+    {"name": "quiet hours: approved Family may opt in", "action": "quietHoursSave", "as": "josh", "actorApproval": "approved", "allowed": true},
+    {"name": "quiet hours: overnight opt in", "action": "quietHoursSave", "as": "spanner", "allowed": true},
+    {"name": "quiet hours: daytime opt in", "action": "quietHoursSave", "as": "spanner", "start": "09:00", "end": "17:00", "allowed": true},
+    {"name": "quiet hours: off retains chosen times", "action": "quietHoursSave", "as": "spanner", "enabled": false, "allowed": true},
+    {"name": "quiet hours: initial off requires no time", "action": "quietHoursSave", "as": "spanner", "enabled": false, "start": "", "end": "", "allowed": true},
+    {"name": "quiet hours: signed out cannot save", "action": "quietHoursSave", "as": null, "allowed": false},
+    {"name": "quiet hours: suspended owner cannot save", "action": "quietHoursSave", "as": "spanner", "actorApproval": "suspended", "allowed": false},
+    {"name": "quiet hours: equal times refused", "action": "quietHoursSave", "as": "spanner", "start": "22:00", "end": "22:00", "allowed": false},
+    {"name": "quiet hours: absent times refused when enabled", "action": "quietHoursSave", "as": "spanner", "start": "", "end": "", "allowed": false},
+    {"name": "quiet hours: unpadded hour refused", "action": "quietHoursSave", "as": "spanner", "start": "7:00", "allowed": false},
+    {"name": "quiet hours: invalid hour refused", "action": "quietHoursSave", "as": "spanner", "start": "24:00", "allowed": false},
+    {"name": "quiet hours: invalid minute refused", "action": "quietHoursSave", "as": "spanner", "start": "22:60", "allowed": false}
   ],
   "chapters": [
     {

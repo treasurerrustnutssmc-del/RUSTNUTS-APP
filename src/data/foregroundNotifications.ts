@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 import { bannerLine, foregroundPlan } from '../domain/notifications';
 import { viewingChat } from './viewingChat';
 import { suppressMutedChat } from './chatMuteForeground';
+import { suppressQuietChat } from './quietChatHoursForeground';
 
 /** One notification for the club's banner. */
 export interface IncomingNotice {
@@ -34,7 +35,7 @@ if (Platform.OS === 'ios' || Platform.OS === 'android') {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
       const data = (n.request.content.data ?? {}) as Record<string, unknown>;
-      if(suppressMutedChat(data))return {shouldShowBanner:false,shouldShowList:false,shouldPlaySound:false,shouldSetBadge:false};
+      if(suppressMutedChat(data)||suppressQuietChat(data))return {shouldShowBanner:false,shouldShowList:false,shouldPlaySound:false,shouldSetBadge:false};
       const plan = foregroundPlan(data, viewingChat(), { inAppBanner: presenter !== null });
       if (plan.inApp && presenter) {
         presenter({ id: n.request.identifier, title: n.request.content.title ?? 'Rustnuts', body: bannerLine(n.request.content.body ?? '', data), data });

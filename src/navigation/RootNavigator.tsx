@@ -13,6 +13,7 @@ import { startsNewVisit } from '../domain/appUsage';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
 import { ChatMuteScreen } from '../screens/chatMute';
+import { QuietChatHoursScreen } from '../screens/quietChatHours';
 import { pendingFor } from '../domain/access';
 import { needsPostingRules } from '../domain/postingRules';
 import { BoardScreen, ManageMemberScreen } from '../screens/board';
@@ -106,6 +107,7 @@ import { EditLendingItemScreen } from '../screens/lendingItemForm';
 import { InformalPlansScreen, InformalPlanScreen, InformalPlanEditScreen } from '../screens/informalPlans';
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
 import { EditHistoryEntryScreen, EditHonourScreen, HistoryScreen } from '../screens/history';
+import { HistoryYearReportScreen } from '../screens/clubYearReportScreen';
 import { AwardScreen, BraggingScreen, NominateScreen, OpenAwardScreen } from '../screens/brag';
 import { EditSponsorScreen, SponsorsScreen } from '../screens/sponsors'; // Sponsors
 import { PrivacyPolicyScreen } from '../screens/privacy'; // Privacy policy
@@ -454,6 +456,7 @@ export function RootNavigator() {
             {/* Family chat: the one chat, its photos and the club rules Family agree to before posting */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
             <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
+            <Stack.Screen name="QuietChatHours" component={QuietChatHoursScreen} options={{title:'Quiet chat hours'}}/>
             <Stack.Screen name="MediaViewer" component={MediaViewerScreen} options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
             <Stack.Screen name="PostingRules" component={PostingRulesScreen} options={{ title: 'Chat and posting rules' }} />
           </>
@@ -573,6 +576,7 @@ export function RootNavigator() {
                 reuses the one on screen with its half-typed message. */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
             <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
+            <Stack.Screen name="QuietChatHours" component={QuietChatHoursScreen} options={{title:'Quiet chat hours'}}/>
             <Stack.Screen name="NewChat" component={NewChatScreen} options={{ title: 'New private chat' }} />
             <Stack.Screen name="NewGroup" component={NewGroupScreen} options={({ route }) => ({ title: route.params?.chatId ? 'Add people' : 'New group' })} />
             <Stack.Screen name="GroupInfo" component={GroupInfoScreen} options={{ title: 'Group' }} />
@@ -676,6 +680,7 @@ export function RootNavigator() {
             <Stack.Screen name="BuildThread" component={BuildThreadScreen} options={{ title: 'Build' }} />
             <Stack.Screen name="PostBuildUpdate" component={PostBuildUpdateScreen} options={{ title: 'Post an update' }} />
             <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'History' }} />
+            <Stack.Screen name="HistoryYearReport" component={HistoryYearReportScreen} options={{ title: 'Club year report' }} />
             <Stack.Screen
               name="EditHistoryEntry"
               component={EditHistoryEntryScreen}

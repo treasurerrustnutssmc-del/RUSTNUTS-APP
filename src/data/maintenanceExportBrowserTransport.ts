@@ -7,7 +7,7 @@ export function createMaintenanceExportBrowserTransport(io:{assets():Promise<Mai
   const dispose=()=>{if(disposed)return;disposed=true;frame.remove();};
   let abort:()=>void=()=>{};
   const stopped=new Promise<never>((_resolve,reject)=>{abort=()=>{dispose();reject(new Error('The report was closed. Refresh the preview.'));};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();});
-  try{await Promise.race([frame.ready,stopped]);guard();return {dispose:()=>{signal?.removeEventListener('abort',abort);dispose();},share:async(current,authorize)=>{current();if(disposed)throw new Error('The report was closed. Refresh the preview.');await authorize();current();if(disposed)throw new Error('The report was closed. Refresh the preview.');await frame.print();current();}};}
+  try{await Promise.race([frame.ready,stopped]);guard();return {dispose:()=>{signal?.removeEventListener('abort',abort);dispose();},share:async(current,authorize,handoff)=>{current();if(disposed)throw new Error('The report was closed. Refresh the preview.');await authorize();current();if(disposed)throw new Error('The report was closed. Refresh the preview.');handoff?.();current();await frame.print();current();}};}
   catch(error){signal?.removeEventListener('abort',abort);dispose();throw error;}
  }};
 }

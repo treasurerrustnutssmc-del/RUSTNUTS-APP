@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import {deferred} from '../domain/maintenanceExport.testkit';
 import {createMaintenanceExportNativeTransport,type MaintenanceExportNativeIO} from './maintenanceExportNativeTransport';
 function setup(){const files=new Set<string>();const shared:string[]=[];let active=true;const io:MaintenanceExportNativeIO={assets:async()=>({logoSrc:null,fontSrc:null}),available:async()=>true,print:async()=>{files.add('temporary');return 'temporary';},rename:async(uri,name)=>{files.delete(uri);files.add(name);return name;},remove:uri=>{files.delete(uri);},share:async uri=>{shared.push(uri);}};const guard=()=>{if(!active)throw new Error('Account changed');};return{io,files,shared,guard,stop:()=>{active=false;},transport:createMaintenanceExportNativeTransport(io)};}
+test('native handoff starts only after final platform and authority awaits',async()=>{
+ const s=setup();const f=await s.transport.prepare('private','report.pdf',s.guard,async()=>{});const wait=deferred<void>();let handed=false;
+ s.io.share=async()=>{assert.equal(handed,true);};
+ const work=f.share(s.guard,()=>wait.promise,()=>{handed=true;});await Promise.resolve();assert.equal(handed,false);wait.resolve();await work;assert.equal(handed,true);f.dispose();
+});
 test('native export checks availability, preserves its file until share closes, then can remove it',async()=>{const s=setup();const f=await s.transport.prepare('<html>private</html>','Service-history.pdf',s.guard,async()=>{});assert.deepEqual([...s.files],['Service-history.pdf']);await f.share(s.guard,async()=>{});assert.deepEqual(s.shared,['Service-history.pdf']);f.dispose();f.dispose();assert.equal(s.files.size,0);});
 test('unavailable sharing does not produce a private PDF',async()=>{const s=setup();s.io.available=async()=>false;await assert.rejects(()=>s.transport.prepare('private','report.pdf',s.guard,async()=>{}));assert.equal(s.files.size,0);});
 test('account change during printing removes the late temporary file',async()=>{const s=setup();const wait=deferred<string>();s.io.print=()=>wait.promise;const work=s.transport.prepare('private','report.pdf',s.guard,async()=>{});await new Promise(r=>setTimeout(r,0));s.stop();s.files.add('late');wait.resolve('late');await assert.rejects(()=>work);assert.equal(s.files.size,0);assert.equal(s.shared.length,0);});

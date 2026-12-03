@@ -52,7 +52,7 @@ test('identity change while the system handoff closes cannot publish old success
  const s=setup();await s.controller.load();s.transport.prepare=async()=>({share:async()=>{s.stop();},dispose:()=>{}});await s.controller.export();assert.equal(s.controller.snapshot().report,null);assert.equal(s.controller.snapshot().message,null);
 });
 test('system handoff has a distinct state so foreground events do not create a second export',async()=>{
- const s=setup();await s.controller.load();const pending=deferred<void>();s.transport.prepare=async()=>({share:()=>pending.promise,dispose:()=>{}});const work=s.controller.export();await new Promise(r=>setTimeout(r,0));assert.equal(s.controller.snapshot().phase,'sharing');await s.controller.export();pending.resolve();await work;assert.equal(s.controller.snapshot().phase,'ready');
+ const s=setup();await s.controller.load();const pending=deferred<void>();s.transport.prepare=async()=>({share:(_guard,_authorize,handoff)=>{handoff?.();return pending.promise;},dispose:()=>{}});const work=s.controller.export();await new Promise(r=>setTimeout(r,0));assert.equal(s.controller.snapshot().phase,'sharing');await s.controller.export();pending.resolve();await work;assert.equal(s.controller.snapshot().phase,'ready');
 });
 test('oversized histories refuse the report rather than silently truncate its records',async()=>{
  const s=setup();s.api.entries=async()=>({items:Array.from({length:10001},(_,i)=>({...s.source.entries[0],id:`e${i}`})),nextCursor:null});await assert.rejects(()=>readMaintenanceExport(s.api,'book-a','owner-a',()=>true,'2026-12-03'),/too large/);

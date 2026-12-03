@@ -5,6 +5,7 @@ import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'reac
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
 import { ChatMuteProvider } from './src/data/ChatMuteProvider';
+import { QuietChatHoursProvider } from './src/data/quietChatHoursProvider';
 import { AvailabilityProvider } from './src/data/availabilityProvider';
 import { HomeSafeProvider } from './src/data/HomeSafeProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
@@ -102,6 +103,7 @@ export default function App() {
       <GuestEventPassProvider>
       <ChatProvider>
         <ChatMuteProvider>
+        <QuietChatHoursProvider>
         <AvailabilityProvider>
         <HomeSafeProvider>
         {/* Lane E: ride comms */}
@@ -121,6 +123,7 @@ export default function App() {
         </RideVoiceProvider>
         </HomeSafeProvider>
         </AvailabilityProvider>
+        </QuietChatHoursProvider>
         </ChatMuteProvider>
       </ChatProvider>
       </GuestEventPassProvider>

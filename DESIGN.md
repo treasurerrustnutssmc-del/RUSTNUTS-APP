@@ -426,6 +426,12 @@ After Send, freeze the displayed audience and actual timestamp. An uncertain res
 
 The floating ride-comms controls reserve their existing bottom region on the new member screens so every form action remains reachable at 390px and 320px widths. Guest screens retain their existing public layout.
 
+**Club year report** is a quiet row in History for current history keepers. Preview one year with explicit counts, an honest empty state and the exact text-only sharing scope. Keep recorded date precision and readable credit names. The export action is deliberate; a closed share window never claims that a copy was saved or delivered.
+
+**Quiet chat hours** opens from Me → Notifications, with Off as the initial setting. Show Melbourne club time, 24-hour inputs and a separate Save action. Include both chat messages and tags, explain overnight windows and preserve emergency/live-ride settings. Unconfirmed saves offer a fresh read instead of displaying success.
+
+**Duplicate selection hints** appear immediately below picked gallery files. Explain matching source/content evidence, retain every file and let the member remove an item or explicitly keep all. Unsupported or incomplete checks must never say the selection is duplicate-free. A failed check does not prevent an otherwise valid upload, and uncertain uploads keep their original recovery controls.
+
 ## Officer handover signposts
 
 Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back; add no count, all-clear claim, successor selector or automatic transfer.

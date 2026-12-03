@@ -3,7 +3,7 @@ import {MAINTENANCE_EXPORT_CLEANUP,maintenanceExportHtml,maintenanceExportKey,ty
 
 export type MaintenanceExportGuard=()=>void;
 /** Run authorization after platform preparation awaits and immediately before handing off private content. */
-export interface MaintenanceExportArtifact {share(guard:MaintenanceExportGuard,authorize:()=>Promise<void>):Promise<void>;dispose():void}
+export interface MaintenanceExportArtifact {share(guard:MaintenanceExportGuard,authorize:()=>Promise<void>,handoff?:()=>void):Promise<void>;dispose():void}
 export interface MaintenanceExportTransport {assets():Promise<MaintenanceExportAssets>;prepare(html:string,fileName:string,guard:MaintenanceExportGuard,authorize:()=>Promise<void>,signal?:AbortSignal):Promise<MaintenanceExportArtifact>}
 export interface MaintenanceExportState {phase:'idle'|'loading'|'ready'|'exporting'|'sharing';report:MaintenanceExportSnapshot|null;error:string|null;message:string|null}
 const unreadable=()=>new Error('The complete service history could not be read. Refresh the preview and try again.');
@@ -44,7 +44,7 @@ export function createMaintenanceExportController(options:{api:()=>MaintenanceAp
    const html=maintenanceExportHtml(preview,assets);const fileName=`Service-history-${preview.preparedOn}.pdf`;
    file=await options.transport.prepare(html,fileName,()=>guard(token),async()=>{await ownerBook(api,options.bookId,options.ownerId,()=>guard(token));},abort.signal);guard(token);artifact=file;
    await ownerBook(api,options.bookId,options.ownerId,()=>guard(token));guard(token);
-   publish({...state,phase:'sharing'});await file.share(()=>guard(token),async()=>{await ownerBook(api,options.bookId,options.ownerId,()=>guard(token));});guard(token);
+   await file.share(()=>guard(token),async()=>{await ownerBook(api,options.bookId,options.ownerId,()=>guard(token));},()=>{guard(token);publish({...state,phase:'sharing'});});guard(token);
    file.dispose();file=null;artifact=null;
    publish({phase:'ready',report:preview,error:null,message:'The print or share window has closed. Check the destination you chose; saving or delivery is not confirmed here.'});
   }catch(error){fail(token,error);}finally{abort.abort();if(pending===abort)pending=null;if(file){try{file.dispose();}catch{if(current(token))publish(empty(MAINTENANCE_EXPORT_CLEANUP));}if(artifact===file)artifact=null;}}

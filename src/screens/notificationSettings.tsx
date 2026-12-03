@@ -2,6 +2,9 @@
 // are pushes from the club, which start when the app launches, so members can choose ahead of time.
 
 import * as Notifications from 'expo-notifications';
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import type { RootParams } from '../navigation/types';
+import { quietChatHoursOwnerProblem } from '../domain/quietChatHours';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { useClub } from '../data/ClubStore';
@@ -44,6 +47,7 @@ function usePhonePermission() {
 }
 
 export function NotificationSettings() {
+  const navigation = useNavigation<NavigationProp<RootParams>>();
   const phone = usePhonePermission();
   const { data, me, level, saveNotificationPrefs } = useClub();
   const saved = data.notificationPrefs ?? DEFAULT_PREFS;
@@ -85,6 +89,10 @@ export function NotificationSettings() {
   return (
     <Stack gap={space.sm}>
       <SectionTitle title="Notifications" />
+      {!quietChatHoursOwnerProblem(me) ? <Card>
+        <Button label="Quiet chat hours" kind="secondary" icon="moon-outline" onPress={() => navigation.navigate('QuietChatHours')} />
+        <Small>Optional daily quiet time for chat messages and tags. Your messages stay in the app.</Small>
+      </Card> : null}
       <Card>
         {phone.state === 'blocked' ? (
           <>

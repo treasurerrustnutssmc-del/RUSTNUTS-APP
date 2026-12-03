@@ -12,7 +12,7 @@ export function createMaintenanceExportNativeTransport(io:MaintenanceExportNativ
   try{
    guard();const available=await io.available();guard();if(!available)throw new Error('This phone cannot share PDF files with other apps.');await authorize();guard();
    let uri=await io.print(html);paths.add(uri);guard();uri=await io.rename(uri,fileName);paths.add(uri);guard();
-   return {dispose,share:async(current,authorize)=>{current();if(disposed)throw new Error('This report was closed. Refresh the preview.');const supported=await io.available();current();if(!supported)throw new Error('This phone cannot share PDF files with other apps.');await authorize();current();if(disposed)throw new Error('This report was closed. Refresh the preview.');await io.share(uri);current();}};
+   return {dispose,share:async(current,authorize,handoff)=>{current();if(disposed)throw new Error('This report was closed. Refresh the preview.');const supported=await io.available();current();if(!supported)throw new Error('This phone cannot share PDF files with other apps.');await authorize();current();if(disposed)throw new Error('This report was closed. Refresh the preview.');handoff?.();current();await io.share(uri);current();}};
   }catch(error){try{dispose();}catch{throw new Error(MAINTENANCE_EXPORT_CLEANUP);}throw error;}
  }};
 }

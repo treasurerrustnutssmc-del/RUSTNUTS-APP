@@ -135,6 +135,7 @@ export type RootParams = {
   Chat: { chatId: string; /** Lane E: share in. What was shared, as the starting draft. */ shared?: { text: string; media: PickedMedia[] } };
   NewChat: undefined;
   ChatMute: {chatId:string};
+  QuietChatHours: undefined;
   /** Board members and the NEC: a new group, or (with chatId) more people for that group. */
   NewGroup: { chatId?: string } | undefined;
   GroupInfo: { chatId: string };
@@ -183,6 +184,7 @@ export type RootParams = {
   BuildThread: { bikeId: string };
   PostBuildUpdate: { bikeId: string };
   History: undefined;
+  HistoryYearReport: { year?: number } | undefined;
   EditHistoryEntry: { entryId?: string } | undefined;
   EditHonour: { honourId?: string } | undefined;
   Bragging: undefined;

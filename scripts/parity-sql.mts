@@ -9,6 +9,7 @@ import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
 import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } from './home-safe-parity.mts';
 import { availabilityCaseSetup, availabilityCaseCall, availabilityParityFunctions } from '../src/data/availabilityParity.testkit';
 import { rideJobsCaseSetup, rideJobsCaseCall } from '../src/data/rideJobsParity.testkit';
+import { quietChatHoursCaseSetup, quietChatHoursCaseCall } from '../src/data/quietChatHoursParity.testkit';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
 import { fyOf } from '../src/domain/fees';
@@ -652,6 +653,7 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
+  if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
   if (String(c.action).startsWith('maintenance'))
     return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
   if (String(c.action).startsWith('lending'))
@@ -1486,6 +1488,7 @@ for (const c of fx.cases) {
   sql('begin;');
   if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
   const homeSafe = String(c.action).startsWith('homeSafe');
   if (homeSafe) {
     sql('set local plpgsql.check_asserts = on;');

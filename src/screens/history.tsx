@@ -9,6 +9,7 @@ import { useSocial } from '../data/social/SocialProvider';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
 import { ROLE_LABEL } from '../domain/labels';
 import { displayName } from '../domain/profile';
+import { clubYearReportAllowed } from '../domain/clubYearReport';
 import {
   canKeepHistory,
   founders,
@@ -244,12 +245,16 @@ function HallOfFame({ keeper }: { keeper: boolean }) {
 }
 
 export function HistoryScreen() {
+  const navigation = useNavigation<Nav>();
   const { me, data, isDemo, refresh: refreshClub } = useClub();
   const { ready, refresh } = useSocial();
   const [view, setView] = useState<View_>('timeline');
   const keeper = canKeepHistory(me, data.positions);
   return (
     <Screen onRefresh={isDemo ? undefined : () => Promise.all([refresh(), refreshClub()]).then(() => undefined)}>
+      {clubYearReportAllowed(me, data.positions) ? <Card>
+        <ListRow left={<IconBadge icon="document-text-outline" tone="steel" />} title="Club year report" subtitle="Review a year’s recorded stories and honours, then choose whether to share a copy." onPress={() => navigation.navigate('HistoryYearReport')} last />
+      </Card> : null}
       <Choices<View_>
         options={[
           { value: 'timeline', label: 'Timeline' },
