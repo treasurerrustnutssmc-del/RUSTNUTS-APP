@@ -150,6 +150,7 @@ test('actual live deletion clears only confirmed original-owner pending requests
   for(const fail of [true,false]){
     const hub=await pendingOwners();const currentUser={current:'owner' as string|null};const authGeneration={current:0};
     const values={requireUser:()=> 'owner',currentUser,authGeneration,lostProperty:hub,lending:{eraseAccount(){}},homeSafe:{erase(){}},liveVoteSnooze:{clearFor:async()=>{}},
+      galleryUploadRuntime:()=>({deletion:()=>undefined}),createGalleryUploadNamespace:()=>({}),
       deleteBoundAccount:(options:Parameters<typeof deleteBoundAccount>[0])=>deleteBoundAccount({...options,fetcher:async()=>{currentUser.current='replacement';authGeneration.current++;return Response.json(fail?{message:'Lost reply'}:null,{status:fail?400:200});}}),
       supabase:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'owner'},access_token:'token-owner'}},error:null})}}),SUPABASE_URL:'https://synthetic.invalid',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_synthetic',
       accountAuthStorage:()=>({capture:()=>()=>{},captureActor:async()=>null,trackAuthCleanup:(_actor:string,run:()=>Promise<unknown>)=>run(),trackCacheCleanup:(_actor:string,run:()=>Promise<unknown>)=>run(),markErased() {}}),clubCache:{clearFor:async()=>true}};

@@ -11,7 +11,7 @@ import type { Member, Ride, RideCategory } from '../../domain/types';
 import type { PhotoBefore, PhotoCursor } from './photoCursor';
 import type { AlbumCursor, AlbumSearch, GallerySearch } from '../../domain/gallerySearch';
 import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from './gallerySearch';
-import type { GalleryDraft, GallerySession } from '../../domain/gallerySubmission';
+import type { GalleryDraft, GallerySession, GalleryRegistrySnapshot } from '../../domain/gallerySubmission';
 import type { GalleryRemovalCapability } from '../galleryRemovalContext';
 
 import type { HomeSafeCapability } from '../homeSafeLifetime';
@@ -189,6 +189,7 @@ export interface ChatContextValue {
   /** Provider-owned foreground receipt/staging state, retained when its form leaves the stack. */
   gallerySession: (draftId: string, initial: GalleryDraft) => GallerySession;
   galleryUnsettled: () => { draftId: string; session: GallerySession } | null;
+  galleryRecovery: { state: GalleryRegistrySnapshot; reload(): Promise<void> };
   galleryRemoval: GalleryRemovalCapability;
   /** Changes invalidate current photos, saved previews and every prefetched gallery page. */
   galleryRevision: string;

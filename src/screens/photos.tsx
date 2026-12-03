@@ -205,6 +205,11 @@ function PhotosContent({ navigation, route, scope }: RootScreen<'Photos'> & { sc
       {canAddToGallery(me) ? (
         <Button label="Add photos and videos" icon="add-circle-outline" onPress={() => navigation.navigate('AddToGallery')} />
       ) : null}
+      {canAddToGallery(me) && !['session-only', 'empty', 'acknowledged'].includes(chat.galleryRecovery.state.status) &&
+        (chat.galleryRecovery.state.status !== 'discarded' || chat.galleryRecovery.state.pending) ?
+        <ListRow title={chat.galleryRecovery.state.status === 'confirmed' ? 'Upload confirmed' : chat.galleryRecovery.state.status === 'discarded' ? 'Upload cleanup pending' : 'Saved upload on this phone'}
+          subtitle={chat.galleryRecovery.state.status === 'confirmed' ? 'View the result and finish any phone cleanup' : 'Open to resume, check its result or deal with a saved batch'}
+          onPress={() => navigation.navigate('AddToGallery', chat.galleryRecovery.state.pending ? { draftId: chat.galleryRecovery.state.pending.draftId } : undefined)} /> : null}
       <WebsitePhotosRow onOpen={() => navigation.navigate('WebsitePhotos')} />
       {canAddToGallery(me) ? <ListRow title="My removal requests" subtitle="See what the board decided" onPress={() => navigation.navigate('MyGalleryRemovalRequests')} /> : null}
       <Choices

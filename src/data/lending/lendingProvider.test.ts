@@ -96,6 +96,8 @@ function liveDeletionFixture() {
   const invoke = (fail: boolean, beforeReply?: () => Promise<void>) => {
     const values = {
       requireUser: () => 'owner', currentUser, authGeneration, liveVoteSnooze,
+      // Native upload deletion has its own real-file/provider tests; this fixture is web-only.
+      galleryUploadRuntime: () => ({ deletion: () => undefined }), createGalleryUploadNamespace: () => ({}),
       deleteBoundAccount: (options: Parameters<typeof deleteBoundAccount>[0]) => deleteBoundAccount({ ...options, fetcher: async () => {
         calls.push('rpc');
         await beforeReply?.();

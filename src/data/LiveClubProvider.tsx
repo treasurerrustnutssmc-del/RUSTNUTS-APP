@@ -7,6 +7,8 @@ import { useLendingHub } from './lending/LendingHub';
 import { useLostPropertyHub } from './lostPropertyHub';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
 import { deleteBoundAccount } from './accountDeletion';
+import { galleryUploadRuntime } from './galleryUploadRuntime';
+import { createGalleryUploadNamespace } from '../domain/galleryUploadJournal';
 import { liveVoteSnooze } from './liveVoteSnooze';
 import {
   accessLevel, appointProblem, endTermProblem, renewAuditorProblem, restoreAccessProblem, setRoadNameProblem, suspendAccessProblem,
@@ -434,6 +436,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       let voteSnoozeCleanup: Promise<void> | undefined;
       try {
         await deleteBoundAccount({actor,guard,auth:supabase().auth,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,storage:accountAuthStorage(),
+          localDeletion: galleryUploadRuntime().deletion(createGalleryUploadNamespace(SUPABASE_URL, actor)),
           erase:id=>{
             voteSnoozeCleanup = liveVoteSnooze.clearFor(id);
             lending.eraseAccount(id);

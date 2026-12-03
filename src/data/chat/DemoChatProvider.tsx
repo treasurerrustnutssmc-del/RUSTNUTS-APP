@@ -211,7 +211,8 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     mine: async (cursor, guard = beginRemoval()) => { guard(); return moderation.mine(cursor, guard); },
     reviewMedia: async (id, guard = beginRemoval()) => { guard(); return moderation.reviewMedia(id, guard); },
   }, beginRemoval, gallerySessionKey);
-  const { gallerySession, galleryUnsettled } = useGallerySessions(me, false, {
+  const { gallerySession, galleryUnsettled, galleryRecovery } = useGallerySessions(me, false, {
+    begin: id => { if (id !== owner) throw new Error(GALLERY_ACCOUNT_CHANGED); return beginRemoval(); },
     validate: async (draft, guard) => {
       guard();
       const cant = galleryAddProblem(me, { ...draft, count: draft.files.length }, club.rides);
@@ -238,7 +239,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     discard: async (items, guard) => {
       guard(); for (const item of items) { galleryFiles.delete(item.path); if (item.poster_path) galleryFiles.delete(item.poster_path); }
     },
-  });
+  }, gallerySessionKey);
 
   const value: ChatContextValue = {
     homeSafe,
@@ -255,6 +256,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     },
     gallerySession,
     galleryUnsettled,
+    galleryRecovery,
     galleryRemoval: removal,
     galleryRevision: `${galleryRevision}:${reportsRevision}:${JSON.stringify(chat.gallery)}`,
     reportedGalleryIds: removalHub.reports.get().filter(r => r.kind === 'gallery_media' && r.reporterId === owner && !r.resolvedAt).map(r => r.targetId),

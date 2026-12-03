@@ -56,6 +56,11 @@ import { useGallerySessions } from './useGallerySessions';
 import { GALLERY_ACCOUNT_CHANGED, type GalleryGuard } from '../../domain/gallerySubmission';
 import { clearChatNotifications } from '../clearChatNotifications';
 import { createGalleryRemovalApi } from '../galleryRemovalApi';
+import * as Crypto from 'expo-crypto';
+import { createGalleryUploadNamespace } from '../../domain/galleryUploadJournal';
+import { galleryUploadRuntime } from '../galleryUploadRuntime';
+import { createGalleryUploadStage } from './galleryUploadStage';
+import { validateGalleryRecoveryOwner } from './galleryRecoveryOwner';
 import { useGalleryRemovalCapability, useGalleryRemovalHub } from '../galleryRemovalContext';
 
 const PAGE = 40;
@@ -479,7 +484,29 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
 
   const reports = useCallback(async () => ((await rpc<ReportJson[]>('chat_reports')) ?? []).map(toReport), []);
 
-  const { gallerySession, galleryUnsettled } = useGallerySessions(me, true, {
+  const [uploadRuntime] = useState(galleryUploadRuntime);
+  const uploadRevision = useSyncExternalStore(uploadRuntime.subscribe, uploadRuntime.revision, uploadRuntime.revision);
+  const uploadNamespace = useMemo(() => meId ? createGalleryUploadNamespace(SUPABASE_URL, meId) : null, [meId]);
+  const durable = useMemo(() => {
+    if (!uploadRuntime.adapters || !uploadNamespace) return undefined;
+    return { namespace: uploadNamespace, ...uploadRuntime.adapters,
+      stage: createGalleryUploadStage({ namespace: uploadNamespace, files: uploadRuntime.adapters.files, client: checkGalleryOwner,
+        digest: async bytes => Array.from(new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes)), n => n.toString(16).padStart(2, '0')).join('') }),
+      validateRecovery: async (guard: GalleryGuard) => {
+        await validateGalleryRecoveryOwner({ url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, session: async () => {
+          guard(); const { data, error } = await db().auth.getSession(); guard();
+          return !error && data.session ? { ownerId: data.session.user.id, token: data.session.access_token } : null;
+        } }, meId!, guard);
+      },
+    };
+  }, [uploadRuntime, uploadNamespace, checkGalleryOwner, meId]);
+  const { gallerySession, galleryUnsettled, galleryRecovery } = useGallerySessions(me, true, {
+    begin: id => {
+      if (id !== meId) throw new Error(GALLERY_ACCOUNT_CHANGED);
+      const identity = beginRemoval();
+      return uploadNamespace ? uploadRuntime.capture(uploadNamespace, identity) : identity;
+    },
+    durable,
     validate: async (draft, guard) => {
       const client = await checkGalleryOwner(guard); guard();
       const cant = galleryAddProblem(me, { ...draft, count: draft.files.length }, null);
@@ -514,7 +541,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       const { error } = await galleryOwnerAction(guard, checkGalleryOwner, async client => client.storage.from(BUCKET).remove(paths));
       guard(); if (error) throw friendlyError(error);
     },
-  });
+  }, `${gallerySessionKey}:${uploadRevision}`);
 
   const homeSafe = useMemo<HomeSafeCapability>(() => {
     const operationGuard = (tap?: HomeSafeGuard) => {
@@ -556,6 +583,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     },
     gallerySession,
     galleryUnsettled,
+    galleryRecovery,
     galleryRemoval,
     galleryRevision: `${galleryEpoch}:${JSON.stringify([reportedGalleryIds, blocks, club.positions])}`,
     reportedGalleryIds,
