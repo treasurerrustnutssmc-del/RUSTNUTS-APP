@@ -68,7 +68,8 @@ test('the quick buttons live on Me now, not Home', () => {
   assert.ok(meScreen.includes('<QuickButtons'), 'on Me');
   assert.match(cards, /label: 'Road Rules'/);
   assert.match(cards, /label: 'Ask the club', screen: 'AskClub'/);
-  for (const label of ['My fees', 'Finances', 'Rusty Bus', 'Documents', 'Feedback']) assert.ok(cards.includes(`label: '${label}'`), label);
+  for (const label of ['My fees', 'Finances', 'Rusty Bus', 'Documents']) assert.ok(cards.includes(`label: '${label}'`), label);
+  assert.match(cards, /label: 'App feedback', subtitle: 'Ideas or issues', screen: 'Feedback'/);
 });
 
 test('Club business, with its summary, sits under the quick buttons on Me', () => {

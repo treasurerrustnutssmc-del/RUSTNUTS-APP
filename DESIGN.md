@@ -474,6 +474,12 @@ Ride day sheet opens beside the ride checklist. Show an ordinary text preview, t
 
 Photo grids use one top-level virtualized list, preserving every loaded item, three responsive columns, stable media references and explicit older-page loading. Search controls remain at the top and ordinary actions at the bottom. Reserve space for floating ride controls so album actions are reachable on small phones. No new photo cap or automatic download is introduced.
 
+## App feedback
+
+Keep the App feedback quick action on Me, with Ideas or issues beneath it. The shared Help/Family row explains that members can request a feature, suggest an improvement or report a problem. The existing screen starts with four wrapping radio choices and no initial selection: Request a feature, Improve a feature, Report a problem and Other. Use the existing 48-point Choices target, a visible contextual detail label, one optional Where in the app field and an optional screenshot. Keep the audience explanation, device/build information and one primary Send feedback action.
+
+Show the remaining detail budget for the selected intent. Changing choices preserves the full draft and picture; an over-budget draft gets an inline correction rather than truncation. Your feedback keeps personal reports, status and the latest reply together. Submission confirmation must distinguish the local demo, confirmed live acceptance and an uncertain send. Both live personal and keeper histories offer the secondary Refresh feedback action without resubmitting. Show acceptance as soon as the server confirms it; the separate history read may continue. Keep uncertain-send recovery with the history even when the member edits the draft. Preserve newer edits during a send and retire drafts and late callbacks on account/session changes. Use the existing theme and artwork; actual phone keyboard, large-text and browser/native inspection remain release gates.
+
 ## Gallery removal, guest welcome and Lost & Found
 
 Use the existing gallery viewer to open Request removal, with a clearly labelled optional reason and explicit submit. Uncertain requests keep Check request and Retry same request distinct. My removal requests lists the member's own outcomes without board notes. Reports must distinguish loading, failed load with Retry, unavailable source and a genuinely empty queue; the exact media preview disappears when its source or authority changes.

@@ -57,7 +57,7 @@ export function HomeNeedsYouCard() {
   );
 }
 
-type Quick = { key: string; icon: IconName; label: string; screen: string; mine?: boolean; reports?: boolean; ask?: boolean; rules?: boolean };
+type Quick = { key: string; icon: IconName; label: string; subtitle?: string; screen: string; mine?: boolean; reports?: boolean; ask?: boolean; rules?: boolean };
 
 // Jeff, 21 Nov 2026: "Make the home screen clean and simple", then "Move this to the me page": the
 // quick buttons sit on Me now, with the Road Rules and Ask the club beside the other everyday jobs.
@@ -71,7 +71,7 @@ const QUICK: Quick[] = [
   { key: 'docs', icon: 'folder-open-outline', label: 'Documents', screen: 'Documents' },
   // Only once the club assistant is switched on.
   { key: 'ask', icon: 'chatbubbles-outline', label: 'Ask the club', screen: 'AskClub', ask: true },
-  { key: 'feedback', icon: 'megaphone-outline', label: 'Feedback', screen: 'Feedback' },
+  { key: 'feedback', icon: 'megaphone-outline', label: 'App feedback', subtitle: 'Ideas or issues', screen: 'Feedback' },
 ];
 
 /** The everyday jobs that aren't a tab already: one tap each, on Me. */
@@ -86,39 +86,40 @@ export function QuickButtons() {
   // Road Rules only speaks up when you need to act: not signed yet (you can't say Going until you do),
   // due soon, or run out. Otherwise it stays quiet.
   const rulesDue = rules && (rules.tone === 'warn' || rules.tone === 'danger') ? rules.text : null;
-  const subOf = (q: Quick): { text: string; alert: boolean } | null =>
-    q.mine
-      ? { text: fees.text, alert: fees.owing }
-      : q.key === 'docs' && toSign > 0
-        ? { text: `${toSign} to sign`, alert: true }
-        : q.rules && rulesDue
-          ? { text: rulesDue, alert: true }
-          : null;
+  const subOf = (q: Quick): { text: string; alert: boolean } | null => {
+    if (q.mine) return { text: fees.text, alert: fees.owing };
+    if (q.key === 'docs' && toSign > 0) return { text: `${toSign} to sign`, alert: true };
+    if (q.rules && rulesDue) return { text: rulesDue, alert: true };
+    return q.subtitle ? { text: q.subtitle, alert: false } : null;
+  };
   const screenOf = (q: Quick) => (q.rules && rules?.opens === 'guide' ? 'RoadRulesGuide' : q.screen);
   return (
     <View style={styles.grid} accessibilityRole="toolbar" accessibilityLabel="Quick buttons">
-      {QUICK.filter((q) => (!q.reports || seesReports(me)) && (!q.ask || askOn)).map((q) => (
-        <Pressable
-          key={q.key}
-          accessibilityRole="button"
-          accessibilityLabel={q.label}
-          onPress={() => navigation.navigate(screenOf(q), q.mine ? { memberId: me.id } : undefined)}
-          style={({ pressed }) => [styles.tile, pressed && { backgroundColor: colors.steel }]}
-        >
-          <Ionicons name={q.icon} size={22} color={subOf(q)?.alert ? colors.redText : colors.bone} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={type.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {q.label}
-            </Text>
-            {/* What's owing, or documents to sign, on the button itself (the rows lower on Me are gone) */}
-            {subOf(q) ? (
-              <Text style={[styles.sub, { color: subOf(q)!.alert ? colors.redText : colors.boneDim }]} numberOfLines={1}>
-                {subOf(q)!.text}
+      {QUICK.filter((q) => (!q.reports || seesReports(me)) && (!q.ask || askOn)).map((q) => {
+        const sub = subOf(q);
+        const lines = q.subtitle ? undefined : 1;
+        return (
+          <Pressable
+            key={q.key}
+            accessibilityRole="button"
+            accessibilityLabel={q.label}
+            onPress={() => navigation.navigate(screenOf(q), q.mine ? { memberId: me.id } : undefined)}
+            style={({ pressed }) => [styles.tile, pressed && { backgroundColor: colors.steel }]}
+          >
+            <Ionicons name={q.icon} size={22} color={sub?.alert ? colors.redText : colors.bone} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={type.name} numberOfLines={lines} adjustsFontSizeToFit={!q.subtitle} minimumFontScale={0.8}>
+                {q.label}
               </Text>
-            ) : null}
-          </View>
-        </Pressable>
-      ))}
+              {sub ? (
+                <Text style={[styles.sub, { color: sub.alert ? colors.redText : colors.boneDim }]} numberOfLines={lines}>
+                  {sub.text}
+                </Text>
+              ) : null}
+            </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

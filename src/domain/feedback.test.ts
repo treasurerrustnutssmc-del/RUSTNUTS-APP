@@ -4,6 +4,7 @@ import {
   BAD_FEEDBACK_KIND,
   BAD_FEEDBACK_STATUS,
   FEEDBACK_GONE,
+  FEEDBACK_INTENTS,
   FEEDBACK_PER_DAY,
   LONG_FEEDBACK,
   LONG_FEEDBACK_REPLY,
@@ -12,7 +13,9 @@ import {
   NOT_FEEDBACK_KEEPER,
   TOO_MUCH_FEEDBACK,
   answerFeedbackProblem,
+  composeFeedback,
   deviceLine,
+  feedbackDetailLimit,
   feedbackKindLabel,
   feedbackMailto,
   feedbackSeenBy,
@@ -145,4 +148,43 @@ test('labels, the device line and the email button', () => {
   const f = report({ id: 'a', memberName: 'Nell', memberEmail: 'nell@example.com' });
   assert.equal(feedbackMailto(f), 'mailto:nell%40example.com?subject=Your%20Rustnuts%20app%20feedback&body=Hi%20Nell%2C%0A%0A');
   assert.equal(feedbackMailto({ ...f, memberEmail: null }), null);
+});
+
+test('form intents carry the agreed copy, stored kinds, headings and detail budgets', () => {
+  assert.deepEqual(FEEDBACK_INTENTS, [
+    { value: 'request', label: 'Request a feature', detailLabel: 'What would you like the app to do?', kind: 'idea', heading: 'Feature request' },
+    { value: 'improve', label: 'Improve a feature', detailLabel: 'What could work better?', kind: 'idea', heading: 'Feature improvement' },
+    { value: 'bug', label: 'Report a problem', detailLabel: 'What went wrong?', kind: 'bug', heading: null },
+    { value: 'other', label: 'Other', detailLabel: 'What would you like to tell us?', kind: 'other', heading: null },
+  ]);
+  assert.equal(feedbackDetailLimit(null), 1000);
+  for (const entry of [
+    { intent: 'request', kind: 'idea', prefix: 'Feature request\n', budget: 984 },
+    { intent: 'improve', kind: 'idea', prefix: 'Feature improvement\n', budget: 980 },
+    { intent: 'bug', kind: 'bug', prefix: '', budget: 1000 },
+    { intent: 'other', kind: 'other', prefix: '', budget: 1000 },
+  ] as const) {
+    assert.equal(feedbackDetailLimit(entry.intent), entry.budget);
+    const raw = ' \n' + 'x'.repeat(entry.budget) + '\n ';
+    const drafted = composeFeedback(entry.intent, raw, '  Rides  ');
+    assert.deepEqual(drafted, { kind: entry.kind, body: entry.prefix + 'x'.repeat(entry.budget), whereInApp: 'Rides' });
+    assert.ok('body' in drafted && drafted.body.length === 1000);
+    assert.deepEqual(composeFeedback(entry.intent, raw + 'x', ''), { problem: 'Shorten your feedback by 3 characters.' });
+    assert.deepEqual(composeFeedback(entry.intent, 'x'.repeat(entry.budget + 1), ''), { problem: 'Shorten your feedback by 1 character.' });
+  }
+});
+
+test('form validation trims only the outside, counts emoji as JS units and keeps the existing optional location limit', () => {
+  assert.deepEqual(composeFeedback(null, 'Some words', ''), { problem: 'Choose what you’d like to do.' });
+  assert.deepEqual(composeFeedback('request', '  \n \t ', ''), { problem: 'Write a few words before sending.' });
+  assert.deepEqual(composeFeedback('improve', '\n First line\n\nSecond line \n', ' '), {
+    kind: 'idea', body: 'Feature improvement\nFirst line\n\nSecond line', whereInApp: '',
+  });
+  assert.ok('body' in composeFeedback('request', '🏍'.repeat(492), ''));
+  assert.deepEqual(composeFeedback('request', '🏍'.repeat(493), ''), { problem: 'Shorten your feedback by 2 characters.' });
+  for (const length of [60, 61]) {
+    const draft = composeFeedback('other', 'words', ' ' + 'x'.repeat(length) + ' ');
+    assert.ok('kind' in draft);
+    assert.equal(sendFeedbackProblem(fam, { ...draft, sentToday: 0 }), length === 60 ? null : LONG_FEEDBACK_WHERE);
+  }
 });
