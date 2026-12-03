@@ -27,7 +27,7 @@ function Costs({ownerId,bookId,entryId}:{ownerId:string;bookId:string;entryId?:s
   {report?<>
    <H2>{maintenanceBikeLabel(report.book)}</H2><Small>Only you · Optional actual costs</Small>
    <Body>Recorded total: {report.total.recorded?formatMaintenanceCost(report.total.amountCents):'No costs recorded'}</Body><Small>{report.total.recorded} of {report.rows.length} work records have a cost. {report.total.unknown} have no recorded cost.</Small>
-   <Notice>Excludes work with no recorded cost. This is not the full cost of owning the bike. Costs are not included in your service-history PDF.</Notice>
+   <Notice>Excludes work with no recorded cost. This is not the full cost of owning the bike. Costs stay out of your service-history PDF unless you choose Include recorded costs when exporting.</Notice>
    {report.book.archivedAt?<Notice>This bike was removed. You can read or clear its recorded costs.</Notice>:!canWritePrivateBikeHistory(me)?<Notice>You can read or clear retained costs. Adding or changing a cost needs an approved account.</Notice>:null}
    {selected?<CostForm key={`${selected.entry.id}:${selected.entry.revision}`} row={selected} canSet={canWritePrivateBikeHistory(me)&&!report.book.archivedAt} blocked={busy||!!pending||conflict||state.loading} conflict={conflict} onCancel={()=>setSelected(null)} onSave={amountCents=>void save({bookId,entryId:selected.entry.id,revision:selected.entry.revision,amountCents})}/>:null}
    <H2>Work history</H2>{!report.rows.length?<Small>No work recorded. Record work in Service history before adding an optional cost.</Small>:null}

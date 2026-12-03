@@ -1,5 +1,7 @@
 # Dream expansion implementation plan
 
+**Latest authority,3December:** Jeff now asks to deliver this reviewed batch to members, or submit for approvals, once release gates clear. Finish the current batch and release preparation before opening more dream work. The10%usage stop remains.
+
 > **For agentic workers:** Use Superpowers executing-plans task by task. Scope and owned-file boundaries below are mandatory.
 
 **Goal:** Complete as much of the eight dream areas as can be safely built and checked before the user's 10% weekly usage floor, without a member release.

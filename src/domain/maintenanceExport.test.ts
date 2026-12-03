@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {maintenanceExportHtml,maintenanceExportKey} from './maintenanceExport';
 import {exportFixture} from './maintenanceExport.testkit';
+import {createHash} from 'node:crypto';
+import type {MaintenanceExportSnapshot} from './maintenanceExport';
+
+test('default cost-free PDF HTML remains byte-identical to the pre-option report',()=>{
+ assert.equal(createHash('sha256').update(maintenanceExportHtml(exportFixture(),{logoSrc:null,fontSrc:null})).digest('hex'),'53b40739a06745d34fc3a1cc79ceb23e43fee4113f292cf406dc7d8b5ef1bdd9');
+});
+test('explicit costs include zero and unknown separately, a known subtotal and honest scope',()=>{
+ const s:MaintenanceExportSnapshot=exportFixture();s.entries.push({...s.entries[0],id:'unknown'},{...s.entries[0],id:'paid'});s.recordedCosts=[{entryId:'entry-a',amountCents:0},{entryId:'unknown',amountCents:null},{entryId:'paid',amountCents:12345}];
+ const html=maintenanceExportHtml(s,{logoSrc:null,fontSrc:null});for(const fact of ['$0.00 AUD','$123.45 AUD','Recorded-cost subtotal','1 work record without a recorded cost','Unrecorded work is excluded','Receipts are not included'])assert.ok(html.includes(fact),fact);assert.ok(!html.includes('Costs and receipts are not included'));
+ const before=maintenanceExportKey(s);s.recordedCosts[0].amountCents=1;assert.notEqual(maintenanceExportKey(s),before);
+});
+test('included costs reject missing/extra/duplicate entries and malformed amounts instead of implying zero',()=>{
+ const s:MaintenanceExportSnapshot=exportFixture();for(const rows of [[],[{entryId:'other',amountCents:0}],[{entryId:'entry-a',amountCents:-1}],[{entryId:'entry-a',amountCents:0.1}],[{entryId:'entry-a',amountCents:100000000}],[{entryId:'entry-a',amountCents:0},{entryId:'entry-a',amountCents:0}]]){s.recordedCosts=rows;assert.throws(()=>maintenanceExportHtml(s,{logoSrc:null,fontSrc:null}));}
+ s.recordedCosts=[{entryId:'entry-a',amountCents:null}];assert.match(maintenanceExportHtml(s,{logoSrc:null,fontSrc:null}),/No costs recorded/);
+});
 
 test('member fields remain text rather than markup in the printable report',()=>{
  const s=exportFixture();s.book.nickname='<img src=x onerror="steal()">';s.entries[0].summary='<script>steal()</script>';s.entries[0].parts='A&B <part>';s.entries[0].notes='"quoted" and \'single\'';s.tasks[0].title='<iframe src="bad">';
