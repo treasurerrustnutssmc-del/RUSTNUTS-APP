@@ -888,7 +888,7 @@ done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
 
 # New reader/writer lifecycles use separate fixtures on the full current schema.
-for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property; do
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments; do
   database="rustnuts_${feature}"
   if [[ "$feature" == home_safe ]]; then
     database=home_safe_runner
@@ -899,13 +899,20 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   if [[ "$feature" == lost_property ]]; then
     database=lostproperty_runner
   fi
+  if [[ "$feature" == maintenance_attachments ]]; then
+    database=maintenance_attachments_runner
+  fi
   "${PSQL[@]}" -c "create database $database" >/dev/null
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
   for f in "$ROOT"/supabase/migrations/*.sql; do
     "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
   done
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
-  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
+  if [[ "$feature" == maintenance_attachments ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/maintenance_attachments.sql"
+  else
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
+  fi
   if [[ "$feature" == guest_host_recognition ]]; then
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_host_recognition_concurrency_test.sql"
   fi
@@ -935,6 +942,9 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   fi
   if [[ "$feature" == maintenance_costs ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/maintenanceCostsConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == maintenance_attachments ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/maintenanceAttachmentsConcurrency.testkit.ts" "$database"
   fi
   if [[ "$feature" == lost_property ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/lostPropertyConcurrency.testkit.ts" "$database"

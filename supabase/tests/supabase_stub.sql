@@ -52,7 +52,8 @@ create table storage.objects (
   owner uuid,
   owner_id text,
   created_at timestamptz default now(),
-  metadata jsonb
+  metadata jsonb,
+  user_metadata jsonb
 );
 alter table storage.objects enable row level security;
 grant select, insert, update, delete on storage.objects to authenticated;

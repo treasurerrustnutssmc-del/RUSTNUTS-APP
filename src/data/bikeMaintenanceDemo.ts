@@ -1,5 +1,6 @@
 import { canWritePrivateBikeHistory } from '../domain/access';
 import type { Bike, Member } from '../domain/types';
+import { assertMaintenanceAttachmentMutation, type MaintenanceAttachmentRevisions } from '../domain/maintenanceAttachments';
 import { canonicalMaintenanceInput, cleanMaintenanceTask, cleanMaintenanceWork, maintenanceDueState, maintenanceReadingProblem, maintenanceTaskProblem, maintenanceWorkProblem,
   MAINTENANCE_ACCOUNT, MAINTENANCE_ARCHIVED, MAINTENANCE_CHANGED, MAINTENANCE_CONFLICT, MAINTENANCE_CURSOR, MAINTENANCE_GONE, MAINTENANCE_WRITE, MaintenanceError,
   type MaintenanceApi, type MaintenanceBook, type MaintenanceEntry, type MaintenancePage, type MaintenanceReceipt, type MaintenanceTask, type MaintenanceTaskInput, type MaintenanceWorkInput } from '../domain/bikeMaintenance';
@@ -35,6 +36,19 @@ export function createMaintenanceDemoStore(io:{sha256:(input:string)=>Promise<st
   return {
     subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},version:()=>version,
     inspect:()=>copy({books,entries,tasks,receipts}),
+    /** Attachment reservations/finalization/removal serialize with canonical journal mutations. */
+    mutateAttachment(getSource:()=>MaintenanceDemoSource,guard:()=>void,bookId:string,entryId:string,
+      expected:MaintenanceAttachmentRevisions,add:boolean,commit:()=>boolean):Promise<MaintenanceAttachmentRevisions>{
+      guard();const owner=active(getSource()).id, captured={...expected};
+      const job=tail.then(()=>{
+        guard();const source=getSource();if(active(source).id!==owner)throw new MaintenanceError(MAINTENANCE_ACCOUNT,'account_changed');
+        const b=owned(bookId,source),e=entries.find(row=>row.id===entryId&&row.bookId===b.id);
+        if(!e)throw new MaintenanceError(MAINTENANCE_GONE,'changed');
+        assertMaintenanceAttachmentMutation({member:source.me,book:b,entry:e,bike:source.bikes.find(row=>row.id===b.bikeId)??null,erased:erased.has(owner)},add?'add':'remove',captured);
+        if(commit()){e.revision++;e.updatedAt=io.now();bump(b);changed();}
+        return{bookRevision:b.revision,entryRevision:e.revision};
+      });tail=job.catch(()=>{});return job;
+    },
     /** Costs share the entry CAS. The synchronous callback runs only after all authority checks. */
     mutateCost(getSource:()=>MaintenanceDemoSource,guard:()=>void,bookId:string,entryId:string,expected:number,clear:boolean,commit:()=>boolean):Promise<number>{
       guard();const owner=active(getSource()).id;

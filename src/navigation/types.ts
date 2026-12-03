@@ -54,6 +54,7 @@ export type RootParams = {
   BikeMaintenanceOdometer: { bookId: string };
   BikeMaintenanceExport: { bookId: string };
   MaintenanceCosts: { bookId: string; entryId?: string };
+  MaintenanceAttachments: { bookId: string; entryId: string };
   EditContact: { contactId?: string };
   ManageMember: { memberId: string };
   // Stage 5: meetings and votes

@@ -3,6 +3,7 @@ import {AppState} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useClub} from '../data/ClubStore';
 import {useBikeMaintenance} from '../data/BikeMaintenanceProvider';
+import {useMaintenanceAttachments} from '../data/maintenanceAttachmentsProvider';
 import {createMaintenanceRead} from '../data/bikeMaintenanceState';
 import {canWritePrivateBikeHistory} from '../domain/access';
 import {formatAuDate} from '../domain/dates';
@@ -56,6 +57,7 @@ type BookRead={book:MaintenanceBook|null;entries:MaintenancePage<MaintenanceEntr
 const emptyBook:BookRead={book:null,entries:{items:[],nextCursor:null},tasks:{items:[],nextCursor:null}};
 export function BikeMaintenanceBookScreen(props:RootScreen<'BikeMaintenanceBook'>){const {sessionKey}=useBikeMaintenance();return <MaintenanceBookView key={`${sessionKey}:${props.route.params.bookId??props.route.params.bikeId}`} {...props}/>;}
 function MaintenanceBookView({route,navigation}:RootScreen<'BikeMaintenanceBook'>){
+ const receipts=useMaintenanceAttachments();
  const {me,today}=useClub();const maintenance=useBikeMaintenance();const writable=canWritePrivateBikeHistory(me);const {bookId,bikeId}=route.params;
  const load=useCallback(async(api:MaintenanceApi):Promise<BookRead>=>{const source=maintenanceBookSource({bookId,bikeId},writable);if(!source)throw new Error(MAINTENANCE_GONE);const book='bookId'in source?await api.book(source.bookId):await api.openBike(source.bikeId);if(!book)throw new Error(MAINTENANCE_GONE);const [entries,tasks]=await Promise.all([api.entries(book.id),api.tasks(book.id)]);return{book,entries,tasks};},[bookId,bikeId,writable]);
  const state=useMaintenanceRead(emptyBook,load);const action=useMaintenanceAction();const b=state.data.book;const canEdit=!!b&&writable&&!b.archivedAt;
@@ -74,9 +76,9 @@ function MaintenanceBookView({route,navigation}:RootScreen<'BikeMaintenanceBook'
    {state.data.tasks.items.some(t=>t.completedAt)?<><H2>Completed tasks</H2>{state.data.tasks.items.filter(t=>t.completedAt).map(t=><Card key={t.id}><Label>{t.title}</Label><Small>Completed {maintenanceCompletedDate(t.completedAt!)}</Small><ConfirmButton label="Delete completed task" confirmLabel="Delete this task" disabled={action.busy} onConfirm={()=>void remove(()=>maintenance.api().removeTask(t.id,t.revision))}/></Card>)}</>:null}
    {state.data.tasks.nextCursor?<Button label="Load more tasks" kind="secondary" busy={state.loading} onPress={()=>more('tasks')}/>:null}
    <H2>History</H2>{!state.data.entries.items.length?<Notice>No work recorded yet.</Notice>:null}
-   {state.data.entries.items.map(e=><Card key={e.id}><Label>{e.summary}</Label><Small>{formatAuDate(e.performedOn)} · {e.kind}{e.odometerKm!==null?` · ${e.odometerKm.toLocaleString('en-AU')} km`:''}</Small>{e.parts?<Body>Parts: {e.parts}</Body>:null}{e.notes?<Body>{e.notes}</Body>:null}{canEdit?<Button label="Edit work" kind="quiet" onPress={()=>navigation.navigate('BikeMaintenanceEntry',{bookId:b.id,entryId:e.id})}/>:null}<ConfirmButton label="Delete entry" confirmLabel="Delete this entry" confirmNote="This permanently removes the entry and its recorded cost. A completed task stays completed." disabled={action.busy} onConfirm={()=>void remove(()=>maintenance.api().removeEntry(e.id,e.revision))}/></Card>)}
+   {state.data.entries.items.map(e=><Card key={e.id}><Label>{e.summary}</Label><Small>{formatAuDate(e.performedOn)} · {e.kind}{e.odometerKm!==null?` · ${e.odometerKm.toLocaleString('en-AU')} km`:''}</Small>{e.parts?<Body>Parts: {e.parts}</Body>:null}{e.notes?<Body>{e.notes}</Body>:null}{canEdit?<Button label="Edit work" kind="quiet" onPress={()=>navigation.navigate('BikeMaintenanceEntry',{bookId:b.id,entryId:e.id})}/>:null}<Button label="Receipts" icon="document-attach-outline" kind="secondary" onPress={()=>navigation.navigate('MaintenanceAttachments',{bookId:b.id,entryId:e.id})}/><ConfirmButton label="Delete entry" confirmLabel="Delete this entry" confirmNote="This permanently removes the entry, its recorded cost and receipts. A completed task stays completed." disabled={action.busy} onConfirm={()=>void remove(async()=>{await maintenance.api().removeEntry(e.id,e.revision);receipts.invalidateParent(b.id,e.id);})}/></Card>)}
    {state.data.entries.nextCursor?<Button label="Load more history" kind="secondary" busy={state.loading} onPress={()=>more('entries')}/>:null}
-   <ConfirmButton label="Delete this service history" confirmLabel="Delete all this history" confirmNote="Permanently deletes this bike’s work, parts, recorded costs, reading and tasks. This does not change your Garage." disabled={action.busy} onConfirm={()=>void action.run(async()=>{await maintenance.api().eraseBook(b.id,b.revision);await maintenance.refresh();},()=>navigation.popTo('BikeMaintenance'))}/>
+   <ConfirmButton label="Delete this service history" confirmLabel="Delete all this history" confirmNote="Permanently deletes this bike’s work, parts, recorded costs, receipts, reading and tasks. This does not change your Garage." disabled={action.busy} onConfirm={()=>void action.run(async()=>{await maintenance.api().eraseBook(b.id,b.revision);receipts.invalidateParent(b.id);await maintenance.refresh();},()=>navigation.popTo('BikeMaintenance'))}/>
   </>:null}
  </Screen>;
 }

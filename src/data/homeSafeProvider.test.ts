@@ -564,6 +564,7 @@ test('App scopes the foreground controller above navigation and replaces demo so
     ['../ui/Toast', 'ToastProvider'],
   ]) substitute(path, { [name]: Pass });
   substitute('./maintenanceCostsProvider', { MaintenanceCostsProvider: Pass, MaintenanceCostsLifetimeProvider: Pass });
+  substitute('./maintenanceAttachmentsProvider', { MaintenanceAttachmentsProvider: Pass, MaintenanceAttachmentsLifetimeProvider: Pass });
   substitute('expo-status-bar', { StatusBar: () => null });
   substitute('react-native-safe-area-context', { SafeAreaProvider: Pass,
     SafeAreaInsetsContext: React.createContext(null), useSafeAreaInsets: () => ({ top: 0 }) });

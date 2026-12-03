@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
 import { maintenanceCostsCaseSetup, maintenanceCostsParityFunctions } from '../src/data/maintenanceCostsSqlParity.testkit';
+import { maintenanceAttachmentsCaseSetup, maintenanceAttachmentsCaseCall, maintenanceAttachmentsParityFunctions } from '../src/data/maintenanceAttachmentsSqlParity.testkit';
 import { myRideJobsCaseSetup, myRideJobsCaseCall, myRideJobsParityFunctions } from '../src/data/myRideJobsParity.testkit';
 import { lostPropertyCaseSetup, lostPropertyCaseCall, lostPropertyParityFunctions } from '../src/data/lostPropertyParity.testkit';
 import { galleryRemovalCaseSetup, galleryRemovalCaseCall, galleryRemovalParityFunctions } from '../src/data/galleryRemovalParity.testkit';
@@ -663,6 +664,7 @@ const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('lostProperty')) return lostPropertyCaseCall(c, { id, q });
   if (String(c.action).startsWith('galleryRemoval')) return galleryRemovalCaseCall(c, { id, q });
   if (String(c.action).startsWith('guestRideBuddy')) return guestRideBuddyCaseCall(c, { id, q });
+  if (String(c.action).startsWith('maintenanceAttachment')) return maintenanceAttachmentsCaseCall(c, { id, q });
   if (String(c.action).startsWith('maintenanceCost'))
     return `pg_temp.maintenance_cost_case(${q(JSON.stringify(c))}::jsonb,${id('cost-book','parity')},${id('cost-entry','parity')},${id('cost-request','action')})`;
   if (String(c.action).startsWith('maintenance'))
@@ -1488,6 +1490,7 @@ end $$;`);
 sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
 sql(maintenanceParityFunctions);
 sql(maintenanceCostsParityFunctions);
+sql(maintenanceAttachmentsParityFunctions);
 sql(myRideJobsParityFunctions);
 sql(lostPropertyParityFunctions);
 sql(galleryRemovalParityFunctions);
@@ -1519,7 +1522,8 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('lending')) lendingCaseSetup(c,{id,q,today}).forEach(sql);
   if (String(c.action).startsWith('maintenance')) {
     const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
-    (String(c.action).startsWith('maintenanceCost') ? maintenanceCostsCaseSetup : maintenanceCaseSetup)(c,{id,q,today,ownerApproval}).forEach(sql);
+    (String(c.action).startsWith('maintenanceAttachment') ? maintenanceAttachmentsCaseSetup
+      : String(c.action).startsWith('maintenanceCost') ? maintenanceCostsCaseSetup : maintenanceCaseSetup)(c,{id,q,today,ownerApproval}).forEach(sql);
   }
   if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
     sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);

@@ -42,6 +42,7 @@ import { PLAN_GONE, planView, type InformalPlan, type PlanAnswer } from '../doma
 import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalPlansDemo';
 import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
 import { maintenanceCostsParityAnswer } from './maintenanceCostsParity.testkit';
+import { maintenanceAttachmentsParityAnswer } from './maintenanceAttachmentsParity.testkit';
 import { myRideJobsParityAnswer } from './myRideJobsParity.testkit';
 import { lostPropertyParityAnswer } from './lostPropertyParity.testkit';
 import { galleryRemovalParityAnswer } from './galleryRemovalParity.testkit';
@@ -775,6 +776,7 @@ export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
   const action = String(c.action);
   const adapter = [
     { prefix: 'lending', answer: lendingParityAnswer },
+    { prefix: 'maintenanceAttachment', answer: maintenanceAttachmentsParityAnswer },
     { prefix: 'maintenanceCost', answer: maintenanceCostsParityAnswer },
     { prefix: 'maintenance', answer: maintenanceParityAnswer },
     { prefix: 'myRideJobs', answer: myRideJobsParityAnswer },

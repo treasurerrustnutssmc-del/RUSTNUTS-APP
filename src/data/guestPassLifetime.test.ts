@@ -16,7 +16,12 @@ test('device guest capability session outlives account-scoped provider remounts'
   };
   visit(source, []);
   assert.equal(parents.length, 1);
-  assert.deepEqual(parents[0].slice(-2), ['ClubProvider', 'MaintenanceCostsLifetimeProvider'], 'device passes and exact cost retries stay above member-scoped remounting providers');
+  const withinClub = parents[0].slice(parents[0].indexOf('ClubProvider') + 1);
+  assert.ok(parents[0].includes('ClubProvider'));
+  assert.ok(withinClub.includes('MaintenanceCostsLifetimeProvider'));
+  assert.ok(withinClub.includes('MaintenanceAttachmentsLifetimeProvider'));
+  assert.equal(withinClub.some(name => keyed.includes(name) || name === 'BikeMaintenanceProvider'), false,
+    'device passes and exact private retries stay above member-scoped remounting providers');
   assert.equal(keyed.includes('MaintenanceCostsLifetimeProvider'), false, 'the shared app-session lifetime must not remount on account changes');
   assert.equal(keyed.includes('GuestEventPassProvider'), false, 'device passes must not remount on account changes');
 });

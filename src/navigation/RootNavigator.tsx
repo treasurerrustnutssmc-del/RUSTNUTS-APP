@@ -37,6 +37,7 @@ import { AlbumSlideshowScreen } from '../screens/albumSlideshowScreen';
 import { MaintenanceExportScreen } from '../screens/maintenanceExportScreen';
 import { ServiceRemindersScreen } from '../screens/serviceReminders';
 import { MaintenanceCostsScreen } from '../screens/maintenanceCostsScreen';
+import { MaintenanceAttachmentsScreen } from '../screens/maintenanceAttachmentsScreen';
 import { BikeMaintenanceScreen, BikeMaintenanceBookScreen } from '../screens/bikeMaintenance';
 import { BikeMaintenanceEntryScreen } from '../screens/bikeMaintenanceEntry';
 import { BikeMaintenanceTaskScreen, BikeMaintenanceOdometerScreen } from '../screens/bikeMaintenanceTask';
@@ -444,6 +445,7 @@ export function RootNavigator() {
             <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
             <Stack.Screen name="BikeMaintenanceExport" component={MaintenanceExportScreen} options={{ title: 'Export service history' }} />
             <Stack.Screen name="MaintenanceCosts" component={MaintenanceCostsScreen} options={{ title: 'Recorded costs' }} />
+            <Stack.Screen name="MaintenanceAttachments" component={MaintenanceAttachmentsScreen} options={{ title: 'Receipts' }} />
             <Stack.Screen name="CheckIn" component={CheckInScreen} options={{ title: 'Check in' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             {/* Stage 5C: applicants read the Registered Rules and the Constitution (15.7) */}
@@ -470,6 +472,7 @@ export function RootNavigator() {
             <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
             <Stack.Screen name="BikeMaintenanceExport" component={MaintenanceExportScreen} options={{ title: 'Export service history' }} />
             <Stack.Screen name="MaintenanceCosts" component={MaintenanceCostsScreen} options={{ title: 'Recorded costs' }} />
+            <Stack.Screen name="MaintenanceAttachments" component={MaintenanceAttachmentsScreen} options={{ title: 'Receipts' }} />
             <Stack.Screen name="BikeMaintenanceEntry" component={BikeMaintenanceEntryScreen} options={{ title: 'Record work' }} />
             <Stack.Screen name="BikeMaintenanceTask" component={BikeMaintenanceTaskScreen} options={{ title: 'Service task' }} />
             <Stack.Screen name="BikeMaintenanceOdometer" component={BikeMaintenanceOdometerScreen} options={{ title: 'Odometer reading' }} />
@@ -521,6 +524,7 @@ export function RootNavigator() {
             <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
             <Stack.Screen name="BikeMaintenanceExport" component={MaintenanceExportScreen} options={{ title: 'Export service history' }} />
             <Stack.Screen name="MaintenanceCosts" component={MaintenanceCostsScreen} options={{ title: 'Recorded costs' }} />
+            <Stack.Screen name="MaintenanceAttachments" component={MaintenanceAttachmentsScreen} options={{ title: 'Receipts' }} />
             <Stack.Screen name="BikeMaintenanceEntry" component={BikeMaintenanceEntryScreen} options={{ title: 'Record work' }} />
             <Stack.Screen name="BikeMaintenanceTask" component={BikeMaintenanceTaskScreen} options={{ title: 'Service task' }} />
             <Stack.Screen name="BikeMaintenanceOdometer" component={BikeMaintenanceOdometerScreen} options={{ title: 'Odometer reading' }} />

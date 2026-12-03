@@ -1,6 +1,6 @@
 # Dream build: current completion checklist
 
-Latest user direction, 3 December 2026: get the agreed dream as far as possible using the available allowance, and do the actual release at the end. Stop at 10% weekly usage remaining; no resets or purchases. Latest account check: 10% used / 90% remaining. New suggestions do not silently become requirements. Every new work unit must point to an existing catalogue ID below or a direct user request.
+Latest user direction, recorded 4 December 2026: get the agreed dream as far as possible using the available allowance, and do the actual release at the end. Stop at 10% weekly usage remaining; no resets or purchases. Latest account check: 15% used / 85% remaining. New suggestions do not silently become requirements. Every new work unit must point to an existing catalogue ID below or a direct user request.
 
 The original ledger is a historical audit. Its broad headings stayed unchanged after several implementations, which made the remaining work look unchanged. This checklist records concrete deliverables rather than repeatedly calling an entire feature family unfinished. Built means source exists with recorded checks; it does not mean installed or live.
 
@@ -24,7 +24,7 @@ The original ledger is a historical audit. Its broad headings stayed unchanged a
 | E14, E15 | After the ride connects the album, route review and own jobs; equipment returns use Borrow gear | Cross-linked equipment/event close-out and further optional contributions |
 | E17 | Explicit private Home Safe message with exact-request recovery | Installed-device and hosted verification |
 | E18 | Separate host chapter, multiple ride labels and separate guest/support categories | Approved live calendar/event reconciliation at release |
-| G01 | Private service journal, date/km tasks, reminders, recorded costs and optional PDF export | Receipt attachments and automatic reminder delivery |
+| G01 | Private service journal, date/km tasks, reminders, recorded costs, optional PDF export and private JPEG/PDF receipts | Installed picker/share and hosted receipt verification; automatic reminder delivery |
 | G03 | Catalogue, request/accept/handover/return lifecycle and in-app return reminders | Future-date reservations and club-owned custody workflows |
 | H04 | Text-only Club year report | Illustrated media archive/yearbook and edited annual film |
 | O05 | Officer handover shortcut to current board files, meetings and open work | Complete continuity pack and guided role rehearsal |
@@ -42,22 +42,26 @@ Evidence: original ledger checkpoint paragraphs; expansion checkpoints one throu
 | D10/E06 personal Ride Buddy | Built in app and website; independent SQL lifecycle, provider, app UI and website reviews pass | Remaining app phone journeys, hosted and native verification at release |
 | G07 Lost & Found | Built; independent notice, app and shared report resolver reviews pass; demo post/resolve phone journey checked | Hosted/native verification and remaining role/device journeys at release |
 | V04 pending upload recovery | Built; independent contract, controller, native adapter, staging/deletion and provider/UI reviews pass; local phone layouts checked | Installed iPhone/Android force-close, quota, media and handoff verification at release |
+| G01 private service receipts | Built; independent contract, binary, SQL, endpoint, client, platform and UI reviews pass; real demo picker/save/details journey checked | Draft checkpoint CI, browser return from share, installed picker/camera/share and hosted verification |
 
 The three-feature checkpoint is committed and pushed at 8247f703f2dda1b2e03c7d0473455eec1c976f35 in draft PR240. Both canonical Linux checks passed in run 47092185565, including the full database runner after the resolver lock repair. Its app suite had 5,764 passes and one existing skip; website had 143 passes and one existing skip. Actual release has not occurred.
 
-V04 now adds independent restart, real-directory fault, pinned SDK, account deletion and mounted provider/UI proof. The combined working-tree app suite passed 5,965 tests with one existing skip (also includes in-progress receipt contract/binary tests); full lint, typecheck and preview passed. Final caption/confirmation layout repairs have additional focused tests and independent review. See `2026-12-03-gallery-recovery-verification.md` for exact evidence and limits. G01 receipt database and binary leaves are built and under independent review; endpoint/provider/platform/UI integration is still in progress and is not marked complete.
+V04 now adds independent restart, real-directory fault, pinned SDK, account deletion and mounted provider/UI proof. Its combined working-tree app suite passed 5,965 tests with one existing skip (also included early receipt contract/binary tests); full lint, typecheck and preview passed. Final caption/confirmation layout repairs have additional focused tests and independent review. See `2026-12-03-gallery-recovery-verification.md` for exact evidence and limits.
+
+The completed G01 source increment passes 6,164 app tests with two skips, full lint, typecheck and preview. Its actual local SQL parity run passes 20/20, including the SQL aggregate skipped by the default app suite. Contract, binary, SQL/shared integration, endpoint, live transport/UI, canonical demo/provider and both platform adapters have independent reviews. The full demo journey reached the real PDF picker, save, private details and handoff state; automatic browser URL verification stopped further control, leaving the actual return from sharing open. See `2026-12-04-maintenance-receipts-verification.md` for exact evidence and remaining release gates. No hosted changes or release have occurred.
 
 ## Next build work, drawn from the existing list
 
-V04 recovery is a completed source increment. Continue these concrete gaps in dependency order, with separate file ownership and independent review:
+V04 recovery and G01 receipts are completed source increments with explicit remaining release checks. Continue these concrete gaps in dependency order, with separate file ownership and independent review:
 
-1. G01: finish private service receipt attachments using existing owner-only history and explicit deletion/export choices.
-2. E04: capacity waitlists and explicit atomic promotion using the existing booking rules.
-3. V13/V15: deliberate complete album export with captions/credits and a clear size/progress result.
-4. G03/G04: future-date gear reservations and club-owned asset/custodian extensions.
-5. H02/H04/V06/V09: dated/credited archive material, timeline and illustrated yearbook using those completed media foundations.
-6. D08/D09/U05/G06: saved collections, chosen reminders/digests and knowledge-shelf gaps confirmed against existing features.
-7. O05/O06/O08: officer rehearsal and continuity/export pack; revise the existing Clubhalla handover with proven behavior.
+V04 is committed and pushed at `44a2f0f7cec1c4fbacf8be6bbd5ba0569c80c7cc`. GitHub Checks run `47105685838` passed both Database rules (including full canonical replay/parity) and App (types, lint, rule tests). The branch remains a draft candidate; installed phone tests and the release are still later gates.
+
+1. E04a: group-bed waiting list with whole-party capacity and explicit organiser promotion. E04b: shared member/public charity-place waiting list, including the website and honest guest-pass lifecycle. E04 remains open until both parts are built.
+2. V13/V15: deliberate complete album export with captions/credits and a clear size/progress result.
+3. G03/G04: future-date gear reservations and club-owned asset/custodian extensions.
+4. H02/H04/V06/V09: dated/credited archive material, timeline and illustrated yearbook using those completed media foundations.
+5. D08/D09/U05/G06: saved collections, chosen reminders/digests and knowledge-shelf gaps confirmed against existing features.
+6. O05/O06/O08: officer rehearsal and continuity/export pack; revise the existing Clubhalla handover with proven behavior.
 
 These priorities do not erase the rest of the original catalogue. More expensive media editing, semantic search, offline maps, hardware integrations, card payments and a Clubhalla network retain their existing feasibility/account/device dependencies. Record exactly which increment is complete; do not expand a completed increment to keep its status perpetually open.
 

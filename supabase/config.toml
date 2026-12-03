@@ -15,6 +15,10 @@ verify_jwt = true
 [functions.guest-meetup-photo]
 verify_jwt = true
 
+# Private service receipts: the handler also checks the owning member and current entry.
+[functions.maintenance-attachment]
+verify_jwt = true
+
 [functions.link-preview]
 verify_jwt = true
 

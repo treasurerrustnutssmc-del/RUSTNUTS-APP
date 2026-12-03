@@ -17,8 +17,14 @@ Deno.serve(async (req) => {
   try {
     const result = await purgeAll({
       sweep: async () => {
-        const r = await db.rpc('sweep_guest_meetup_media');
-        if (r.error) throw new Error('Guest photo cleanup is unavailable.');
+        // Each reconciler gets a chance even if another feature is unavailable.
+        const results = await Promise.allSettled([
+          db.rpc('sweep_guest_meetup_media'),
+          db.rpc('sweep_maintenance_attachments'),
+        ]);
+        if (results.some(result => result.status === 'rejected' || result.value.error)) {
+          throw new Error('Some file cleanup is unavailable.');
+        }
       },
       take: async (limit) => {
         const r = await db.rpc('purge_take', { p_limit: limit });

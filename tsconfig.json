@@ -21,6 +21,7 @@
     "supabase/functions/site-video-copy",
     "supabase/functions/site-api",
     "supabase/functions/guest-meetup-photo",
+    "supabase/functions/maintenance-attachment",
     "supabase/functions/calendar-feed",
     "supabase/functions/shop-order",
     "supabase/functions/seed-shop-pictures"
