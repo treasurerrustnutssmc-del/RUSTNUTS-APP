@@ -1,0 +1,19 @@
+[
+ {"name":"Costs: Family can record zero","action":"maintenanceCostSet","as":"josh","owner":"josh","actorApproval":"approved","amountCents":0,"allowed":true},
+ {"name":"Costs: maximum exact cents","action":"maintenanceCostSet","as":"spanner","amountCents":99999999,"allowed":true},
+ {"name":"Costs: unknown stays unknown","action":"maintenanceCostRead","as":"spanner","allowed":true},
+ {"name":"Costs: malformed fractional cents refused","action":"maintenanceCostSet","as":"spanner","amountCents":1.5,"allowed":false,"refusal":"Enter an AUD amount from 0 to 999999.99, with no more than two decimal places."},
+ {"name":"Costs: stale entry revision refused","action":"maintenanceCostSet","as":"spanner","seedCost":true,"expectedRevision":1,"allowed":false,"refusal":"This record changed. Refresh it and try again."},
+ {"name":"Costs: board cannot read someone else","action":"maintenanceCostRead","as":"rusty","allowed":false,"refusal":"This service history is unavailable."},
+ {"name":"Costs: board cannot write someone else","action":"maintenanceCostSet","as":"rusty","allowed":false,"refusal":"This service history is unavailable."},
+ {"name":"Costs: suspended retained read","action":"maintenanceCostRead","as":"spanner","actorApproval":"suspended","seedCost":true,"allowed":true},
+ {"name":"Costs: suspended cannot add","action":"maintenanceCostSet","as":"spanner","actorApproval":"suspended","allowed":false,"refusal":"Only approved owners can add or change service history."},
+ {"name":"Costs: suspended can clear","action":"maintenanceCostClear","as":"spanner","actorApproval":"suspended","seedCost":true,"allowed":true},
+ {"name":"Costs: archived retained read","action":"maintenanceCostRead","as":"spanner","archived":true,"seedCost":true,"allowed":true},
+ {"name":"Costs: archived cannot change","action":"maintenanceCostSet","as":"spanner","archived":true,"allowed":false,"refusal":"This bike was removed. You can read or delete its history."},
+ {"name":"Costs: archived can clear","action":"maintenanceCostClear","as":"spanner","archived":true,"seedCost":true,"allowed":true},
+ {"name":"Costs: exact retry once","action":"maintenanceCostRetry","as":"spanner","amountCents":100,"allowed":true},
+ {"name":"Costs: changed retry refused","action":"maintenanceCostRetry","as":"spanner","amountCents":100,"changedPayload":true,"allowed":false,"refusal":"This request was already used. Check your service history."},
+ {"name":"Costs: removed result cannot be recreated","action":"maintenanceCostRetry","as":"spanner","amountCents":100,"erasedResult":true,"allowed":true},
+ {"name":"Costs: erased account refused","action":"maintenanceCostSet","as":"spanner","accountDeleted":true,"allowed":false,"refusal":"This service history is unavailable."}
+]

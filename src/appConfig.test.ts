@@ -221,17 +221,27 @@ test('the TestFlight upload stops with a clear message until the App Store Conne
   assert.match(wf, /ascAppId/);
 });
 
-test('the TestFlight upload sends one finished store build, by its id, after checking its privacy manifests', () => {
+test('selected iOS submission metadata and CLI fixtures pass in the regular app suite', () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT; // A child test runner must not inherit the parent worker marker.
+  const result = spawnSync(process.execPath, ['--test', join(__dirname, '../.github/scripts/select-ios-submission-build.test.mjs')], { encoding: 'utf8', env });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const executed = Number(result.stdout.match(/\btests (\d+)/)?.[1]);
+  assert.ok(executed >= 24, 'the nested runner actually executes the metadata and CLI fixtures');
+});
+
+test('the TestFlight upload uses a selected build from the exact checkout after privacy checks', () => {
   const wf = readFileSync(join(__dirname, '../.github/workflows/store-build.yml'), 'utf8');
-  // --latest can pick a build that is still running; a finished one is picked and sent by id instead.
-  assert.match(wf, /eas build:list[^\n]*--status finished/);
-  assert.match(wf, /eas build:list[^\n]*--build-profile production/, 'never an ios-simulator build');
-  assert.match(wf, /eas submit[^\n]*--id "\$BUILD_ID"/);
-  assert.doesNotMatch(wf, /eas submit[^\n]*--latest/);
-  assert.match(wf, /eas build:list[^\n]*--platform ios/);
+  assert.match(wf, /ios_build_id/, 'the operator chooses a concrete build');
+  assert.match(wf, /select-ios-submission-build\.mjs --check-id "\$SELECTED_BUILD_ID"/);
+  assert.match(wf, /eas build:view "\$SELECTED_BUILD_ID" --json/);
+  assert.match(wf, /git rev-parse HEAD/, 'compare with the actual workflow checkout');
+  assert.match(wf, /select-ios-submission-build\.mjs/);
+  assert.doesNotMatch(wf, /eas build:list|eas submit[^\n]*--latest/, 'no newest-build fallback');
+  const validate = wf.indexOf('ios-selected.json');
   const check = wf.indexOf('check-ipa-privacy.py');
-  assert.ok(check > 0 && check < wf.search(/eas submit[^\n]*--id/), 'the check runs before the upload');
-  assert.match(wf, /newer iPhone build is still building/, 'never sends an older build while a newer one is building');
+  const submit = wf.search(/eas submit[^\n]*--id "\$BUILD_ID"/);
+  assert.ok(validate > 0 && validate < check && check < submit, 'validate selection, check the artifact, then upload that ID');
 });
 
 test('an ipa missing a privacy manifest App Store Connect asks for is stopped before upload', () => {

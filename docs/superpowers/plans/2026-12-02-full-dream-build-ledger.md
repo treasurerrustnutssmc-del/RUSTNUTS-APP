@@ -1,4 +1,8 @@
+> Latest3December instruction: deliver the reviewed candidate to members or store approval once all gates clear. The earlier release hold below is historical. Keep the10%usage stop and held features excluded. See checkpoint-four and current handover.
+
 # Rustnuts full dream build ledger
+
+**Current control, 3 December 2026:** Jeff has asked to complete as much of areas 1–8 as possible before the next member release and stop at **10% weekly usage remaining**. No resets are available. The historical 1% reset instruction below is superseded. Continue reviewed source work in `codex/dream-expansion-2026-12-03`; keep production changes, main merges and member/store release held. Current checkpoint evidence is recorded in the 3 December expansion plan and verification notes.
 
 2 December 2026, Australia/Sydney. **Approved build scope:** Jeff asked to “build every feature we discussed as autonomously as you can.” Routine design, implementation, synthetic tests and local review may proceed. Existing AGENTS.md gates for accounts, spending, real member data, publication and irreversible actions still apply. An external dependency blocks that integration or release, not the independent preparatory work. Jeff’s usage-reset instruction is conditional: use the one existing reset only at 1% remaining or less; root tracks the live checkpoint in `AUTONOMOUS_BUILD.md`. This ledger does not activate a reset or treat elapsed time as authorization.
 

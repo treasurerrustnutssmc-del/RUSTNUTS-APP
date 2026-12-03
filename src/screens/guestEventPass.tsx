@@ -10,6 +10,7 @@ import type { RootScreen } from '../navigation/types';
 import { openLink } from '../ui/openLink';
 import { Body, Button, Card, Choices, ConfirmButton, Field, H2, Notice, Screen, Small } from '../ui/primitives';
 import { GuestHostRecognition } from './guestHostRecognition';
+import { GuestFirstEventChecklist } from './guestFirstEventChecklist';
 
 export function GuestEventPassScreen({ route, navigation }: RootScreen<'GuestEventPass'>) {
   const { rideId } = route.params;
@@ -20,6 +21,8 @@ export function GuestEventPassScreen({ route, navigation }: RootScreen<'GuestEve
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [people, setPeople] = useState('1');
+  // Keep only a disclosure choice across the pass's periodic revalidation; no checklist facts.
+  const [checklistFor, setChecklistFor] = useState<string | null>(null);
   const [gate] = useState(createGuestPassReadGate);
   const writing = useRef(false);
   const refresh = useCallback(async () => {
@@ -58,7 +61,11 @@ export function GuestEventPassScreen({ route, navigation }: RootScreen<'GuestEve
         {state.booking.status === 'removed' ? 'This booking is no longer on the list. Contact the organiser.' : `${state.booking.partySize} ${state.booking.partySize === 1 ? 'person' : 'people'} on this booking${state.booking.job ? ' · Helping with ' + state.booking.job : ''}.`}
       </Notice>
       <Small>This pass is for your booking and meeting plans. Payment, ride declarations and arrival are recorded separately.</Small>
-      {state.booking.riding && state.booking.status === 'reserved' && state.eventStatus === 'on' ? <Button label="Check ride declaration" kind="secondary" onPress={() => navigation.navigate('RideParticipation', { rideId })} /> : null}
+      <GuestFirstEventChecklist key={state.reference} pass={state} now={new Date().toISOString()}
+        expanded={checklistFor === state.reference} onToggle={() => setChecklistFor(value => value === state.reference ? null : state.reference)}
+        onDeclaration={() => navigation.navigate('RideParticipation', { rideId })}
+        onContact={() => { void openLink('mailto:' + PUBLIC_CLUB_EMAIL).catch(() => setError('Email ' + PUBLIC_CLUB_EMAIL + ' from your mail app.')); }} />
+      {state.booking.riding && state.booking.status === 'reserved' && state.eventStatus === 'on' && state.event?.declarationAvailable ? <Button label="Check ride declaration" kind="secondary" onPress={() => navigation.navigate('RideParticipation', { rideId })} /> : null}
       <H2>Meet before the ride</H2>
       {state.meetup ? <Notice title={state.meetup.status === 'joined' ? 'You’re meeting the group' : 'Your meet-up is unavailable'}>
         {state.meetup.status === 'joined' ? `${state.meetup.displayName} · ${state.meetup.people} ${state.meetup.people === 1 ? 'person' : 'people'}. The host sees this name and party size.` : 'The plan has changed or has been withdrawn. Contact the organiser and choose another meeting if one is available.'}

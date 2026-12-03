@@ -10,6 +10,8 @@ import type { ParticipationFunctions } from './rideParticipationApi';
 import type { GuestCharityFunctions } from './guestCharityApi';
 import type { RepeatRideFunctions } from './repeatRideApi';
 import type { GallerySubmissionFunctions } from './chat/gallerySubmissionApi';
+import type { AvailabilityFunctions } from './availabilityApi';
+import type { RideJobsFunctions } from './rideJobsApi';
 import type { BusinessJson } from './businessLive';
 import type { LedgerJson, MeetingReportJson, SpendingJson } from './ledgerLive'; // Stage 5B
 import type { AdminJson } from './adminLive'; // Stage 5D
@@ -542,7 +544,7 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & {
+    Functions: RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
       approve_member: { Args: { p_member: string; p_status: MemberStatus }; Returns: undefined };
       decline_member: { Args: { p_member: string }; Returns: undefined };
       set_member_status: { Args: { p_member: string; p_status: MemberStatus; p_by_request?: boolean }; Returns: undefined };

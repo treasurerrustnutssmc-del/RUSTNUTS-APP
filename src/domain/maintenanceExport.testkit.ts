@@ -1,0 +1,6 @@
+import type { MaintenanceBook, MaintenanceEntry, MaintenanceTask } from './bikeMaintenance';
+export const exportBook: MaintenanceBook = {id:'book-a',ownerId:'owner-a',bikeId:'bike-a',make:'Honda',model:'CB750',year:1978,nickname:'Old faithful',archivedAt:null,odometerKm:0,odometerOn:'2026-12-02',revision:1,createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-01T00:00:00Z',taskSummary:{open:1,due:0,readingNeeded:0}};
+export const exportEntry: MaintenanceEntry = {id:'entry-a',bookId:'book-a',performedOn:'2026-11-30',kind:'service',summary:'Oil change',odometerKm:null,parts:'',notes:'',revision:1,createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-01T00:00:00Z'};
+export const exportTask: MaintenanceTask = {id:'task-a',bookId:'book-a',title:'Check chain',dueOn:'2027-01-02',dueKm:0,completedAt:null,revision:1,createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-01T00:00:00Z'};
+export const exportFixture = () => ({book:{...exportBook},entries:[{...exportEntry}],tasks:[{...exportTask}],preparedOn:'2026-12-03'});
+export function deferred<T>() {let resolve!:(value:T)=>void;let reject!:(error:unknown)=>void;const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}

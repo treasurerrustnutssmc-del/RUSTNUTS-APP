@@ -5,9 +5,12 @@ import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'reac
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
 import { ChatMuteProvider } from './src/data/ChatMuteProvider';
+import { QuietChatHoursProvider } from './src/data/quietChatHoursProvider';
+import { AvailabilityProvider } from './src/data/availabilityProvider';
 import { HomeSafeProvider } from './src/data/HomeSafeProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
+import { MaintenanceCostsLifetimeProvider, MaintenanceCostsProvider } from './src/data/maintenanceCostsProvider';
 import { LendingHubProvider } from './src/data/lending/LendingHub';
 import { LendingProvider } from './src/data/lending/LendingProvider';
 import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
@@ -98,9 +101,12 @@ export default function App() {
   // A new mode gets a fresh set of providers, so nothing of the live club lingers in the review demo.
   const content = fontsReady && mode !== 'loading' ? (
     <ClubProvider key={`${mode}:${modeRevision}`}>
+      <MaintenanceCostsLifetimeProvider>
       <GuestEventPassProvider>
       <ChatProvider>
         <ChatMuteProvider>
+        <QuietChatHoursProvider>
+        <AvailabilityProvider>
         <HomeSafeProvider>
         {/* Lane E: ride comms */}
         <RideVoiceProvider>
@@ -109,18 +115,23 @@ export default function App() {
             <LendingProvider>
             <MemberBookmarksProvider>
               <BikeMaintenanceProvider>
+                <MaintenanceCostsProvider>
                 <ToastProvider>
                   <Shell />
                 </ToastProvider>
+                </MaintenanceCostsProvider>
               </BikeMaintenanceProvider>
             </MemberBookmarksProvider>
             </LendingProvider>
           </SocialProvider>
         </RideVoiceProvider>
         </HomeSafeProvider>
+        </AvailabilityProvider>
+        </QuietChatHoursProvider>
         </ChatMuteProvider>
       </ChatProvider>
       </GuestEventPassProvider>
+      </MaintenanceCostsLifetimeProvider>
     </ClubProvider>
   ) : null;
   return (

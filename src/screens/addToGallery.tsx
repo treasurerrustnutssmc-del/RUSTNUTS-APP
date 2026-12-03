@@ -17,6 +17,8 @@ import { colors } from '../theme';
 import { Body, Button, Card, Field, Ionicons, ListRow, Notice, Screen, SectionTitle, Small, Toggle } from '../ui/primitives';
 import { PendingShareChoice, SharedFiles } from './sharedFiles';
 import { galleryUiAction } from './galleryAsync';
+import { useGalleryDuplicateReview } from './galleryDuplicateReview';
+import { GalleryDuplicateNotice } from '../ui/galleryDuplicateNotice';
 
 let adds = 0;
 export function AddToGalleryScreen(props: RootScreen<'AddToGallery'>) {
@@ -55,6 +57,7 @@ function GalleryForm({ navigation, route, draftId, retained, batch }: RootScreen
   const picked = useRef(!!passedId || !!batch || state.phase !== 'idle' || draft.files.length > 0);
   const live = useRef(true);
   const focused = useIsFocused();
+  const duplicates = useGalleryDuplicateReview(session, focused && !locked && !picking);
   const focus = useRef(focused);
   useLayoutEffect(() => { focus.current = focused; }, [focused]);
   useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -92,6 +95,7 @@ function GalleryForm({ navigation, route, draftId, retained, batch }: RootScreen
   };
   const openPhotos = (count: number) => { if (batch) inbox.finish(owner, batch.id); navigation.popTo('Photos', { added: count, at: ++adds }); };
   const send = async () => {
+    if (state.phase !== 'uncertain' && !duplicates.canPublish()) return;
     try {
       await galleryUiAction(session.capture(), () => session.submit(), result => {
         if (result && live.current && focus.current) openPhotos(result.count);
@@ -116,6 +120,8 @@ function GalleryForm({ navigation, route, draftId, retained, batch }: RootScreen
         <Button label="Camera" kind="secondary" icon="camera-outline" onPress={() => { void pick('camera'); }} disabled={picking} />
       </> : null}
     </Card>
+    {!locked ? <GalleryDuplicateNotice files={draft.files} report={duplicates.report} reviewed={duplicates.reviewed} onKeepAll={duplicates.keepAll} disabled={duplicates.checking || picking} unavailable={duplicates.status === 'unavailable'} /> : null}
+    {!locked && duplicates.checking && draft.files.length > 0 ? <Small>Checking this selection for possible duplicates…</Small> : null}
     <SectionTitle title="Album" />
     {batch && !draft.albumChosen ? <Small>Choose one album for every file in this batch.</Small> : null}
     {albumError ? <><Notice tone="danger">{albumError}</Notice><Button kind="secondary" label="Try loading albums again" onPress={() => { setLoaded(null); setAlbumError(null); setLoadKey(n => n + 1); }} disabled={locked} /></> : loaded === null ? <Small>Loading albums…</Small> : <Card style={{ padding: 0 }}>
@@ -132,7 +138,7 @@ function GalleryForm({ navigation, route, draftId, retained, batch }: RootScreen
     </Card>
     {pickError ? <Notice tone="danger">{pickError}</Notice> : null}
     {state.error ? <Notice tone="danger">{state.error}</Notice> : null}
-    <Button label={state.phase === 'uncertain' ? 'Check this upload' : `Add ${draft.files.length || ''} to ${draft.albumChosen ? albumName : 'the gallery'}`} icon={state.phase === 'uncertain' ? 'refresh-outline' : 'cloud-upload-outline'} onPress={() => { void send(); }} busy={busy} disabled={busy || picking || (state.phase !== 'uncertain' && (!draft.files.length || !draft.albumChosen || loaded === null || !!albumError || (draft.websiteOk && !draft.consent)))} />
+    <Button label={state.phase === 'uncertain' ? 'Check this upload' : `Add ${draft.files.length || ''} to ${draft.albumChosen ? albumName : 'the gallery'}`} icon={state.phase === 'uncertain' ? 'refresh-outline' : 'cloud-upload-outline'} onPress={() => { void send(); }} busy={busy} disabled={busy || picking || (state.phase !== 'uncertain' && (!duplicates.canPublish() || !draft.files.length || !draft.albumChosen || loaded === null || !!albumError || (draft.websiteOk && !draft.consent)))} />
     {busy ? <Small>Uploading. Videos take a little longer. Nothing is added until every selected file is ready.</Small> : null}
     {busy || state.phase === 'uncertain' ? <Small>Keep the app open until this upload is confirmed.</Small> : null}
     {!locked ? <Button label={batch ? 'Discard this share' : 'Discard this batch'} kind="quiet" onPress={() => { if (session.discard()) { if (batch) inbox.finish(owner, batch.id); navigation.navigate('Tabs', { screen: 'Home' }); } }} /> : null}

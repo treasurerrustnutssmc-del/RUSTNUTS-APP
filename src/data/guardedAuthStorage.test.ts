@@ -49,14 +49,15 @@ test('actual shared Supabase factory rejects erased bearer dispatch and never re
 const deferred=<T,>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return{promise,resolve};};
 const jwt=(id:string)=>`${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')}.eA`;
 async function sdkBoundary(locked=false){
+  const bToken = jwt('b');
   const f=fixture();const events:string[]=[];let userWait:Promise<void>|null=null;let userStarted=false;let lockTail=Promise.resolve();
   const sdk=createClient('https://synthetic.invalid','sb_publishable_synthetic',{auth:{storage:f.owned.storage,storageKey:key,autoRefreshToken:false,detectSessionInUrl:false,
     ...(locked?{lock:async(_name:string,_timeout:number,fn:()=>Promise<any>)=>{const p=lockTail.then(fn);lockTail=p.then(()=>{},()=>{});return p;}}:{})},global:{fetch:async(url,init)=>{
-      f.owned.assertBearer(new Headers(init?.headers));if(String(url).endsWith('/user')){userStarted=true;if(userWait)await userWait;return new Response(JSON.stringify(session('b',jwt('b')).user),{headers:{'content-type':'application/json'}});}
-      return new Response(JSON.stringify(session('b',jwt('b'))),{headers:{'content-type':'application/json'}});
+      f.owned.assertBearer(new Headers(init?.headers));if(String(url).endsWith('/user')){userStarted=true;if(userWait)await userWait;return new Response(JSON.stringify(session('b',bToken).user),{headers:{'content-type':'application/json'}});}
+      return new Response(JSON.stringify(session('b',bToken)),{headers:{'content-type':'application/json'}});
     }}});
   await sdk.auth.getSession();await tick();sdk.auth.onAuthStateChange(event=>{events.push(event);});await tick();
-  return {...f,sdk,events,waitUser:(p:Promise<void>)=>{userWait=p;},userStarted:()=>userStarted};
+  return {...f,sdk,events,bToken,waitUser:(p:Promise<void>)=>{userWait=p;},userStarted:()=>userStarted};
 }
 async function bounded<T>(promise:Promise<T>){let timer:NodeJS.Timeout;try{return await Promise.race([promise,new Promise<never>((_r,reject)=>{timer=setTimeout(()=>reject(new Error('SDK cleanup deadlocked')),1000);})]);}finally{clearTimeout(timer!);}}
 test('actual SDK B sign-in queued during A removal survives with final B auth notification and Realtime',async()=>{
@@ -65,28 +66,48 @@ test('actual SDK B sign-in queued during A removal survives with final B auth no
   try{const clearing=f.owned.signOutErased('a',guard,f.sdk.auth,()=>{});await entered.promise;
     const b=f.sdk.auth.signInWithPassword({email:'b@synthetic.invalid',password:'synthetic'});await tick();release.resolve();
     const [cleanup,result]=await bounded(Promise.all([clearing,b]));assert.equal(cleanup,'cleared');assert.equal(result.error,null);await tick();
-    assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.events.at(-1),'SIGNED_IN');assert.equal(f.sdk.realtime.accessTokenValue,jwt('b'));
+    assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.events.at(-1),'SIGNED_IN');assert.equal(f.sdk.realtime.accessTokenValue,f.bToken);
   }finally{await f.sdk.auth.dispose();}
 });
 test('B holding the actual SDK auth lock before its write neither deadlocks nor receives A SIGNED_OUT',async()=>{
   const f=await sdkBoundary(true);const user=deferred<void>();f.waitUser(user.promise);const guard=f.owned.capture();
-  try{const setting=f.sdk.auth.setSession({access_token:jwt('b'),refresh_token:'refresh-b'});while(!f.userStarted())await tick();
+  try{const setting=f.sdk.auth.setSession({access_token:f.bToken,refresh_token:'refresh-b'});while(!f.userStarted())await tick();
     f.owned.markErased('a');const clearing=f.owned.signOutErased('a',guard,f.sdk.auth,()=>{});user.resolve();const [result,cleanup]=await bounded(Promise.all([setting,clearing]));
-    assert.equal(result.error,null);assert.equal(cleanup,'replaced');await tick();assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.events.includes('SIGNED_OUT'),false);assert.equal(f.sdk.realtime.accessTokenValue,jwt('b'));
+    assert.equal(result.error,null);assert.equal(cleanup,'replaced');await tick();assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.events.includes('SIGNED_OUT'),false);assert.equal(f.sdk.realtime.accessTokenValue,f.bToken);
   }finally{await f.sdk.auth.dispose();}
 });
 test('already installed B is preserved, and retrying old A device cleanup keeps B auth and Realtime',async()=>{
   const f=await sdkBoundary();const guard=f.owned.capture();f.owned.markErased('a');
-  try{await f.sdk.auth.setSession({access_token:jwt('b'),refresh_token:'refresh-b'});await tick();assert.equal(await f.owned.signOutErased('a',guard,f.sdk.auth,()=>{}),'replaced');await f.owned.retryCleanup();await tick();assert.equal(f.events.includes('SIGNED_OUT'),false);assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.sdk.realtime.accessTokenValue,jwt('b'));}finally{await f.sdk.auth.dispose();}
+  try{await f.sdk.auth.setSession({access_token:f.bToken,refresh_token:'refresh-b'});await tick();assert.equal(await f.owned.signOutErased('a',guard,f.sdk.auth,()=>{}),'replaced');await f.owned.retryCleanup();await tick();assert.equal(f.events.includes('SIGNED_OUT'),false);assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.sdk.realtime.accessTokenValue,f.bToken);}finally{await f.sdk.auth.dispose();}
 });
-test('B sign-in started by a real SIGNED_OUT subscriber is not rejected by the completed cleanup guard',async()=>{
-  const f=await sdkBoundary();let replacement:Promise<any>|undefined;f.sdk.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')replacement=f.sdk.auth.signInWithPassword({email:'b@synthetic.invalid',password:'synthetic'});});
-  const guard=f.owned.capture();f.owned.markErased('a');try{assert.equal(await f.owned.signOutErased('a',guard,f.sdk.auth,()=>{}),'cleared');assert.ok(replacement);assert.equal((await replacement).error,null);await tick();assert.equal(f.sdk.realtime.accessTokenValue,jwt('b'));}finally{await f.sdk.auth.dispose();}
+test('B sign-in started by a real SIGNED_OUT subscriber is not rejected by the completed cleanup guard', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const f = await sdkBoundary();
+  let replacement: ReturnType<typeof f.sdk.auth.signInWithPassword> | undefined;
+  f.sdk.auth.onAuthStateChange(event => {
+    if (event === 'SIGNED_OUT') {
+      replacement = f.sdk.auth.signInWithPassword({email: 'b@synthetic.invalid', password: 'synthetic'});
+    }
+  });
+  const guard = f.owned.capture();
+  f.owned.markErased('a');
+  try {
+    assert.equal(await f.owned.signOutErased('a', guard, f.sdk.auth, () => {}), 'cleared');
+    assert.ok(replacement);
+    assert.equal((await replacement).error, null);
+    await tick();
+    // The issued credential stays the same across a wall-clock second boundary.
+    now += 1000;
+    assert.equal(f.sdk.realtime.accessTokenValue, f.bToken);
+  } finally {
+    await f.sdk.auth.dispose();
+  }
 });
 test('failed durable cleanup can be retried after B signs in without clearing B or issuing another sign-out',async()=>{
   const f=await sdkBoundary();const set=f.raw.setItem,remove=f.raw.removeItem;f.raw.setItem=async()=>{throw new Error('Storage unavailable');};f.raw.removeItem=async()=>{throw new Error('Storage unavailable');};const guard=f.owned.capture();f.owned.markErased('a');
   try{assert.equal(await f.owned.signOutErased('a',guard,f.sdk.auth,()=>{}),'pending');assert.equal(f.owned.cleanupPending(),true);f.raw.setItem=set;f.raw.removeItem=remove;
     assert.equal((await f.sdk.auth.signInWithPassword({email:'b@synthetic.invalid',password:'synthetic'})).error,null);await tick();const signedOut=f.events.filter(x=>x==='SIGNED_OUT').length;
-    await f.owned.retryCleanup();assert.equal(f.owned.cleanupPending(),false);assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.sdk.realtime.accessTokenValue,jwt('b'));assert.equal(f.events.filter(x=>x==='SIGNED_OUT').length,signedOut);
+    await f.owned.retryCleanup();assert.equal(f.owned.cleanupPending(),false);assert.equal((await f.sdk.auth.getSession()).data.session?.user.id,'b');assert.equal(f.sdk.realtime.accessTokenValue,f.bToken);assert.equal(f.events.filter(x=>x==='SIGNED_OUT').length,signedOut);
   }finally{await f.sdk.auth.dispose();}
 });

@@ -41,8 +41,13 @@ import type { HelpPost, HelpPostAction, HelpPostInput } from '../domain/social/h
 import { PLAN_GONE, planView, type InformalPlan, type PlanAnswer } from '../domain/social/informalPlans';
 import { createPlan, editPlan, answerPlan, cancelPlan } from './social/informalPlansDemo';
 import { maintenanceParityAnswer } from './bikeMaintenanceParity.testkit';
+import { maintenanceCostsParityAnswer } from './maintenanceCostsParity.testkit';
+import { myRideJobsParityAnswer } from './myRideJobsParity.testkit';
 import { lendingParityAnswer } from './lendingParity.testkit';
 import { homeSafeParityAnswer } from './homeSafeParity.testkit';
+import { availabilityParityAnswer } from './availabilityParity.testkit';
+import { rideJobsParityAnswer } from './rideJobsParity.testkit';
+import { quietChatHoursParityAnswer } from './quietChatHoursParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -767,8 +772,13 @@ export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
   const action = String(c.action);
   const adapter = [
     { prefix: 'lending', answer: lendingParityAnswer },
+    { prefix: 'maintenanceCost', answer: maintenanceCostsParityAnswer },
     { prefix: 'maintenance', answer: maintenanceParityAnswer },
+    { prefix: 'myRideJobs', answer: myRideJobsParityAnswer },
     { prefix: 'homeSafe', answer: homeSafeParityAnswer },
+    { prefix: 'availability', answer: availabilityParityAnswer },
+    { prefix: 'rideJobs', answer: rideJobsParityAnswer },
+    { prefix: 'quietHours', answer: quietChatHoursParityAnswer },
   ].find(({ prefix }) => action.startsWith(prefix));
   if (!adapter) return demoAnswer(c);
   const today = parityToday();

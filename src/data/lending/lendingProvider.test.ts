@@ -111,6 +111,7 @@ function liveDeletionFixture() {
         signOutErased: async (_actor: string, guard: () => void, _auth: unknown, done: () => void) => { guard(); done(); return 'cleared'; },
       }),
       lending: { eraseAccount: (id: string) => calls.push(`erased:${id}`) },
+      homeSafe: { erase: (id: string) => calls.push(`lifetime-erased:${id}`) },
       clubCache: { clearFor: async (id: string) => { calls.push(`cache:${id}`); return true; } },
       latest: { current: 0 }, knownPrefs: { current: null }, showing: { current: 'owner' }, onSavedCopy: { current: false },
       setData: () => {}, EMPTY_DATA: {}, setLoadedFor: () => {}, setSavedAt: () => {}, setUserId: () => calls.push('left-owner'),
@@ -153,7 +154,7 @@ test('actual live deletion waits for confirmed owner snooze cleanup and preserve
     release();
     await deletion;
   }
-  assert.deepEqual(h.calls, ['rpc', 'confirmed', 'erased:owner', 'cache:owner', 'left-owner']);
+  assert.deepEqual(h.calls, ['rpc', 'confirmed', 'erased:owner', 'lifetime-erased:owner', 'cache:owner', 'left-owner']);
   assert.equal(h.currentUser.current, null);
   assert.equal(h.liveVoteSnooze.snapshot().owner, null);
   assert.equal(await h.io.getItem(), null);
@@ -170,7 +171,7 @@ test('a delayed confirmed deletion preserves the replacement account’s persist
     replacement = await h.io.getItem();
   });
   assert.ok(replacement);
-  assert.deepEqual(h.calls, ['rpc', 'confirmed', 'erased:owner', 'cache:owner']);
+  assert.deepEqual(h.calls, ['rpc', 'confirmed', 'erased:owner', 'lifetime-erased:owner', 'cache:owner']);
   assert.equal(h.currentUser.current, 'replacement');
   assert.equal(h.liveVoteSnooze.snapshot().owner?.id, 'replacement');
   assert.equal(await h.io.getItem(), replacement);

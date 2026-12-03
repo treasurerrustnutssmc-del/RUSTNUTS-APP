@@ -414,6 +414,24 @@ Use one quiet member screen reached from Me or ride detail, with the explanation
 
 After Send, freeze the displayed audience and actual timestamp. An uncertain result keeps Check request and Retry same request distinct; neither changes the request. Say Not confirmed yet when checking finds no receipt. A confirmed result says “Message saved in N private chats. It may not have been read.” Removed/unavailable references show their truthful outcome without restoring names or content. Never add a safety badge, countdown, map, alarm, preselected ride roster or automatic send. A stale view cannot initiate work or navigate for another account.
 
+## Next-build everyday and event tools
+
+**Who's free?** is one clear row under My plans. The form starts with no kind, audience or duration selected. Stencil choices are at least 48pt; the optional activity note uses body type and shows its character count. An active note replaces the form with its chosen audience, Melbourne expiry and an inline two-step End now action. Available members appear as ordinary profile rows, preserving existing contact/block/report controls. Empty, refreshing and unavailable states must not look like an active note.
+
+**Ride jobs** opens from a ride or its preparation view. Job description is the main content; state, assignee and due date are secondary. Managers get a simple inline edit screen, searchable assignee choices and explicit reopen/cancel actions. A completed job names who marked it done and when. No readiness score or second set of crew/briefing controls.
+
+**Service-history export** opens from the owner's service book, including removed bikes. Show the bike, snapshot date, record counts and the exact sharing scope before the PDF action. Web says Print / save PDF; native says Share PDF. Long records wrap and can be revealed in batches without silently truncating the generated report. Use existing real report assets, no new artwork. Errors hide stale private facts.
+
+**First-event checklist** is an optional expanding guide inside a current guest pass. It uses ordered plain steps, existing declaration/contact actions and no completion ticks or progress score. A refresh retains only the user's expansion choice; the guide itself depends on current pass facts. Cancelled, withdrawn, removed and expired passes do not offer travel steps.
+
+The floating ride-comms controls reserve their existing bottom region on the new member screens so every form action remains reachable at 390px and 320px widths. Guest screens retain their existing public layout.
+
+**Club year report** is a quiet row in History for current history keepers. Preview one year with explicit counts, an honest empty state and the exact text-only sharing scope. Keep recorded date precision and readable credit names. The export action is deliberate; a closed share window never claims that a copy was saved or delivered.
+
+**Quiet chat hours** opens from Me → Notifications, with Off as the initial setting. Show Melbourne club time, 24-hour inputs and a separate Save action. Include both chat messages and tags, explain overnight windows and preserve emergency/live-ride settings. Unconfirmed saves offer a fresh read instead of displaying success.
+
+**Duplicate selection hints** appear immediately below picked gallery files. Explain matching source/content evidence, retain every file and let the member remove an item or explicitly keep all. Unsupported or incomplete checks must never say the selection is duplicate-free. A failed check does not prevent an otherwise valid upload, and uncertain uploads keep their original recovery controls.
+
 ## Officer handover signposts
 
 Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back; add no count, all-clear claim, successor selector or automatic transfer.
@@ -437,3 +455,17 @@ Preserve the existing vote-needed modal, Rustnuts typography, governance explana
 - **The chat:** the member's words in filled steel on the right; the assistant's on the left in an outlined ink bubble with the skull at the bottom left, in the body face. "Thinking…" sits beside the skull and a spinner in red text colour.
 - **Cards:** a proposed action is a plain card: the heading in the title stencil (GOING, RUSTY BUS, NEW RIDE…), the day and the name lines in the name stencil, the rest in the body face. The red is CONFIRM (or the action's own words, like OPEN IN GOOGLE CALENDAR); "Not that" is quiet. A reason it can't be done is a warn notice with no Confirm; after Confirm it's an OK notice titled Done, or a warn notice and Try again.
 - **Composer:** a steel box and a red SEND, on an ink2 bar with a hairline above, which rides up with the keyboard like the chat composer.
+
+## Assigned work and private recorded costs
+
+My plans names meeting action items separately from My ride jobs. The latter shows one server-checked page of open assignments, with ride/date/due information and an explicit cancelled-ride label. Next/Previous/First page never imply a complete count. Opening an item uses the existing ride checklist and its current completion controls.
+
+Recorded costs opens from the owner’s service book. Show AUD explicitly, distinguish Not recorded from $0.00, and explain the limited total. A simple amount editor uses an explicit two-step record/change/clear action. Unknown or failed writes keep Check same request; no success appears until a receipt is confirmed. Read-only retained histories can clear recorded amounts. The service report has an Include recorded costs (AUD) switch, off at each visit. Keep the switch visible and disabled during loading/export. Opt-in preview and PDF show amounts, recorded-cost subtotal and unrecorded count, explaining that this is not total ownership cost. The default copy stays cost-free; receipts remain excluded.
+
+After the ride opens from a past ride album. Use the ride name/date, two plain rows for its album and route, then the member's open jobs with the existing checklist action. Show no linked route, unavailable route and archived route distinctly. Refreshing or lost access masks private details. This is a set of optional next steps, with no attendance or completed-event badge.
+
+Photo slideshow uses a contained image on the existing dark surface, an honest count for this page, author/date/caption and large Previous/Next/Play controls. Playback is opt-in and pauses on background, navigation, errors and page ends. Hide floating ride controls to keep the image and actions unobstructed. Current-access refresh clears the previous image while checking; unavailable photos have an explicit retry state.
+
+Ride day sheet opens beside the ride checklist. Show an ordinary text preview, the generation date/time, explicit missing information and source timestamps. Print/save or share PDF is deliberate; View copyable text is a separately checked fallback. Explain that a saved sheet is a static reference and ask the member to review notes for personal details before sharing.
+
+Photo grids use one top-level virtualized list, preserving every loaded item, three responsive columns, stable media references and explicit older-page loading. Search controls remain at the top and ordinary actions at the bottom. Reserve space for floating ride controls so album actions are reachable on small phones. No new photo cap or automatic download is introduced.
