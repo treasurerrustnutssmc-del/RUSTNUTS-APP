@@ -34,6 +34,7 @@ import { RideJobsScreen } from '../screens/rideJobs';
 import { AfterRideScreen } from '../screens/afterRideScreen';
 import { LostPropertyScreen } from '../screens/lostPropertyScreen';
 import { AlbumSlideshowScreen } from '../screens/albumSlideshowScreen';
+import { AlbumExportScreen } from '../screens/albumExportScreen';
 import { MaintenanceExportScreen } from '../screens/maintenanceExportScreen';
 import { ServiceRemindersScreen } from '../screens/serviceReminders';
 import { MaintenanceCostsScreen } from '../screens/maintenanceCostsScreen';
@@ -631,6 +632,7 @@ export function RootNavigator() {
             <Stack.Screen name="AddToGallery" component={AddToGalleryScreen} options={{ title: 'Add to the gallery' }} />
             <Stack.Screen name="RideWall" component={RideWallScreen} options={{ title: 'Ride album', ...twoLineHeader }} />
             <Stack.Screen name="AlbumSlideshow" component={AlbumSlideshowRoute} options={{ title: 'Photo slideshow' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="AlbumExport" component={AlbumExportScreen} options={{ title: 'Export album' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="WebsitePhotos" component={WebsitePhotosScreen} options={{ title: 'Website photos' }} />
             <Stack.Screen name="PickWebsitePhoto" component={PickWebsitePhotoScreen} options={{ title: 'Pick a photo' }} />
             {/* Lane E: share in */}

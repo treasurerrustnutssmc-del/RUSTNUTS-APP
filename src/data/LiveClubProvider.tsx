@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useLendingHub } from './lending/LendingHub';
 import { useLostPropertyHub } from './lostPropertyHub';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
+import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumExportLocalContent';
 import { deleteBoundAccount } from './accountDeletion';
 import { galleryUploadRuntime } from './galleryUploadRuntime';
 import { createGalleryUploadNamespace } from '../domain/galleryUploadJournal';
@@ -151,6 +152,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
   const lostProperty = useLostPropertyHub();
   const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
+  const [albumContent] = useState(() => createAlbumExportLocalContent(EMPTY_DATA));
   const [homeSafe] = useState(() => createLiveHomeSafeLifetime(accountAuthStorage().sessionIdentity));
   useLayoutEffect(() => homeSafe.connectSessionIdentity(), [homeSafe]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -175,9 +177,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   // Publish owner and recipient access before React can batch accepted directory changes.
   // The two functional updates below affect only document bodies or notification preferences.
   const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
-    if (typeof next !== 'function') homeSafe.publishDirectory(next.members, uid);
+    if (typeof next !== 'function') {
+      albumContent.publish(next);
+      homeSafe.publishDirectory(next.members, uid);
+    }
     setRaw(next);
-  }, [homeSafe]);
+  }, [albumContent, homeSafe]);
   const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
@@ -1778,5 +1783,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>{children}</LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>
+    <AlbumExportLocalContent.Provider value={albumContent.capture}>{children}</AlbumExportLocalContent.Provider>
+  </LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }

@@ -2,7 +2,7 @@
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
 import React, { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { canSeeReport, memberProblem, readProblem, withParent, type MessageMedia } from '../../domain/chat';
+import { canSeeReport, memberProblem, readProblem, withParent, type MessageMedia, type PickedMedia } from '../../domain/chat';
 import { cleanAnswers } from '../../domain/chatPolls';
 import type { ClubData, Member } from '../../domain/types';
 import { NotAllowedError, useClub } from '../clubContext';
@@ -17,10 +17,13 @@ import * as Crypto from 'expo-crypto';
 import { assertHomeSafeCurrent, DemoHomeSafeLifetime, type HomeSafeCapability } from '../homeSafeLifetime';
 import { createHomeSafeDemoReceipts } from './homeSafeDemo';
 import { demoSession } from '../reviewMode';
+import { DemoGuestPassSource } from '../demoGuestPassSource';
 import { DEMO_PREVIEWS, demoChatData, demoPastRides } from './demoChatData';
 import { DEMO_MEDIA } from './demoMedia';
 import { DemoBlockContext } from './demoBlockContext';
-import { bookmarkTarget } from '../../domain/memberBookmarks';
+import { bookmarkKey, bookmarkTarget } from '../../domain/memberBookmarks';
+import { beginDemoAlbumExport } from './albumExportDemo';
+import { requireAlbum, useAlbumContentRevision } from './albumExportSource';
 import { sourceMedia } from '../memberBookmarksContent';
 import { createDemoGalleryReceipts } from './gallerySubmissionDemo';
 import { useGallerySessions } from './useGallerySessions';
@@ -30,7 +33,7 @@ import { createDemoGalleryModeration } from '../demoGalleryModeration';
 import { DemoGalleryModerationContext, useDemoReportRevision, useGalleryRemovalCapability, useGalleryRemovalHub } from '../galleryRemovalContext';
 import { GalleryRemovalRequestError } from '../galleryRemovalApi';
 import { canReadGalleryItem } from '../../domain/galleryRemoval';
-import { GALLERY_ACCOUNT_CHANGED } from '../../domain/gallerySubmission';
+import { GALLERY_ACCOUNT_CHANGED, type GalleryUploadItem } from '../../domain/gallerySubmission';
 
 const toNewMedia = (a: Attachment): Omit<MessageMedia, 'id' | 'messageId' | 'position'> =>
   a.kind === 'gif'
@@ -47,6 +50,7 @@ const voiceOf = (m: { media: MessageMedia[] }) => {
 export function DemoChatProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
   const { data, me, today } = useClub();
+  const acceptedClub = useContext(DemoGuestPassSource);
   const removalHub = useGalleryRemovalHub();
   const reportsRevision = useDemoReportRevision();
   const [galleryRevision, setGalleryRevision] = useState(0);
@@ -173,8 +177,42 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
 
   const [galleryReceipts] = useState(createDemoGalleryReceipts);
   const [galleryFiles] = useState(() => new Map<string, string>());
+  // The existing upload draft owns pending Files through publication/retry. Staging borrows that File.
+  const [stagedPicks] = useState(() => new WeakMap<GalleryUploadItem, {
+    file?: WeakRef<File>; fileSize: number | null; mimeType: string | null;
+  }>());
+  const [albumPicks] = useState(() => new Map<string, { path: string; media: Readonly<PickedMedia> }>());
+  const albumContent = useAlbumContentRevision(JSON.stringify([reportsRevision, myBlocks, reportedMessageIds, club.positions]));
+  const retireAlbum = albumContent.retire;
   const currentGallery = useRef(chat.gallery ?? []);
-  useLayoutEffect(() => { currentGallery.current = chat.gallery ?? []; }, [chat.gallery]);
+  useLayoutEffect(() => {
+    let previous = store.getChat();
+    return store.subscribe(() => {
+      const next = store.getChat(), before = previous;
+      previous = next;
+      if (before.gallery !== next.gallery) {
+        const gallery = next.gallery ?? [];
+        currentGallery.current = gallery;
+        const visible = new Map(gallery.filter(item => !item.removedAt).map(item => [item.id, item]));
+        for (const old of before.gallery ?? []) {
+          const surviving = visible.get(old.id);
+          if (!surviving || surviving.path !== old.path) galleryFiles.delete(old.path);
+          if (!surviving?.rideId || surviving.path !== old.path) albumPicks.delete(bookmarkKey({ kind: 'gallery_media', targetId: old.id }));
+        }
+        retireAlbum();
+      }
+      if (albumPicks.size && (before.messages !== next.messages || before.conversations !== next.conversations)) {
+        const rides = new Set(next.conversations.filter(c => c.kind === 'ride' && c.rideId).map(c => c.id));
+        const surviving = new Map(next.messages.filter(m => !m.removedAt && rides.has(m.conversationId))
+          .flatMap(m => m.media.map(item => [bookmarkKey({ kind: 'chat_media', targetId: item.id }), item.path] as const)));
+        let removed = false;
+        for (const [key, value] of albumPicks) {
+          if (key.startsWith('chat_media:') && surviving.get(key) !== value.path) { albumPicks.delete(key); removed = true; }
+        }
+        if (removed) retireAlbum();
+      }
+    });
+  }, [albumPicks, galleryFiles, retireAlbum, store]);
   // The bridge only stores these callbacks. Reads/commits happen during explicit actions, never render.
   // eslint-disable-next-line react-hooks/refs
   const [moderation] = useState(() => createDemoGalleryModeration({ reports: removalHub.reports,
@@ -187,7 +225,9 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
   }));
   useLayoutEffect(() => lifetime.onErase(id => {
     moderation.eraseAccount(id); removalHub.registry.forget(id);
-  }), [lifetime, moderation, removalHub]);
+    const surviving = new Set(currentGallery.current.filter(row => !row.removedAt).map(row => row.path));
+    for (const path of galleryFiles.keys()) if (path.startsWith(`gallery/${id}/`) && !surviving.has(path)) galleryFiles.delete(path);
+  }), [lifetime, moderation, removalHub, galleryFiles]);
   useLayoutEffect(() => removalHub.reports.subscribe(() => {
     const next = { ...store.getChat(), gallery: currentGallery.current };
     try { store.setChat(next); } catch (error) {
@@ -224,12 +264,26 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     stage: async (file, guard) => {
       guard();
       const path = `gallery/${me!.id}/${newClientRef()}.${file.media.kind === 'photo' ? 'jpg' : 'mp4'}`;
-      galleryFiles.set(path, file.media.uri);
-      return { kind: file.media.kind, path, poster_path: null, width: file.media.width, height: file.media.height, duration_ms: file.media.durationMs };
+      const media = file.media;
+      const item = { kind: media.kind, path, poster_path: null, width: media.width, height: media.height, duration_ms: media.durationMs };
+      galleryFiles.set(path, media.uri);
+      stagedPicks.set(item, { file: media.file && typeof WeakRef !== 'undefined' ? new WeakRef(media.file) : undefined,
+        fileSize: media.fileSize, mimeType: media.mimeType });
+      return item;
     },
     publish: async (attempt, guard) => {
       guard();
       const result = galleryReceipts.publish(me, club.rides, currentGallery.current, new Set(galleryFiles.keys()), attempt, demoSession.now().toISOString());
+      const added = new Map(result.gallery.filter(row => row.rideId && !row.removedAt).map(row => [row.path, row]));
+      for (const item of attempt.items) {
+        const row = added.get(item.path), staged = stagedPicks.get(item), uri = galleryFiles.get(item.path);
+        if (row && staged && uri) {
+          const media = Object.freeze({ kind: item.kind, uri, file: staged.file?.deref(), mimeType: staged.mimeType, fileSize: staged.fileSize,
+            width: item.width, height: item.height, durationMs: item.duration_ms });
+          albumPicks.set(bookmarkKey({ kind: 'gallery_media', targetId: row.id }), { path: row.path, media });
+        }
+        stagedPicks.delete(item);
+      }
       // This is the publication action, outside render; the bridge only retains accessor callbacks.
       // eslint-disable-next-line react-hooks/immutability
       currentGallery.current = result.gallery;
@@ -237,12 +291,36 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       return result.receipt;
     },
     discard: async (items, guard) => {
-      guard(); for (const item of items) { galleryFiles.delete(item.path); if (item.poster_path) galleryFiles.delete(item.poster_path); }
+      guard(); for (const item of items) { stagedPicks.delete(item); galleryFiles.delete(item.path); if (item.poster_path) galleryFiles.delete(item.poster_path); }
     },
   }, gallerySessionKey);
 
   const value: ChatContextValue = {
     homeSafe,
+    albumContentRevision: albumContent.revision,
+    beginAlbumExport: (rideId, screenGuard) => {
+      const participation = beginRemoval(), session = lifetime.captureSessionIdentity(), content = albumContent.capture(rideId);
+      const { blocks, reports } = store.getChat(), reportRevision = removalHub.revision();
+      return beginDemoAlbumExport({ ownerId: owner ?? '', bundled: DEMO_MEDIA, localCredits: content,
+        read: () => {
+          requireAlbum(acceptedClub);
+          const [source, visible, member] = readSource();
+          const { rides, members } = acceptedClub.read();
+          return [source, { ...visible, rides: [...pastRides, ...rides], members }, member];
+        },
+        guard: () => {
+          participation(); content.guard(); assertHomeSafeCurrent(session);
+          const now = store.getChat();
+          requireAlbum(now.blocks === blocks && now.reports === reports && removalHub.revision() === reportRevision);
+        },
+        picked: item => {
+          const record = albumPicks.get(bookmarkKey(item.ref));
+          return record?.path === item.path ? record.media : null;
+        },
+        webOrigin: globalThis.location?.origin,
+        nativeFile: async uri => { const { File } = await import('expo-file-system'); return new File(uri); },
+      }, rideId, screenGuard);
+    },
     resolveReceiptChat: (item, requestId) => {
       const [source, visible, member] = readSource();
       const conversation = source.conversations.find(chat => chat.id === item.conversationId);
@@ -260,7 +338,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     galleryRemoval: removal,
     galleryRevision: `${galleryRevision}:${reportsRevision}:${JSON.stringify(chat.gallery)}`,
     reportedGalleryIds: removalHub.reports.get().filter(r => r.kind === 'gallery_media' && r.reporterId === owner && !r.resolvedAt).map(r => r.targetId),
-    invalidateGallery: () => setGalleryRevision(v => v + 1),
+    invalidateGallery: () => { retireAlbum(); setGalleryRevision(v => v + 1); },
     ready: true,
     list,
     unreadTotal: list.reduce((sum, s) => sum + s.unread, 0),
@@ -306,9 +384,18 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     open,
     loadOlder: async () => {},
     send: async (chatId, body, attachments, replyToId) => {
-      setChat(act.sendMessage(ctx(), chatId, body, attachments.map(toNewMedia), replyToId).chat);
+      const result = act.sendMessage(ctx(), chatId, body, attachments.map(toNewMedia), replyToId);
+      setChat(result.chat);
+      if (!result.chat.conversations.some(c => c.id === chatId && c.kind === 'ride' && c.rideId)) return;
+      const message = result.chat.messages.find(m => m.id === result.id)!;
+      for (const media of message.media) {
+        const pick = attachments[media.position];
+        if (pick.kind === 'photo' || pick.kind === 'video') {
+          albumPicks.set(bookmarkKey({ kind: 'chat_media', targetId: media.id }), { path: media.path, media: Object.freeze({ ...pick }) });
+        }
+      }
     },
-    remove: async (messageId) => setChat(act.removeMessage(ctx(), messageId)),
+    remove: async messageId => { setChat(act.removeMessage(ctx(), messageId)); albumContent.retire(); },
     editsOn: true,
     edit: async (messageId, body) => setChat(act.editMessage(ctx(), messageId, body)),
     react: async (messageId, emoji) => setChat(act.toggleReaction(ctx(), messageId, emoji)),
@@ -381,12 +468,14 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       if (cant || !me) throw new NotAllowedError(cant ?? 'Sign in first.');
       const now = new Date().toISOString();
       const caption = cleanCaption(add.caption);
-      const added: GalleryItem[] = add.files.map((f, i) => ({
-        id: `demo-g-${Date.now()}-${i}`, uploadedBy: me.id, rideId: add.rideId, kind: f.kind, path: f.uri, posterPath: null,
+      const added: GalleryItem[] = add.files.map(f => ({
+        id: newClientRef(), uploadedBy: me.id, rideId: add.rideId, kind: f.kind, path: f.uri, posterPath: null,
         width: f.width, height: f.height, durationMs: f.kind === 'video' ? f.durationMs : null, caption, websiteOk: add.websiteOk,
         websiteDeclinedAt: null, onWebsite: false, createdAt: now, removedAt: null,
       }));
       setChat((c) => ({ ...c, gallery: [...(c.gallery ?? []), ...added] }));
+      if (add.rideId) added.forEach((item, i) => albumPicks.set(bookmarkKey({ kind: 'gallery_media', targetId: item.id }),
+        { path: item.path, media: Object.freeze({ ...add.files[i] }) }));
       return added.length;
     },
     removeGalleryItem: async (id) => {
@@ -427,7 +516,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
       return localFile ?? DEMO_MEDIA[path] ?? path;
     },
     linkPreview: async (url) => DEMO_PREVIEWS[url] ?? null,
-    refresh: async () => {},
+    refresh: async () => { setGalleryRevision(v => v + 1); },
   };
 
   return <DemoGalleryModerationContext.Provider value={moderation}><ChatContext.Provider value={value}><DemoBlockContext.Provider value={chat.blocks}>{children}</DemoBlockContext.Provider></ChatContext.Provider></DemoGalleryModerationContext.Provider>;

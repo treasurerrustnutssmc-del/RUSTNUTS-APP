@@ -6,11 +6,11 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useFocusEffect } from '@react-navigation/native';
 import { useHeaderHeight } from '@react-navigation/elements';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
 import { createGalleryRefresh } from '../data/galleryRefresh';
-import { createGalleryListSelection, galleryListScope } from '../data/galleryList';
+import { createGalleryListSelection, galleryListScope, observeGalleryWindowFocus } from '../data/galleryList';
 import { useChat } from '../data/chat/ChatProvider';
 import type { FeedItem, MediaSource } from '../data/chat/chatContext';
 import { appendPhotoPage, photoItemKey } from '../data/chat/photoCursor';
@@ -39,6 +39,7 @@ import { useGalleryCurrentMedia } from '../ui/useGalleryCurrentMedia';
 import type { GalleryGuard } from '../domain/gallerySubmission';
 
 const COLUMNS = 3;
+const albumWindow = Platform.OS === 'android' ? observeGalleryWindowFocus(AppState) : null;
 const GAP = 3;
 type LoadedRideWall = { ride: Ride; chatId: string | null; media: FeedItem[] };
 type SearchResult = { kind: 'latest'; page: GalleryPhotoPage } | { kind: 'walls'; page: RideAlbumPage };
@@ -269,7 +270,7 @@ export function RideWallScreen(props: RootScreen<'RideWall'>) {
 
 function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & { scope: string }) {
   const chat = useChat();
-  const { me, data, today } = useClub();
+  const { me, data, today, savedAt, loading, loadError, refreshError } = useClub();
   const [wall, setWall] = useState<LoadedRideWall | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -303,6 +304,10 @@ function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & 
           <Small>{formatAuDate(melbourneDate(wall.ride.startsAt))}{wall.ride.location ? ` · ${wall.ride.location}` : ''}</Small>
           {canOpenAfterRide(me, wall.ride, data, today) ? <Button label="After the ride" kind="secondary" icon="checkmark-done-outline" onPress={() => navigation.navigate('AfterRide', { rideId: wall.ride.id })} /> : null}
           {canAddToGallery(me) && wall.media.some(item => item.kind === 'photo') ? <Button label="Photo slideshow" kind="secondary" icon="play-outline" onPress={() => navigation.navigate('AlbumSlideshow', { rideId: wall.ride.id })} /> : null}
+          {canAddToGallery(me) && canAddToGallery(data.members.find(person => person.id === me?.id) ?? null)
+            && chat.ready && !loading && !loadError && !refreshError && !savedAt && wall.ride.id === route.params.rideId
+            && wall.media.some(item => item.kind === 'photo' || item.kind === 'video')
+            ? <AlbumExportEntry rideId={wall.ride.id} navigation={navigation} /> : null}
           {!wall.media.length ? (
             <Notice title="No photos yet">Add them here or post them in the ride’s chat and they land here.</Notice>
           ) : null}
@@ -328,6 +333,39 @@ function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & 
     </> : null;
   return <PhotoGrid scope={scope} items={wall?.media ?? []} header={header} footer={footer} onRefresh={load}
     onOpen={(items, index) => navigation.navigate('MediaViewer', { items, index })} />;
+}
+
+function AlbumExportEntry({ rideId, navigation }: { rideId: string; navigation: RootScreen<'RideWall'>['navigation'] }) {
+  const { beginAlbumExport } = useChat();
+  const [open, setOpen] = useState<(() => void) | null>(null);
+  const lifetime = useRef(0);
+  useLayoutEffect(() => () => { lifetime.current++; }, [rideId, navigation, beginAlbumExport]);
+  useFocusEffect(useCallback(() => {
+    const web = Platform.OS === 'web' && typeof document !== 'undefined' ? document : null;
+    const visible = () => navigation.isFocused() && (albumWindow?.focused() ?? true) && AppState.currentState === 'active' && (!web || web.visibilityState === 'visible');
+    const bind = () => {
+      const epoch = ++lifetime.current;
+      if (!visible()) { setOpen(null); return; }
+      const guard = () => { if (epoch !== lifetime.current || !visible()) throw new Error('Album unavailable'); };
+      try {
+        // Capture session and content now. This local operation starts no reads and obtains no bytes.
+        const source = beginAlbumExport(rideId, guard);
+        setOpen(() => () => {
+          try { guard(); source.guard(); } catch { return; }
+          navigation.navigate('AlbumExport', { rideId });
+        });
+      } catch { setOpen(null); }
+    };
+    bind();
+    const state = AppState.addEventListener('change', bind);
+    const offWindow = albumWindow?.subscribe(bind);
+    web?.addEventListener('visibilitychange', bind);
+    return () => {
+      lifetime.current++; state?.remove(); offWindow?.();
+      web?.removeEventListener('visibilitychange', bind);
+    };
+  }, [beginAlbumExport, navigation, rideId]));
+  return open ? <Button label="Export album" kind="secondary" icon="archive-outline" onPress={open} /> : null;
 }
 
 function VideoPage({ item, width, height, active, signed }: { item: FeedItem; width: number; height: number; active: boolean; signed?: MediaSource }) {

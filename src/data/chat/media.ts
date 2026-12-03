@@ -37,6 +37,7 @@ export async function pickMedia(source: 'library' | 'camera', room = MAX_MEDIA, 
   if (result.canceled) return [];
   const picked = result.assets.map((a): PickedMedia => ({
     uri: a.uri,
+    ...(a.file ? { file: a.file } : {}),
     kind: a.type === 'video' || a.type === 'pairedVideo' ? 'video' : 'photo',
     // iPhones give a video's length (and sometimes its size) with fractions; the club keeps whole numbers.
     width: Math.round(a.width),

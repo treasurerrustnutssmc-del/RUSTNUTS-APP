@@ -3,11 +3,14 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import React from 'react';
 import ts from 'typescript';
 import { buildDemoData } from '../demoData';
 import { deleteMyAccount } from '../demoActions';
 import type { ChatContextValue } from '../chat/chatContext';
 import { createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from '../homeSafeLifetime';
+import { createDemoGuestPassSource, DemoGuestPassSource } from '../demoGuestPassSource';
+import { AlbumExportLocalContent, createAlbumExportLocalContent } from '../albumExportLocalContent';
 import type { ContentReport } from '../../domain/reports';
 import { createLendingHubState } from './lendingHubState';
 import { createLostPropertyHub } from '../lostPropertyHubState';
@@ -52,40 +55,18 @@ function fixture(){
     return Object.assign(render,{published:()=>lastValue,unmount:()=>{cleanups.forEach(fn=>fn());}});
   }
   function mountChat() {
-    let index = 0;
-    const slots: unknown[] = [];
-    const effects = new Map<number, { deps: readonly unknown[]; cleanup: void | (() => void) }>();
-    const hooks = {
-      useState<T>(initial: T | (() => T)) {
-        const slot = index++;
-        if (!(slot in slots)) slots[slot] = typeof initial === 'function' ? (initial as () => T)() : initial;
-        const set = (next: T | ((state: T) => T)) => {
-          slots[slot] = typeof next === 'function' ? (next as (state: T) => T)(slots[slot] as T) : next;
-        };
-        return [slots[slot] as T, set] as const;
-      },
-      useRef: <T>(current: T) => hooks.useState(() => ({ current }))[0],
-      useMemo: <T>(calculate: () => T) => calculate(),
-      useCallback: <T>(fn: T) => fn,
-      useContext(context: unknown) {
-        assert.equal(context, DemoHomeSafeLifetime);
-        return lifetime;
-      },
-      // These tests advance renders explicitly. Each render reads the real store snapshots.
-      useSyncExternalStore(_subscribe: (notify: () => void) => () => void, read: () => unknown) {
-        return read();
-      },
-      useLayoutEffect(effect: () => void | (() => void), deps: readonly unknown[]) {
-        const slot = index++;
-        const previous = effects.get(slot);
-        if (previous && deps.length === previous.deps.length && deps.every((dep, i) => Object.is(dep, previous.deps[i]))) return;
-        previous?.cleanup?.();
-        effects.set(slot, { deps, cleanup: effect() });
-      },
-      createElement(_type: unknown, props: { value?: ChatContextValue } | null, ...children: unknown[]) {
-        return props?.value?.setBlock ? props.value : children[0];
-      },
-    };
+    const win = { HTMLIFrameElement: class {} };
+    const doc = Object.assign(new EventTarget(), { nodeType: 9, defaultView: win, activeElement: null });
+    const container = Object.assign(new EventTarget(), { ownerDocument: doc, nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml' });
+    Object.assign(doc, { documentElement: container }); Object.assign(globalThis, { window: win });
+    const accepted = createDemoGuestPassSource(data), album = createAlbumExportLocalContent(data);
+    const ChatContext = React.createContext<ChatContextValue | null>(null);
+    let published!: ChatContextValue;
+    function Probe() {
+      const value = React.useContext(ChatContext)!;
+      React.useLayoutEffect(() => { published = value; });
+      return null;
+    }
     const crypto = {
       CryptoDigestAlgorithm: { SHA256: 'sha256' },
       digestStringAsync: async (algorithm: string, value: string) => createHash(algorithm).update(value).digest('hex'),
@@ -97,31 +78,33 @@ function fixture(){
     }).outputText;
     const real = createRequire(path);
     const dependencies: Record<string, unknown> = {
-      react: { ...hooks, default: hooks },
+      react: { ...React, default: React },
       'expo-crypto': crypto,
       '../clubContext': { useClub: () => ({ me, data, today: '2026-12-03' }) },
       '../reviewMode': { demoSession: { now: () => new Date(now) } },
       './demoMedia': { DEMO_MEDIA: {} },
-      './chatContext': { ChatContext: { Provider: 'chat' } },
-      './demoBlockContext': { DemoBlockContext: { Provider: 'blocks' } },
+      './chatContext': { ChatContext },
+      './demoBlockContext': { DemoBlockContext: React.createContext([]) },
       '../lending/LendingHub': { useLendingHub: () => hub },
-      '../galleryRemovalContext': galleryContext,
+      '../galleryRemovalContext': { ...galleryContext, DemoGalleryModerationContext: React.createContext(null) },
       './useGallerySessions': { useGallerySessions: () => ({ gallerySession: () => null, galleryUnsettled: () => [] }) },
     };
-    // The synthetic createElement returns the actual context value for the tests to call.
-    const exports = {} as { DemoChatProvider: (props: { children: null }) => ChatContextValue };
+    const exports = {} as { DemoChatProvider: React.ComponentType<React.PropsWithChildren> };
     new Function('require', 'exports', compiled)(
       (name: string) => Object.hasOwn(dependencies, name) ? dependencies[name] : real(name), exports,
     );
+    const root = real('react-dom/client').createRoot(container), { flushSync } = real('react-dom');
+    const el = React.createElement;
     const render = () => {
-      index = 0;
-      const value = exports.DemoChatProvider({ children: null });
+      accepted.publish(data); album.publish(data);
+      flushSync(() => root.render(el(DemoHomeSafeLifetime.Provider, { value: lifetime },
+        el(DemoGuestPassSource.Provider, { value: accepted }, el(AlbumExportLocalContent.Provider, { value: album.capture },
+          el(exports.DemoChatProvider, null, el(Probe)))))));
       blocks = hub.demoBlocks([]);
-      return value;
+      return published;
     };
     return Object.assign(render, { unmount() {
-      for (const { cleanup } of effects.values()) cleanup?.();
-      effects.clear();
+      flushSync(() => root.unmount());
     } });
   }
   let n=0;const sync=()=>hub.setContext({me,members:data.members,authIds:data.members.map(m=>m.id),blocks:hub.demoBlocks(blocks),reports:hub.demoReports().filter(r=>!r.resolvedAt),today:'2026-12-03'});

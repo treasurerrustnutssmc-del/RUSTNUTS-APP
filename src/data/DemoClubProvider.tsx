@@ -35,6 +35,7 @@ import * as audit from './auditActions'; // National Auditor
 import * as shop from './shopActions'; // The club shop
 import * as acting from './actingActions'; // Acting roles
 import { assertHomeSafeCurrent, createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from './homeSafeLifetime';
+import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumExportLocalContent';
 import { useClubToday } from './useClubToday';
 import { listGuestCharityEvents } from './guestCharityApi';
 import { createDemoGuestPassSource, DemoGuestPassSource } from './demoGuestPassSource';
@@ -62,6 +63,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
   const [homeSafe] = useState(() => createDemoHomeSafeLifetime(raw.members.find(m => m.id === meId) ?? null, raw.members));
   const [guestPassSource] = useState(() => createDemoGuestPassSource(raw));
+  const [albumContent] = useState(() => createAlbumExportLocalContent(guestPassSource.read()));
   const [waitlist] = useState(() => createHubBedWaitlistDemoStore({
     read: guestPassSource.read, commit: commitHubRegistration, now: () => new Date().toISOString(), newId: Crypto.randomUUID,
     sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
@@ -85,6 +87,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     // Commit once, before observers or React rendering: persona filtering must never
     // look like the removal of a booking/host, and batched updates cannot erase a transition.
     const accepted = typeof next === 'function' ? next(guestPassSource.read()) : next;
+    albumContent.publish(accepted);
     homeSafe.updateMembers(accepted.members);
     publishData(accepted);
     guestPassSource.publish(accepted);
@@ -512,6 +515,8 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   };
 
   return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>
-    <HubBedWaitlistDemoContext.Provider value={waitlist}>{children}</HubBedWaitlistDemoContext.Provider>
+    <HubBedWaitlistDemoContext.Provider value={waitlist}><AlbumExportLocalContent.Provider value={albumContent.capture}>
+      {children}
+    </AlbumExportLocalContent.Provider></HubBedWaitlistDemoContext.Provider>
   </DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

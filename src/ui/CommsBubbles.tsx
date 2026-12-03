@@ -55,7 +55,7 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
         route?.name === 'Availability' || route?.name === 'RideJobs' || route?.name === 'MyRideJobs' || route?.name === 'AfterRide' || route?.name === 'BikeMaintenanceExport' || route?.name === 'MaintenanceCosts' || route?.name === 'HistoryYearReport' || route?.name === 'QuietChatHours' || route?.name === 'RidePreparation' || route?.name === 'RideDaySheet' || route?.name === 'Photos' || route?.name === 'RideWall',
       ready: !!route,
       rideId: route?.name === 'LiveRide' ? ((route.params as { rideId?: string } | undefined)?.rideId ?? null) : null,
-      clearScreen: route?.name === 'MediaViewer' || route?.name === 'AlbumSlideshow' || route?.name === 'RideIncidents' ||
+      clearScreen: route?.name === 'MediaViewer' || route?.name === 'AlbumSlideshow' || route?.name === 'AlbumExport' || route?.name === 'RideIncidents' ||
         route?.name === 'RideParticipation' || route?.name === 'ParticipationDesk' || route?.name === 'GuestCharity',
     };
   }, [navigation]);

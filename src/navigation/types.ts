@@ -83,6 +83,7 @@ export type RootParams = {
   AfterRide: { rideId: string };
   LostProperty: { rideId: string };
   AlbumSlideshow: { rideId: string };
+  AlbumExport: { rideId: string };
   EditBriefing: { rideId: string };
   PlanRide: { rideId: string };
   CallRide: { rideId: string };

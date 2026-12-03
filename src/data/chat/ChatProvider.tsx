@@ -31,8 +31,7 @@ function GalleryForeground({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
-      latest.current.invalidateGallery();
-      // Individual focused reads retain their own visible error and Retry state.
+      // Refresh the gallery cache. The provider publishes any access changes the reads actually observe.
       void latest.current.refresh().catch(() => undefined);
     });
     return () => listener.remove();

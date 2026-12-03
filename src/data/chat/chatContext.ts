@@ -15,6 +15,7 @@ import type { GalleryDraft, GallerySession, GalleryRegistrySnapshot } from '../.
 import type { GalleryRemovalCapability } from '../galleryRemovalContext';
 
 import type { HomeSafeCapability } from '../homeSafeLifetime';
+import type { BeginAlbumExport } from '../albumExportPorts';
 
 /** Match the receipt to the currently known direct chat and its two eligible participants. */
 export function receiptChatMember(item: HomeSafeItem, me: Member | null, recipient: Member | undefined,
@@ -117,6 +118,9 @@ export interface LinkPreview {
 export type MediaSource = string | number;
 
 export interface ChatContextValue {
+  beginAlbumExport: BeginAlbumExport;
+  /** Accepted album visibility changes. Ordinary gallery cache refreshes have their own revision. */
+  albumContentRevision: string;
   homeSafe: HomeSafeCapability;
   /** Current local read evidence for the exact direct chat referenced in a Home Safe receipt. */
   resolveReceiptChat: (item: HomeSafeItem, requestId: string) => Member | null;

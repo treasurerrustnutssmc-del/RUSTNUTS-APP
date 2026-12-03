@@ -1,6 +1,6 @@
 # E04a bed waitlist verification
 
-Source checkpoint in progress on `codex/dream-three-features-2026-12-03`, based on `954e579dc745b5d37c769a0bbd2f57f14ec173d1`. No hosted migration, member update or store submission has occurred. This is the group-bed portion E04a; member/public charity places remain E04b.
+Source checkpoint committed and pushed at `dfadc2bfd8eb201f6dd9a8c84ad10fbaaad5ab79` on `codex/dream-three-features-2026-12-03`, based on `954e579dc745b5d37c769a0bbd2f57f14ec173d1`. No hosted migration, member update or store submission has occurred. This is the group-bed portion E04a; member/public charity places remain E04b.
 
 ## Member behavior
 
@@ -25,9 +25,9 @@ Uncertain requests retain their exact operation within the same account/session 
 | Full lint, preview and typecheck | Same isolated checkpoint; preview 13.13 MB with 36 assets; full typecheck after preview completion | Passed |
 | Adjacent website checks | Original checkout: brand, icon, links and site-page suites, 20 passed with zero skips | Passed |
 | Whole-feature review | All five original findings addressed in one combined wave; 15 amended files independently re-reviewed; 79 covering app tests | No Critical/Important findings; P3 below remains |
-| Canonical Linux database runner and GitHub App job | G01 checks at the base commit do not cover this increment | Pending |
+| Canonical Linux database runner and GitHub App job | Source-matched run `47154008773` for `dfadc2b`: App job `144422937867` and Database job `144422938520` both completed successfully | Passed |
 
-The full parity run used the canonical `scripts/parity-sql.mts` output against a fresh clone of the final migrated local schema and `test_defaults.sql`. Only psql's `/dev/null` output sink was mapped to Windows `NUL`. The output is recorded at `C:/Users/trish/.codex/tmp/hub-waitlist-corrected-canonical-parity.log`. This is actual PostgreSQL evidence, not a claim that the complete Linux `test-db.sh` runner passed.
+The full local parity run used the canonical `scripts/parity-sql.mts` output against a fresh clone of the final migrated local schema and `test_defaults.sql`. Only psql's `/dev/null` output sink was mapped to Windows `NUL`. The output is recorded at `C:/Users/trish/.codex/tmp/hub-waitlist-corrected-canonical-parity.log`. The separate source-matched GitHub Database job subsequently passed the canonical Linux runner. [GitHub run](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47154008773).
 
 The app checkpoint is an export of base `954e579` with the 47 explicitly assigned E04 files overlaid, at `C:/Users/trish/.codex/tmp/rustnuts-e04-954e579`. Concurrent V13 source work is excluded. Logs are `hub-waitlist-corrected-{tests,lint,preview,types}.log` under the same private tmp parent. Four skips require the adjacent website clone, which is absent beside the isolated export; their unchanged original-checkout suites passed 20/20 with no skips. Two skips are opt-in actual SQL parity checks, covered by the separate database evidence. The existing voice-duration check lacks ffprobe in this environment. These are not phone or hosted validation.
 
