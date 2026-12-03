@@ -78,7 +78,7 @@ select public.save_ride_job('77000000-0000-0000-0000-000000000001','78000000-000
 select pg_temp.rejects($q$select public.save_ride_job('77000000-0000-0000-0000-000000000001','78000000-0000-0000-0000-000000000001',6,'Bring cups','76000000-0000-0000-0000-000000000002',null,'open')$q$,'current approved member');
 select public.save_ride_job('77000000-0000-0000-0000-000000000001','78000000-0000-0000-0000-000000000001',6,'Bring cups',null,null,'open');
 reset role;
-update public.positions set ended_on=current_date where member_id='76000000-0000-0000-0000-000000000001';
+update public.positions set ended_on=private.club_date() where member_id='76000000-0000-0000-0000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','76000000-0000-0000-0000-000000000003',true);
 select pg_temp.rejects($q$select public.complete_ride_job('77000000-0000-0000-0000-000000000001','78000000-0000-0000-0000-000000000001',3)$q$,'unavailable');
