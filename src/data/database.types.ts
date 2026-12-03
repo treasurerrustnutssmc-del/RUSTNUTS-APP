@@ -8,6 +8,7 @@ import type {
 import type { RideIncidentFunctions } from './rideIncidentsLive';
 import type { ParticipationFunctions } from './rideParticipationApi';
 import type { GuestCharityFunctions } from './guestCharityApi';
+import type { CharityWaitRpcs, GuestCharityWaitRpcs } from '../../supabase/functions/_shared/charityPlaceWait';
 import type { RepeatRideFunctions } from './repeatRideApi';
 import type { GallerySubmissionFunctions } from './chat/gallerySubmissionApi';
 import type { AvailabilityFunctions } from './availabilityApi';
@@ -544,7 +545,7 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
+    Functions: CharityWaitRpcs & GuestCharityWaitRpcs & RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
       approve_member: { Args: { p_member: string; p_status: MemberStatus }; Returns: undefined };
       decline_member: { Args: { p_member: string }; Returns: undefined };
       set_member_status: { Args: { p_member: string; p_status: MemberStatus; p_by_request?: boolean }; Returns: undefined };

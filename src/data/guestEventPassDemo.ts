@@ -5,17 +5,22 @@ import { guestMeetupCurrent, guestMeetupJoinProblem, guestMeetupManagerProblem, 
 import { rideInDetailsProblem, type RideInOffer } from '../domain/rideInTogether';
 import type { ClubData, Member } from '../domain/types';
 import type { WebsiteSignupInput } from '../domain/websiteSignups';
+import { GuestPassRefusal } from './guestEventPassApi';
 import { guestMeetupFields } from '../../supabase/functions/_shared/guestEventPass';
-import { canonicalGuestBooking, type GuestPassCredential } from './guestPassCredentials';
+import { createCharityPlaceWaitDemo, type DemoWaitPass, type DemoWaitPorts } from './charityPlaceWaitDemo';
+import type { CharityWaitCursor, CharityWaitIntent, CharityWaitMode, CharityWaitStateV2, CharityWaitVersion, RosterCursor } from '../domain/charityPlaceWait';
+import { canonicalGuestBooking, type GuestPassProof, type GuestPassCredential } from './guestPassCredentials';
 import { createDemoRecognition } from './guestHostRecognitionDemo';
 import { guestRideBuddySelection, type GuestRideBuddyContext } from '../domain/guestRideBuddy';
 import { guestRideBuddyExtension, guestRideBuddyId } from '../../supabase/functions/_shared/guestRideBuddy';
 import { BUDDY_UNAVAILABLE, createDemoGuestRideBuddy, type BuddyGuard, type BuddyRequest } from './guestRideBuddyDemo';
-interface Ports { data(): ClubData; now(): string; hash(text: string): Promise<string>; offers(rideId: string): Promise<RideInOffer[]>; book(rideId: string, input: WebsiteSignupInput): Promise<string>; generation?(): string }
-interface Pass { requestId: string; receipt: GuestPassReceipt; tokenHash: string; payloadHash: string; signupId: string; revoked: boolean }
+interface Ports { data(): ClubData; now(): string; hash(text: string): Promise<string>; offers(rideId: string): Promise<RideInOffer[]>; book?(rideId: string, input: WebsiteSignupInput): Promise<string>; generation?(): string; waitPorts?: DemoWaitPorts }
+type Pass = DemoWaitPass;
 type DemoPublication = GuestMeetupPublication & { approvedBy: string | null };
 export function createDemoGuestPass(ports: Ports) {
   const passes = new Map<string, Pass>();
+  const waitStore = ports.waitPorts && createCharityPlaceWaitDemo({ ...ports, ...ports.waitPorts }, passes);
+  function waits() { if (!waitStore) throw new Error('Waiting list unavailable.'); return waitStore; }
   const publications = new Map<string, DemoPublication>();
   const rsvps = new Map<string, { id: string; displayName: string; people: number; generation?: string }>();
   const buddy = createDemoGuestRideBuddy();
@@ -25,7 +30,7 @@ export function createDemoGuestPass(ports: Ports) {
   let selectionSequence = 0;
   let queue = Promise.resolve();
   const serial = <T>(work: () => Promise<T>): Promise<T> => { const pending = queue.then(work); queue = pending.then(() => {}, () => {}); return pending; };
-  async function find(c: GuestPassCredential) {
+  async function find(c: GuestPassProof) {
     const hash = await ports.hash(c.token);
     return [...passes.values()].find(p => !p.revoked && p.receipt.rideId === c.rideId && Date.parse(p.receipt.expiresAt) > Date.parse(ports.now()) && p.tokenHash === hash) ?? null;
   }
@@ -52,6 +57,7 @@ export function createDemoGuestPass(ports: Ports) {
   // cannot revive an earlier photo version. Offer checks still run in current().
   function sourceChanged() {
     const data = ports.data(), now = ports.now();
+    waitStore?.sourceChanged();
     recognition.invalidateMissingApprovers();
     for (const p of publications.values()) {
       if (p.approvedBy && (erasedAccountIds.has(p.approvedBy) || !data.members.some(m => m.id === p.approvedBy))) { p.approved = false; p.approvedBy = null; recognition.invalidate(p.id); }
@@ -91,12 +97,12 @@ export function createDemoGuestPass(ports: Ports) {
     });
   }
   const buddyApi = {
-    request: (c: GuestPassCredential, intent: BuddyRequest, guard?: BuddyGuard) => serial(async () => {
+    request: (c: GuestPassProof, intent: BuddyRequest, guard?: BuddyGuard) => serial(async () => {
       guard?.(); const p = await find(c); await refreshBuddy(c.rideId); guard?.();
       if (!p) throw new Error(BUDDY_UNAVAILABLE);
       buddy.decide(buddyContext(p), buddyContexts(), { ...intent, kind: 'request' });
     }),
-    cancel: (c: GuestPassCredential, request: string, guard?: BuddyGuard) => serial(async () => {
+    cancel: (c: GuestPassProof, request: string, guard?: BuddyGuard) => serial(async () => {
       guard?.(); const p = await find(c); await refreshBuddy(c.rideId); guard?.();
       if (!p) throw new Error(BUDDY_UNAVAILABLE);
       buddy.decide(buddyContext(p), buddyContexts(), { kind: 'cancel', request });
@@ -112,7 +118,7 @@ export function createDemoGuestPass(ports: Ports) {
     confirm: (me: Member | null, rideId: string, request: string, expectedRecognition: string | null, guard?: BuddyGuard) =>
       applyMember(me, rideId, request, { kind: 'confirm', expectedRecognition }, guard),
     end: (me: Member | null, rideId: string, request: string, guard?: BuddyGuard) => applyMember(me, rideId, request, { kind: 'end' }, guard),
-    photo: async (c: GuestPassCredential, request: string, publicationId: string, version: string, media: string, guard?: BuddyGuard) => {
+    photo: async (c: GuestPassProof, request: string, publicationId: string, version: string, media: string, guard?: BuddyGuard) => {
       async function authorized() {
         guard?.(); const p = await find(c); await refreshBuddy(c.rideId); guard?.();
         const current = p && buddy.project(buddyContext(p));
@@ -125,9 +131,54 @@ export function createDemoGuestPass(ports: Ports) {
       return link;
     },
   };
-  return {
+  const api = {
     sourceChanged,
-    accountErased: (id: string) => { erasedAccountIds.add(id); sourceChanged(); },
+    // Only an acknowledged ordinary booking can be restored across demo personas.
+    async captureOrdinary(c: GuestPassCredential) {
+      const hash = await ports.hash(c.token);
+      return () => {
+        const pass = passes.get(c.requestId);
+        return !!pass && pass.origin === 'book' && pass.everBooked && !pass.revoked && pass.tokenHash === hash &&
+          pass.payloadHash === c.payloadFingerprint && pass.receipt.rideId === c.rideId && pass.receipt.reference === c.reference &&
+          pass.receipt.expiresAt === c.expiresAt && Date.parse(pass.receipt.expiresAt) > Date.parse(ports.now());
+      };
+    },
+    accountErased: (id: string) => { erasedAccountIds.add(id); waitStore?.accountErased(id); sourceChanged(); },
+    directBook: (ride: string, form: WebsiteSignupInput) => serial(() => waits().directBook(ride, form)),
+    memberWait: {
+      context: (id: string, ride: string, mode: CharityWaitMode) => waits().context({ member: id }, ride, mode),
+      join: (id: string, ride: string, request: string, intent: CharityWaitIntent<'member'>, guard?: () => void) => serial(async () => {
+        guard?.();
+        const ack = await waits().join({ member: id }, ride, request, intent, guard);
+        if (!ack.requestId) throw new Error('Invalid member receipt.');
+        return { requestId: ack.requestId };
+      }),
+      mine: async (id: string, ride: string) => waits().mine(id,ride),
+      queue: async (id: string, ride: string, cursor?: CharityWaitCursor | null, confirmed?: RosterCursor | null, check?: string | null) =>
+        waits().queue(id, ride, cursor, confirmed, check),
+      decide: (id: string, ride: string, kind: 'withdraw' | 'promote', request: string, version: CharityWaitVersion, op: string, guard?: () => void) =>
+        serial(async () => { guard?.(); return waits().decide({ member: id },ride,kind,request,version,op); }),
+    },
+    notificationEligible: (request: string) => waits().notificationEligible(request),
+    context: async (c: GuestPassProof, mode: CharityWaitMode) => waits().context({ hash: await ports.hash(c.token) }, c.rideId, mode),
+    wait: (c: GuestPassProof, request: string, intent: CharityWaitIntent<'guest'>) => serial(async () => {
+      const ack = await waits().join({ hash: await ports.hash(c.token) }, c.rideId, request, intent);
+      if (!('reference' in ack)) throw new Error('Invalid pass receipt.');
+      return ack;
+    }),
+    withdrawWait: (c: GuestPassProof, request: string, version: CharityWaitVersion, operation: string) => serial(async () =>
+      waits().decide({ hash: await ports.hash(c.token) },c.rideId,'withdraw',request,version,operation)),
+    stateV2: async (c: GuestPassProof): Promise<CharityWaitStateV2 | null> => {
+      const p = await find(c); if (!p) return null;
+      if (p.everBooked) {
+        const pass = await api.state(c);
+        if (!pass || p.revoked || Date.parse(p.receipt.expiresAt) <= Date.parse(ports.now())) return null;
+        return { kind: 'booking', pass, wait: waits().waitForPass(c.rideId,p.requestId) };
+      }
+      const wait = waits().waitForPass(c.rideId,p.requestId);
+      const eventStatus = publicGuestEvents(ports.data(),ports.now(),new Set(),c.rideId)[0]?.status ?? 'unavailable';
+      return wait && { kind:'waitingPass',receipt:{ ...p.receipt },eventStatus,wait };
+    },
     buddy: buddyApi,
     recognition: { ...recognition,
       prepare: (...args: Parameters<typeof recognition.prepare>) => serial(() => recognition.prepare(...args)),
@@ -135,7 +186,7 @@ export function createDemoGuestPass(ports: Ports) {
       approve: (...args: Parameters<typeof recognition.approve>) => serial(() => recognition.approve(...args)),
       withdraw: (...args: Parameters<typeof recognition.withdraw>) => serial(() => recognition.withdraw(...args)),
     },
-    photo: async (c: GuestPassCredential, id: string, version: string, media: string) => {
+    photo: async (c: GuestPassProof, id: string, version: string, media: string) => {
       const pass = await find(c); const p = publication(id, c.rideId);
       if (!pass || !signup(pass) || !p.approved || !await current(p)) throw new Error('These guest photos are unavailable. Refresh and try again.');
       return recognition.guestPhoto(id, version, media);
@@ -144,22 +195,34 @@ export function createDemoGuestPass(ports: Ports) {
       const tokenHash = await ports.hash(c.token); const payloadHash = await ports.hash(canonicalGuestBooking(input));
       const old = passes.get(c.requestId);
       if (old) {
-        if (old.receipt.rideId !== c.rideId || old.tokenHash !== tokenHash || old.payloadHash !== payloadHash) throw new Error('That booking request cannot be reused.');
-        if (!await find(c)) throw new Error('This event pass is unavailable.');
+        if (old.origin !== 'book' || old.receipt.rideId !== c.rideId || old.tokenHash !== tokenHash || old.payloadHash !== payloadHash) throw new GuestPassRefusal('That booking request cannot be reused.');
+        if (!await find(c)) throw new GuestPassRefusal('This event pass is unavailable.');
         return { ...old.receipt };
       }
-      if ([...passes.values()].some(p => p.tokenHash === tokenHash)) throw new Error('That booking request cannot be reused.');
-      const ride = ports.data().rides.find(r => r.id === c.rideId);
-      const expiresAt = ride && guestPassExpiresAt(ride, ports.now());
-      if (!expiresAt) throw new Error('This event pass is unavailable.');
-      const receipt = { rideId: c.rideId, reference: '00000000-0000-4000-8000-' + (passes.size + 1).toString().padStart(12, '0'), expiresAt };
-      const signupId = await ports.book(c.rideId, input); // Existing rules decide capacity and duplicates before anything is kept.
-      passes.set(c.requestId, { requestId: c.requestId, receipt, tokenHash, payloadHash, signupId, revoked: false });
+      if (waitStore?.hasRequest(c.requestId) || [...passes.values()].some(p => p.tokenHash === tokenHash)) throw new GuestPassRefusal('That booking request cannot be reused.');
+      function currentExpiry() {
+        const ride = ports.data().rides.find(r => r.id === c.rideId);
+        const expiresAt = ride && guestPassExpiresAt(ride, ports.now());
+        if (!expiresAt) throw new GuestPassRefusal('This event pass is unavailable.');
+        return expiresAt;
+      }
+      const reference = ports.waitPorts?.newId() ?? ('00000000-0000-4000-8000-' + (passes.size + 1).toString().padStart(12, '0'));
+      let receipt!: GuestPassReceipt;
+      const install = (signupId: string, expiresAt = currentExpiry()) => {
+        receipt = { rideId: c.rideId, reference, expiresAt };
+        passes.set(c.requestId, { requestId: c.requestId, receipt, tokenHash, payloadHash, signupId,
+          revoked: false, everBooked: true, origin: 'book' });
+      };
+      if (waitStore) await waitStore.directBook(c.rideId, input, install);
+      else if (ports.book) {
+        const expiresAt = currentExpiry();
+        install(await ports.book(c.rideId, input), expiresAt);
+      } else throw new Error('Booking source unavailable.');
       return { ...receipt };
     }),
-    state: async (c: GuestPassCredential): Promise<GuestPassState | null> => {
+    state: async (c: GuestPassProof | GuestPassCredential): Promise<GuestPassState | null> => {
       sourceChanged();
-      const p = await find(c); if (!p) return null;
+      const p = await find(c); if (!p?.everBooked) return null;
       const s = signup(p); const event = publicGuestEvents(ports.data(), ports.now(), new Set(), c.rideId)[0] ?? null;
       const rows = [...publications.values()].filter(m => m.rideId === c.rideId);
       const open = s ? (await Promise.all(rows.map(async m => await current(m) && m.approved ? m : null))).filter((m): m is DemoPublication => !!m) : [];
@@ -173,8 +236,8 @@ export function createDemoGuestPass(ports: Ports) {
       sourceChanged();
       return { ...state, ...guestRideBuddyExtension(buddy.project(buddyContext(p)), state, Date.parse(ports.now())) };
     },
-    join: (c: GuestPassCredential, id: string, joined: boolean, displayName: string, people: number, guard?: BuddyGuard) => serial(async () => {
-      const p = await find(c); if (!p) throw new Error('This event pass is unavailable.');
+    join: (c: GuestPassProof, id: string, joined: boolean, displayName: string, people: number, guard?: BuddyGuard) => serial(async () => {
+      const p = await find(c); if (!p?.everBooked) throw new Error('This event pass is unavailable.');
       guard?.();
       if (!joined) { if (rsvps.get(p.requestId)?.id === id) rsvps.delete(p.requestId); sourceChanged(); return; }
       const m = publication(id, c.rideId); const s = signup(p);
@@ -231,8 +294,9 @@ export function createDemoGuestPass(ports: Ports) {
     },
     revoke: (me: Member | null, rideId: string, reference: string) => serial(async () => {
       member(me); if (!organiser(me, rideId)) throw new Error('Only the charity organisers can revoke event passes.');
-      for (const p of passes.values()) if (p.receipt.rideId === rideId && p.receipt.reference === reference) p.revoked = true;
+      for (const p of passes.values()) if (p.receipt.rideId === rideId && p.receipt.reference === reference && !p.revoked) { p.revoked = true; waitStore?.passChanged(p.requestId); }
       sourceChanged();
     }),
   };
+  return api;
 }

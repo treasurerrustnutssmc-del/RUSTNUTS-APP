@@ -90,3 +90,28 @@ test('forget follows an in-flight secure write and cannot be undone by its compl
   assert.equal(stored, null);
   assert.equal(await vault.load(rideId), null);
 });
+
+test('only a completed waiting receipt can be remembered and previous booking keys remain separate', async () => {
+  const data = new Map<string, string>();
+  const storage = { read: async (k: string) => data.get(k) ?? null,
+    write: async (k: string, v: string) => { data.set(k, v); }, remove: async (k: string) => { data.delete(k); } };
+  const v1 = await newGuestPassCredential(rideId, input, crypto);
+  const wait = { version: 2 as const, rideId, token: 'c'.repeat(64), expiresAt: '2030-01-01T00:00:00Z', reference: v1.requestId };
+  const vault = createGuestPassVault(storage);
+  await assert.rejects(vault.saveWait({ ...wait, expiresAt: '' }, true));
+  await vault.saveWait(Object.assign({}, wait, { party: input, operation: v1.requestId }), true);
+  assert.deepEqual(JSON.parse(data.get('guest-event-pass-v2.' + rideId)!), wait);
+  assert.equal(await createGuestPassVault(storage).load(rideId), null);
+  assert.deepEqual(await createGuestPassVault(storage).loadWait(rideId), wait);
+  await vault.save(v1, true);
+  await vault.forgetWait(rideId);
+  assert.deepEqual(await createGuestPassVault(storage).load(rideId), v1);
+  const session = createGuestPassVault();
+  await session.saveWait(wait, false);
+  assert.deepEqual(await session.loadWait(rideId), wait);
+  await assert.rejects(session.saveWait(wait, true), /remember/i);
+  assert.equal(await createGuestPassVault().loadWait(rideId), null);
+  data.set('guest-event-pass-v2.' + rideId, JSON.stringify({ ...wait, expiresAt: '2000-01-01T00:00:00Z' }));
+  assert.equal(await createGuestPassVault(storage).loadWait(rideId), null);
+  assert.equal(data.has('guest-event-pass-v2.' + rideId), false);
+});

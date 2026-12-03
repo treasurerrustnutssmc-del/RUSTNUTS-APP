@@ -18600,6 +18600,132 @@
       "refusal": "This introduction is unavailable."
     },
     {
+      "name": "Charity places: Mixed member and website occupancy needs a fresh whole-party guest promotion",
+      "action": "charityPlaceWaitMixedGuest",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Target ride changes on and manager off enqueue once",
+      "action": "charityPlaceWaitMemberOn",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Target ride changes off and manager on enqueue nothing",
+      "action": "charityPlaceWaitMemberOff",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Member helper keeps original signing details through upgrade",
+      "action": "charityPlaceWaitMemberHelper",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Guest helper keeps canonical identity contact and creation time",
+      "action": "charityPlaceWaitGuestHelper",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Lost join and withdrawal receipts survive a newer request",
+      "action": "charityPlaceWaitWithdraw",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Waiting-only guest has no booked capabilities and revocation ends access",
+      "action": "charityPlaceWaitGuestPrivacy",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Own state and manager authority follow current membership",
+      "action": "charityPlaceWaitMemberPrivacy",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Restoring the shown schedule still retires first-delivery consent",
+      "action": "charityPlaceWaitSchedule",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Calling off and back on still retires first-delivery consent",
+      "action": "charityPlaceWaitCall",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Guest publication off then on retires first-delivery consent",
+      "action": "charityPlaceWaitPublication",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Replacing the helper with equal values retires consent",
+      "action": "charityPlaceWaitReplace",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Restoring eligibility still retires first-delivery consent",
+      "action": "charityPlaceWaitEligibility",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: An absent booked absent member slot retires first-delivery consent",
+      "action": "charityPlaceWaitSlot",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Capacity-only movement permits a fresh fit or wait decision",
+      "action": "charityPlaceWaitCapacity",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Equivalent timestamp spellings keep the same occurrence",
+      "action": "charityPlaceWaitOffset",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Timed waiting closes exactly at the ride start",
+      "action": "charityPlaceWaitTimed",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: All-day waiting closes at the next Melbourne midnight",
+      "action": "charityPlaceWaitAllDay",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Moving the ride later leaves the original wait horizon frozen",
+      "action": "charityPlaceWaitHorizon",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: An earlier helper pass expiry wins over the later wait horizon",
+      "action": "charityPlaceWaitEarlierPass",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Wait and confirmed pages advance independently of a target lookup",
+      "action": "charityPlaceWaitPages",
+      "as": "torque",
+      "allowed": true
+    },
+    {
       "name": "An approved supporter keeps their own accommodation while waiting on an open hub",
       "action": "hubBedWaitlistRetain",
       "as": "crank",

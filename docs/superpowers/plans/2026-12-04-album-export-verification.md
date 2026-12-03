@@ -1,6 +1,6 @@
 # V13 album export verification
 
-4 December 2026. Reviewed source checkpoint above `dfadc2bfd8eb201f6dd9a8c84ad10fbaaad5ab79` on `codex/dream-three-features-2026-12-03`. All six implementation units, the whole-feature correction review and combined local checks pass. No member release, hosted change or store submission is part of this checkpoint. Source-matched GitHub CI follows the draft-branch push; platform and hosted qualification remain release gates.
+4 December 2026. Reviewed source checkpoint `e7f8f49b39825965a42181aa58aae36fa91cea0d` on `codex/dream-three-features-2026-12-03`, committed and pushed to draft PR240. All six implementation units, the whole-feature correction review, combined local checks and both source-matched GitHub checks pass. No member release, hosted change or store submission is part of this checkpoint. Platform and hosted qualification remain release gates.
 
 ## Delivered scope
 
@@ -36,6 +36,8 @@ The screen correction retains observed Android window focus across account, prov
 
 V13 adds no migration and no broader read grant. The current canonical runner explicitly executes `gallery_cursor_test.sql` and `gallery_search_test.sql`, and runs `saved_source_extensions_test.sql` and `gallery_removal_requests_test.sql` on the full current schema. Those unchanged SQL contracts passed in GitHub run `47154008773` at the base checkpoint `dfadc2b`.
 
+The committed V13 checkpoint now also passes source-matched [GitHub Checks run 47180087303](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47180087303): App job144516628479 and Database rules job144516628769 both completed successfully. This includes the canonical Linux database runner. Later uncommitted charity and reservation work is outside that checked commit.
+
 Root inspected their relevant cases: private and board conversations stay outside album search, Family/pending access remains restricted, blocked and removed material stays hidden, grouped photo/video paging preserves raw cursor order, and exact saved-source/removal views use current access. Source tests separately exercise the export adapter's exact ride binding, exclusion of non-album content, null authors, token/session retirement, current storage identity and current approved credits. This reuse evidence does not prove hosted storage revision signing or native acquisition.
 
 ## Recorded implementation limits
@@ -49,6 +51,6 @@ Root inspected their relevant cases: private and board conversations stay outsid
 
 ## Remaining release qualification
 
-Independent source review and combined local checks are complete. Source-matched CI must also pass after publication. Verify real browser activation in standalone and embedded contexts, 320px/390×844 presentation, large text and assistive use. Installed iPhone/Android testing must cover large MOV, near-limit archives, low disk, background/cancel behavior, share-sheet transitions, receiving-app access and cleanup after return/restart. Hosted signing, object versions, response validators and CORS need actual deployment fixtures.
+Independent source review, combined local checks and source-matched CI are complete. Verify real browser activation in standalone and embedded contexts, 320px/390×844 presentation, large text and assistive use. Installed iPhone/Android testing must cover large MOV, near-limit archives, low disk, background/cancel behavior, share-sheet transitions, receiving-app access and cleanup after return/restart. Hosted signing, object versions, response validators and CORS need actual deployment fixtures.
 
 Automatic browser URL verification previously rejected computer control. No alternate control route has been used to bypass that stop. Mounted/component tests remain available; actual browser and phone proof is still open. Final release work also retains the cross-project source reconciliation, recovery and backend/store gates recorded in the current dream checklist.

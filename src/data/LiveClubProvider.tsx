@@ -5,6 +5,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLendingHub } from './lending/LendingHub';
 import { useLostPropertyHub } from './lostPropertyHub';
+import { randomUUID } from 'expo-crypto';
+import { CharityPlaceWaitRuntime } from './charityPlaceWaitContext';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
 import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumExportLocalContent';
 import { deleteBoundAccount } from './accountDeletion';
@@ -174,11 +176,18 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Whose data is on screen, the signed-in person, and whether it's the saved copy (read in callbacks). */
   const showing = useRef<string | null>(null);
   const currentUser = useRef<string | null>(null);
+  const charitySource = useRef({ data: EMPTY_DATA, owner: null as string | null, generation: 0 });
+  const [charityRuntime] = useState(() => ({
+    read: () => charitySource.current.owner === currentUser.current ? charitySource.current.data : EMPTY_DATA,
+    source: () => charitySource.current.generation,
+    owner: () => currentUser.current, session: () => accountAuthStorage().sessionIdentity.revision(), newId: randomUUID,
+  }));
   // Publish owner and recipient access before React can batch accepted directory changes.
   // The two functional updates below affect only document bodies or notification preferences.
   const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
     if (typeof next !== 'function') {
       albumContent.publish(next);
+      charitySource.current = { data: next, owner: uid, generation: charitySource.current.generation + 1 };
       homeSafe.publishDirectory(next.members, uid);
     }
     setRaw(next);
@@ -360,8 +369,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     [level, visibleMe, data],
   );
 
-  const refresh = useCallback(async () => {
-    await reload(userId);
+  const refresh = useCallback(async (options?: { throwOnError?: boolean }) => {
+    const ticket = latest.current + 1;
+    const loaded = await reload(userId);
+    if (options?.throwOnError && (!loaded || latest.current !== ticket || currentUser.current !== userId)) {
+      throw new Error('Couldn’t refresh the club data.');
+    }
   }, [reload, userId]);
 
   const requireUser = () => {
@@ -1784,6 +1797,6 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   };
 
   return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>
-    <AlbumExportLocalContent.Provider value={albumContent.capture}>{children}</AlbumExportLocalContent.Provider>
+    <AlbumExportLocalContent.Provider value={albumContent.capture}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider></AlbumExportLocalContent.Provider>
   </LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }

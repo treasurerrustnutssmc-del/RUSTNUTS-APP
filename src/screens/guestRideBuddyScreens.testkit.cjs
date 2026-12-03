@@ -27,7 +27,7 @@ function evaluate(file, supplied = deps) {
     if (name in supplied) return supplied[name];
     const from = require('node:module').createRequire(file);
     const resolved = from.resolve(name);
-    return /[\\/]screens[\\/]guestRideBuddy[^\\/]*\.(tsx?|js)$|[\\/]src[\\/]theme\.ts$/.test(resolved) ? evaluate(resolved) : from(name);
+    return /[\\/]screens[\\/]guestRideBuddy[^\\/]*\.(tsx?|js)$|[\\/]src[\\/](?:theme\.ts|ui[\\/]CharityPlaceWait\.tsx)$/.test(resolved) ? evaluate(resolved) : from(name);
   }, m.exports, m, (fn, delay) => later(fn, delay), cancelTimer, (fn, delay) => later(fn, delay, true), cancelTimer);
   moduleCache.set(file, m.exports); return m.exports;
 }
@@ -42,7 +42,7 @@ deps = {
   '../data/GuestEventPassProvider': { useGuestEventPass: () => React.useContext(Api) },
   '../data/rideInTogether': { listRideIns: async () => [] },
   '../data/homeSafeLifetime': { DemoHomeSafeLifetime: DemoLifetime, LiveHomeSafeLifetime: React.createContext(null) },
-  '../ui/primitives': ui, '../ui/openLink': { openLink: async () => {} },
+  '../ui/primitives': ui, './primitives': ui, '../ui/openLink': { openLink: async () => {} },
   './guestHostRecognition': { GuestHostRecognition: edge('GeneralPhotos'), HostRecognitionEditor: () => null, RecognitionReviewCard: () => null },
   './guestFirstEventChecklist': { GuestFirstEventChecklist: () => null },
 };
@@ -69,6 +69,8 @@ let preparePhoto = async (publication, request) => ({ id: request, width: 10, he
 const calls = [];
 const api = {
   state: (...args) => readPass(...args), join: async (...args) => { calls.push(['join', ...args]); }, forget: async () => { currentPass = null; }, photo: async () => { calls.push(['general-photo']); throw new Error('wrong context'); },
+  stateV2: async (...args) => { const pass = await readPass(...args); return pass ? { status: 'ready', view: { kind: 'booking', pass, wait: null } } : { status: 'unavailable' }; },
+  pendingActions: () => [],
   review: (...args) => readMeetups(...args), attendees: async () => [],
   recognition: { review: async () => pictures, photo: async (...args) => { calls.push(['member-photo', ...args]); return photoRead(); },
     prepare: async (...args) => { calls.push(['prepare-photo', ...args]); return preparePhoto(...args); },

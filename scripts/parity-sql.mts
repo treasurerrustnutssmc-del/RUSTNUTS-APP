@@ -16,6 +16,7 @@ import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } fr
 import { availabilityCaseSetup, availabilityCaseCall, availabilityParityFunctions } from '../src/data/availabilityParity.testkit';
 import { rideJobsCaseSetup, rideJobsCaseCall } from '../src/data/rideJobsParity.testkit';
 import { quietChatHoursCaseSetup, quietChatHoursCaseCall } from '../src/data/quietChatHoursParity.testkit';
+import { charityPlaceWaitCaseSetup, charityPlaceWaitCaseCall, charityParityFunctions } from '../src/data/charityPlaceWaitSqlParity.testkit';
 import { hubBedWaitlistCaseSetup, hubBedWaitlistSql, hubBedWaitlistParityFunctions } from '../src/data/hubBedWaitlistSqlParity.testkit';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
@@ -658,6 +659,7 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 };
 
 const call = (c: ParityCase & Record<string, any>): string => {
+  if (String(c.action).startsWith('charityPlaceWait')) return charityPlaceWaitCaseCall(c);
   if (String(c.action).startsWith('hubBedWaitlist')) return hubBedWaitlistSql(c, { id, q });
   if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
@@ -1501,6 +1503,7 @@ sql(lendingParityFunctions);
 sql(homeSafeParityFunctions);
 sql(availabilityParityFunctions);
 sql(hubBedWaitlistParityFunctions);
+sql(charityParityFunctions);
 for (const c of fx.cases) {
   const name = q(c.name);
   const expected = await demoAnswerAsync(c);
@@ -1508,6 +1511,7 @@ for (const c of fx.cases) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  if (String(c.action).startsWith('charityPlaceWait')) charityPlaceWaitCaseSetup(c).forEach(sql);
   if (String(c.action).startsWith('hubBedWaitlist')) hubBedWaitlistCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);

@@ -21,6 +21,7 @@ Deno.serve(async (req) => {
         const results = await Promise.allSettled([
           db.rpc('sweep_guest_meetup_media'),
           db.rpc('sweep_maintenance_attachments'),
+          db.rpc('sweep_charity_place_waits'),
         ]);
         if (results.some(result => result.status === 'rejected' || result.value.error)) {
           throw new Error('Some file cleanup is unavailable.');

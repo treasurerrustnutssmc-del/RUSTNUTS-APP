@@ -1,13 +1,13 @@
 // Charity ride sign-ups on screen: the Charity ride card on the ride screen, the sign-up sheet
 // (your sign-up, who's coming and who's helping), and running the sign-ups. No payments yet.
 
-import React, { useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useParticipationEvents } from './guestCharity';
 import { useClub } from '../data/ClubStore';
 import {
   charityCounts, charityFor, charityListText, countsLine, DONATIONS_LATER, MAX_ABOUT, MAX_CAUSE, MAX_GUEST_NAMES, MAX_GUESTS, MAX_JOBS,
-  MAX_SIGNUP_NOTES, mySignup, placesLeft, ridingNotGoing, runsCharity, saveCharityProblem, signupExtras, signupProblem, signupsClosed,
+  MAX_SIGNUP_NOTES, mySignup, placesLeft, RIDE_FULL, ridingNotGoing, runsCharity, saveCharityProblem, signupExtras, signupProblem, signupsClosed,
   visibleSignups, websiteCounts, withdrawCharityProblem, type SignupInput,
 } from '../domain/charity';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
@@ -16,6 +16,11 @@ import { endOfFirstDay } from '../domain/rides';
 import { removeWebsiteSignupProblem, websiteContact, websiteSignupsFor } from '../domain/websiteSignups';
 import type { CharitySignup, ClubData, Member, Ride, WebsiteSignup } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
+import { useCharityPlaceWait } from '../data/charityPlaceWaitContext';
+import type { CharityWaitManagerView, CharityWaitOwnView, CharityWaitPreparation } from '../data/charityPlaceWaitPending';
+import { bikePlaces, CHARITY_WAIT_FITS, helperOnly, type CharityWaitActionResult, type CharityWaitMode, type CharityWaitUpgrade } from '../domain/charityPlaceWait';
+import { bikePlaceText, CharityWaitConsent, CheckPreviousWaitAction, ConfirmCharityWait, sameWaitOccurrence, WaitMessage, waitReceiptMessage } from '../ui/CharityPlaceWait';
+import { useGuestRideBuddyVisibility } from './guestRideBuddyVisibility';
 import { colors, fonts, radius, space, type } from '../theme';
 import {
   Avatar, Body, Button, Card, Chip, Choices, ConfirmButton, Field, H2, IconBadge, Ionicons, Label, ListRow, Notice, Row, Screen, SectionTitle,
@@ -165,31 +170,107 @@ function WebsiteRow({ signup: w, last, canRemove, busy, onRemove }: {
   );
 }
 
-/** The sheet starts again from your saved sign-up whenever it changes (here or on another phone). */
 export function CharityScreen(props: RootScreen<'Charity'>) {
-  const { me, data } = useClub();
-  const saved = me ? mySignup(props.route.params.rideId, me.id, data) : undefined;
-  return <CharitySheet key={saved?.signedAt ?? 'none'} {...props} />;
+  const { me, mode } = useClub();
+  return <CharitySheet key={JSON.stringify([mode, me?.id, props.route.params.rideId])} {...props} />;
 }
 
 function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
-  const { me, data, today, signUpCharity, withdrawCharity, removeWebsiteSignup } = useClub();
-  const participation = useParticipationEvents(nav.params.rideId);
-  const formOpen = participation.events?.some(e => e.rideId === nav.params.rideId);
-  const ride = data.rides.find((r) => r.id === nav.params.rideId);
+  const { me, data, today, refresh: refreshClub, signUpCharity, withdrawCharity, removeWebsiteSignup } = useClub();
+  const rideId = nav.params.rideId;
+  const participation = useParticipationEvents(rideId);
+  const formOpen = participation.events?.some(e => e.rideId === rideId);
+  const ride = data.rides.find((r) => r.id === rideId);
   const charity = ride ? charityFor(ride.id, data) : undefined;
   const mine = ride && me ? mySignup(ride.id, me.id, data) : undefined;
-  // On a full ride a newcomer starts as a helper, since helpers still fit.
-  const [riding, setRiding] = useState(mine?.riding ?? (ride ? placesLeft(ride.id, data) !== 0 : true));
-  const [pillion, setPillion] = useState(mine?.pillion ?? false);
-  const [guests, setGuests] = useState(mine?.guests ?? 0);
-  const [guestNames, setGuestNames] = useState(mine?.guestNames ?? '');
-  const [job, setJob] = useState<string>(mine?.job ?? NO_JOB);
-  const [notes, setNotes] = useState(mine?.notes ?? '');
+  const [draft, setDraft] = useState<Partial<SignupInput>>({});
   const { busy, error, setError, run } = useAction();
   const withdrawing = useAction();
   const removing = useAction();
   const [shareError, setShareError] = useState<string | null>(null);
+  const [lateFull, setLateFull] = useState(false);
+  const [capacityCheck, setCapacityCheck] = useState<'reading' | 'failed' | null>(null);
+  const capacityRead = useRef(0);
+  const runs = !!ride && runsCharity(me, ride, data);
+  const wait = useCharityPlaceWait();
+  const previousWait = useRef(wait);
+  const [own, setOwn] = useState<CharityWaitOwnView | null>(null);
+  const appliedOwn = useRef<CharityWaitOwnView | null>(null);
+  // Only the ordinary signup row includes the names and notes that a full save replaces.
+  const [expectedBooking, setExpectedBooking] = useState<CharityWaitOwnView['booking']>(null);
+  const reconcile = !!expectedBooking && (!mine || expectedBooking.riding !== mine.riding || expectedBooking.pillion !== mine.pillion ||
+    expectedBooking.guests !== mine.guests || expectedBooking.job !== mine.job);
+  const currentBooking = own === null ? mine : own.booking;
+  const savedSignup = own?.booking === null ? undefined : mine;
+  const { riding = savedSignup?.riding ?? true, pillion = savedSignup?.pillion ?? false, guests = savedSignup?.guests ?? 0,
+    guestNames = savedSignup?.guestNames ?? '', job = savedSignup?.job ?? NO_JOB, notes = savedSignup?.notes ?? '' } = draft;
+  const installOwn = useCallback((result: CharityWaitOwnView) => {
+    appliedOwn.current = result; setOwn(result); setExpectedBooking(result.booking);
+  }, []);
+  const [manager, setManager] = useState<CharityWaitManagerView | null>(null);
+  const [readProblem, setReadProblem] = useState('');
+  const [queueProblem, setQueueProblem] = useState('');
+  const [preparation, setPreparation] = useState<CharityWaitPreparation | null>(null);
+  const [waitMessage, setWaitMessage] = useState('');
+  const [waitBusy, setWaitBusy] = useState(false);
+  const writing = useRef(false);
+  const queueReading = useRef(0);
+  const visiblePage = useRef<CharityWaitManagerView | null>(null);
+  const page = useRef<{ wait: string | null; confirmed: string | null }>({ wait: null, confirmed: null });
+  const clear = useCallback((reason: 'refresh' | 'invalidate') => {
+    if (reason === 'invalidate') setCapacityCheck(null);
+    queueReading.current++;
+    visiblePage.current = null;
+    appliedOwn.current = null;
+    setOwn(null); setManager(null); setPreparation(null);
+    setReadProblem(''); setQueueProblem(''); setWaitMessage('');
+  }, []);
+  const session = useGuestRideBuddyVisibility(clear, false);
+  async function refreshBooking() {
+    const visit = session.captureVisit(), ticket = ++capacityRead.current;
+    const active = () => visit() && ticket === capacityRead.current;
+    if (!active()) return;
+    setCapacityCheck('reading');
+    try {
+      await refreshClub({ throwOnError: true });
+      if (active()) setCapacityCheck(null);
+    } catch {
+      if (active()) setCapacityCheck('failed');
+    }
+  }
+  const readQueue = useCallback(async (waitPage: string | null, confirmedPage: string | null) => {
+    const current = session.capture(), ticket = ++queueReading.current;
+    const active = () => current() && queueReading.current === ticket;
+    visiblePage.current = null;
+    setManager(null); setQueueProblem('');
+    const result = await wait.queue(rideId, waitPage, confirmedPage, current);
+    if (!active() || result.status === 'superseded') return;
+    if (result.status === 'ready') {
+      visiblePage.current = result.view;
+      page.current = { wait: waitPage, confirmed: confirmedPage };
+      setManager(result.view);
+    } else setQueueProblem('Couldn’t check the organiser’s list. Refresh the list to try again.');
+  }, [rideId, session, wait]);
+  const refresh = async () => {
+    if (writing.current || !session.current()) return;
+    session.revalidate();
+    const current = session.capture();
+    await Promise.all([runs ? readQueue(null, null) : undefined, wait.mine(rideId, current).then(result => {
+      if (!current() || result.status === 'superseded') return;
+      if (result.status === 'ready') installOwn(result.view);
+      else setReadProblem('Couldn’t check your waiting-list details. Refresh to try again.');
+    })]);
+  };
+  useLayoutEffect(() => { session.setRefresh(refresh); });
+  useLayoutEffect(() => {
+    if (previousWait.current !== wait) {
+      previousWait.current = wait;
+      setDraft({}); setLateFull(false); setCapacityCheck(null); setError(null); setExpectedBooking(null);
+    }
+    session.clear();
+    queueMicrotask(() => { if (session.current()) session.show(); });
+    // A replacement hook represents a new account lifetime, even for the same member ID.
+  }, [wait, session, runs, setError]);
 
   if (!ride || !me || !charity) {
     return (
@@ -201,7 +282,6 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
   const input: SignupInput = {
     riding, pillion: riding && pillion, guests, guestNames: guests > 0 ? guestNames : '', job: job === NO_JOB ? null : job, notes,
   };
-  const runs = runsCharity(me, ride, data);
   const closed = ride.cancelledAt !== null || signupsClosed(ride, charity, nowIso(), today);
   const counts = charityCounts(ride.id, data);
   const left = placesLeft(ride.id, data);
@@ -215,15 +295,84 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
   const plain: SignupInput = { riding: true, pillion: false, guests: 0, guestNames: '', job: null, notes: '' };
   const toRide = signupProblem(me, ride, plain, data, nowIso(), today);
   const toHelp = charity.jobs.length > 0 ? signupProblem(me, ride, { ...plain, riding: false, job: charity.jobs[0] }, data, nowIso(), today) : toRide;
-  const blocked = toRide && toHelp ? toRide : null;
-  const set = <T,>(fn: (v: T) => void) => (v: T) => { setError(null); fn(v); };
-  const signUp = () =>
+  const blocked = toRide && toHelp && toRide !== RIDE_FULL ? toRide : null;
+  const problem = signupProblem(me, ride, input, data, nowIso(), today);
+  const waiting = own?.wait?.state === 'waiting';
+  const mode: CharityWaitMode = helperOnly(own?.booking) ? 'helper' : 'new';
+  const upgrade: CharityWaitUpgrade = { riding: true, pillion: input.pillion, guests };
+  const waitParty = mode === 'helper' ? upgrade : input;
+  const canOffer = !capacityCheck && !!own && !waiting && (!own.booking || (mode === 'helper' && riding)) && !closed && !blocked &&
+    (problem === RIDE_FULL || lateFull) && bikePlaces(waitParty) > 0;
+  const occurrence = { startsAt: ride.startsAt, endsAt: ride.endsAt, allDay: ride.allDay, location: ride.location, cause: charity.cause };
+  const current = session.capture();
+  const applies = () => current() && appliedOwn.current === own;
+  const entries = wait.pendingActions(rideId);
+  const set = <K extends keyof SignupInput>(key: K) => (value: SignupInput[K]) => {
+    if (!current() || writing.current) return;
+    setError(null); setLateFull(false); setDraft(previous => ({ ...previous, [key]: value }));
+  };
+  const signUp = () => {
+    if (!applies() || reconcile || capacityCheck || writing.current) return;
+    setCapacityCheck(null);
     run(async () => {
-      const problem = signupProblem(me, ride, input, data, nowIso(), today);
       if (problem) throw new Error(problem);
-      await signUpCharity(ride.id, input);
-      if (input.riding && formOpen) navigation.navigate('RideParticipation', { rideId: ride.id });
+      try { await signUpCharity(ride.id, input); }
+      catch (error) { if (current() && error instanceof Error && error.message === RIDE_FULL) setLateFull(true); throw error; }
+      setDraft({}); setPreparation(null);
+      setExpectedBooking(previous => previous === expectedBooking ? null : previous);
+      if (input.riding && formOpen && session.current() && previousWait.current === wait) navigation.navigate('RideParticipation', { rideId: ride.id });
     });
+  };
+  async function prepare() {
+    if (!current() || writing.current) return;
+    writing.current = true; setWaitBusy(true); setPreparation(null); setWaitMessage('');
+    try {
+      const result = await wait.beginWait(rideId, mode, current);
+      if (!current() || result.status === 'superseded') return;
+      if (result.status === 'ready' && result.view.mode === mode && sameWaitOccurrence(result.view.occurrence, occurrence)) setPreparation(result.view);
+      else setWaitMessage('Couldn’t check these event details. Refresh before confirming your request.');
+    } finally { writing.current = false; setWaitBusy(false); }
+  }
+  async function act(send: () => Promise<CharityWaitActionResult<CharityWaitOwnView | CharityWaitManagerView>>, managerAction = false) {
+    if (!current() || writing.current) return;
+    writing.current = true; setWaitBusy(true); setPreparation(null); setWaitMessage('');
+    appliedOwn.current = null; setOwn(null);
+    if (managerAction) { visiblePage.current = null; setManager(null); }
+    let readOwn = managerAction;
+    try {
+      const result = await send();
+      if (!current()) return;
+      readOwn ||= result.status !== 'checked';
+      if (result.status === 'checked') {
+        if ('items' in result.current) {
+          if (runs) {
+            visiblePage.current = result.current;
+            page.current = { wait: null, confirmed: null };
+            setManager(result.current);
+          }
+          const history = result.outcome === 'full' ? 'The earlier attempt found too few places. ' :
+            result.outcome === 'changed' ? 'The earlier attempt found that the request had changed. ' : '';
+          const currentBookingMessage = result.current.check.state === 'present' ?
+            'The current booking has ' + bikePlaceText(bikePlaces(result.current.check.party)) + '.' :
+            'There is no current booking for that request.';
+          setWaitMessage(history + currentBookingMessage);
+        } else installOwn(result.current);
+      } else if (result.status === 'receiptOnly') setWaitMessage(waitReceiptMessage(result.outcome));
+      else if (result.status === 'refused') {
+        setWaitMessage(result.message);
+        if (result.message === CHARITY_WAIT_FITS) {
+          setLateFull(false);
+          await refreshBooking();
+        }
+      } else if (result.status === 'unknown') setWaitMessage('Couldn’t confirm the result. Check your previous action.');
+    } finally {
+      writing.current = false; setWaitBusy(false);
+      if (!current() && session.current()) void refresh();
+      else if (readOwn && current()) void wait.mine(rideId, current).then(result => {
+        if (current() && result.status === 'ready') installOwn(result.view);
+      });
+    }
+  }
   const share = async () => {
     setShareError(null);
     try {
@@ -267,10 +416,12 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
         </Row>
       </Stack>
 
-      {formOpen ? <Card>
+      {formOpen && own?.booking?.riding ? <Card>
         <Body strong>Each person signs in separately</Body>
         <Small>Book the places on your bike below. Each adult completes their own declaration. A parent or guardian completes one for each child.</Small>
-        <Button label="Open my ride sign-in" onPress={() => navigation.navigate('RideParticipation', { rideId: ride.id })} />
+        <Button label="Open my ride sign-in" onPress={() => {
+          if (applies()) navigation.navigate('RideParticipation', { rideId: ride.id });
+        }} />
       </Card> : participation.error ? <Button label="Retry ride sign-in" kind="secondary" onPress={participation.retry} /> : null}
       {runs ? <Button label="Sign-in desk" icon="clipboard-outline" kind="secondary"
         onPress={() => navigation.navigate('ParticipationDesk', { rideId: ride.id })} /> : null}
@@ -286,38 +437,81 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
       </Row>
 
       <Stack gap={space.sm}>
-        <SectionTitle title={mine ? 'Your sign-up' : 'Sign up'} />
-        {mine && ridingNotGoing(ride.id, me, data) ? (
+        <SectionTitle title={currentBooking ? 'Your sign-up' : 'Sign up'} />
+        {own?.booking?.riding && mine && ridingNotGoing(ride.id, me, data) ? (
           <Notice tone="warn">You’re signed up to ride, but your ride answer isn’t Going. Say Going on the ride too.</Notice>
         ) : null}
-        {closed || blocked ? (
+        {reconcile ? <>
+          <Notice>Refresh the sign-up details before making changes.</Notice>
+          <Button label="Refresh sign-up details" kind="secondary" busy={busy} onPress={() => {
+            if (applies()) void run(refreshClub);
+          }} />
+          <ErrorLine error={error} />
+        </> : closed || blocked ? (
           <Notice>{closed ? 'Sign-ups have closed.' : blocked}</Notice>
         ) : (
           <Card>
-            <Toggle label="I’m riding" value={riding} onChange={set(setRiding)} />
-            {riding ? <Toggle label="Bringing a pillion" value={pillion} onChange={set(setPillion)} /> : null}
-            <Stepper label="Guests" value={guests} max={MAX_GUESTS} onChange={set(setGuests)} />
+            <Toggle label="I’m riding" value={riding} onChange={set('riding')} />
+            {riding ? <Toggle label="Bringing a pillion" value={pillion} onChange={set('pillion')} /> : null}
+            <Stepper label="Guests" value={guests} max={MAX_GUESTS} onChange={set('guests')} />
             <Small>Friends coming along who aren’t in the app. They count towards the places.</Small>
             {guests > 0 ? (
-              <Field label="Guests’ names" value={guestNames} onChangeText={set(setGuestNames)} placeholder="So the organisers have them" hint={`Optional. ${MAX_GUEST_NAMES} characters at most.`} />
+              <Field label="Guests’ names" value={guestNames} onChangeText={set('guestNames')} placeholder="So the organisers have them" hint={`Optional. ${MAX_GUEST_NAMES} characters at most.`} />
             ) : null}
             {charity.jobs.length > 0 ? (
               <Choices<string>
                 label="Helping with"
                 options={[{ value: NO_JOB, label: 'Not helping' }, ...charity.jobs.map((j) => ({ value: j, label: j }))]}
-                value={job}
-                onChange={set(setJob)}
+                value={job ?? NO_JOB}
+                onChange={set('job')}
               />
             ) : null}
-            <Field label="Notes" value={notes} onChangeText={set(setNotes)} placeholder="Arriving late, bringing the trailer" multiline hint={`Optional. ${MAX_SIGNUP_NOTES} characters at most.`} />
+            <Field label="Notes" value={notes} onChangeText={set('notes')} placeholder="Arriving late, bringing the trailer" multiline hint={`Optional. ${MAX_SIGNUP_NOTES} characters at most.`} />
             <ErrorLine error={error} />
-            <Button label={mine ? 'Save changes' : 'Sign up'} icon="checkmark" busy={busy} onPress={signUp} />
+            {capacityCheck ? <>
+              <Small>{capacityCheck === 'reading' ? 'Checking available places…' : 'Couldn’t refresh the available places. Your booking details are still here.'}</Small>
+              <Button label="Refresh sign-up details" kind="secondary" busy={capacityCheck === 'reading'} onPress={() => { if (current()) void refreshBooking(); }} />
+            </> : problem !== RIDE_FULL ? <Button label={currentBooking ? 'Save changes' : 'Sign up'} icon="checkmark" busy={busy} disabled={waitBusy} onPress={signUp} /> :
+              <Small>There aren’t enough bike places for this party.</Small>}
+            {canOffer && !entries.length ? preparation ?
+              <CharityWaitConsent key={JSON.stringify([preparation.handle, waitParty])} preparation={preparation} party={waitParty}
+                busy={busy || waitBusy} current={current}
+                submit={() => act(() => wait.submitWait(rideId, preparation.handle, waitParty, true, current))} /> :
+              <Button label="Review waiting-list request" kind="secondary" busy={waitBusy} disabled={busy} onPress={prepare} /> : null}
           </Card>
         )}
-        {mine && canWithdraw ? (
-          <ConfirmButton label="Withdraw" confirmLabel="Yes, withdraw" kind="secondary" onConfirm={() => withdrawing.run(() => withdrawCharity(ride.id))} />
+        {!reconcile && savedSignup && canWithdraw ? (
+          <ConfirmButton label="Withdraw" confirmLabel="Yes, withdraw" kind="secondary" onConfirm={() => {
+            if (applies()) void withdrawing.run(async () => {
+              await withdrawCharity(ride.id);
+              setExpectedBooking(previous => previous === expectedBooking ? null : previous);
+            });
+          }} />
         ) : null}
         <ErrorLine error={withdrawing.error} />
+        <WaitMessage message={readProblem} />
+        <WaitMessage message={waitMessage} />
+        {own?.wait?.state === 'waiting' && !entries.length ? <Card key={own.wait.selection}>
+          <Body strong>{own.wait.mode === 'helper' && own.booking ? 'Helper job booked · waiting for bike places' :
+            'On the waiting list · no bike places booked'}</Body>
+          <Small>{bikePlaceText(own.wait.places)}{own.wait.job ? ' · Helping with ' + own.wait.job : ''}</Small>
+          <ConfirmCharityWait label="Withdraw waiting-list request" confirmLabel="Yes, withdraw request"
+            description={own.booking ? 'Your existing sign-up stays in place.' : 'Your request for these places will be removed.'}
+            disabled={waitBusy} confirm={() => {
+              const row = own.wait;
+              if (row?.state === 'waiting') void act(() => wait.withdrawWait(rideId, row.selection, current));
+            }} />
+        </Card> : null}
+        {own?.wait?.state === 'closed' ? <Small>Your earlier waiting-list request has closed.</Small> : null}
+        {own?.wait?.state === 'withdrawn' ? <Small>Waiting-list request withdrawn.{own.booking?.job ? ' Your helper job is still booked: ' + own.booking.job + '.' : ''}</Small> : null}
+        {own?.wait?.state === 'promoted' && own.booking ? <Notice title="Current sign-up">
+          {bikePlaceText(bikePlaces(own.booking)) + ' booked' + (own.booking.job ? ' · Helping with ' + own.booking.job : '')}
+        </Notice> : null}
+        <CheckPreviousWaitAction entries={entries} busy={waitBusy} retry={handle => {
+          const promotion = entries.some(entry => entry.handle === handle && entry.kind === 'promote');
+          void act(() => wait.retryPending(rideId, handle, current), promotion);
+        }} />
+        <Button label="Refresh waiting-list status" kind="quiet" disabled={waitBusy} onPress={refresh} />
       </Stack>
 
       <Stack gap={space.sm}>
@@ -377,6 +571,35 @@ function CharitySheet({ route: nav, navigation }: RootScreen<'Charity'>) {
       {runs ? (
         <Stack gap={space.sm}>
           <SectionTitle title="Run it" />
+          <H2>Waiting list</H2>
+          <Small>Choose a party that fits and confirm the booking. Opening space leaves requests waiting.</Small>
+          <WaitMessage message={queueProblem} />
+          {manager ? <>
+            {manager.items.length === 0 ? <Small>No groups are waiting on this page.</Small> : null}
+            {manager.items.map(({ request, label, source, canPromote }) => <Card key={request.selection}>
+              <Body strong>{label}</Body>
+              <Small>{bikePlaceText(request.places)} · {source === 'member' ? 'Member' : 'Guest'}{request.job ? ' · Helping with ' + request.job : ''}</Small>
+              {canPromote ? <ConfirmCharityWait label={'Book ' + bikePlaceText(request.places)}
+                confirmLabel={'Yes, book ' + bikePlaceText(request.places)} detail={label}
+                description={'Book ' + bikePlaceText(request.places) + ' for ' + label + (request.job ? ' · ' + request.job : '') + '?'}
+                disabled={waitBusy || entries.length > 0} confirm={() => {
+                  if (visiblePage.current === manager) void act(() => wait.promoteWait(rideId, request.selection, current), true);
+                }} /> : <Small>Too few places for this group.</Small>}
+            </Card>)}
+            {manager.nextCursor ? <Button label="Next waiting groups" kind="secondary" disabled={waitBusy} onPress={() => {
+              if (current() && visiblePage.current === manager) void readQueue(manager.nextCursor, page.current.confirmed);
+            }} /> : null}
+            <H2>Confirmed sign-ups</H2>
+            {manager.confirmed.length === 0 ? <Small>No confirmed sign-ups on this page.</Small> : manager.confirmed.map(({ label, source, party }, index) =>
+              <Body key={index}>{label} · {source === 'member' ? 'Member' : 'Guest'} · {bikePlaceText(bikePlaces(party))}
+                {party.job ? ' · Helping with ' + party.job : ''}</Body>)}
+            {manager.nextConfirmedCursor ? <Button label="Next confirmed sign-ups" kind="secondary" disabled={waitBusy} onPress={() => {
+              if (current() && visiblePage.current === manager) void readQueue(page.current.wait, manager.nextConfirmedCursor);
+            }} /> : null}
+          </> : !queueProblem ? <Small>Checking the organiser’s list…</Small> : null}
+          <Button label="Refresh organiser’s list" kind="secondary" disabled={waitBusy} onPress={() => {
+            if (current() && !writing.current) void readQueue(null, null);
+          }} />
           <Button label="Share the list" icon="share-outline" kind="secondary" onPress={share} />
           {shareError ? <Notice tone="danger">{shareError}</Notice> : null}
           {saveCharityProblem(me, ride, { cause: charity.cause, about: '', closesOn: charity.closesOn, places: null, jobs: charity.jobs }, data, nowIso()) === null ? (

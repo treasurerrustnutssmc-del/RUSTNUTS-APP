@@ -6,7 +6,7 @@ import { DemoGuestPassSource } from '../data/demoGuestPassSource';
 import { DemoHomeSafeLifetime, LiveHomeSafeLifetime } from '../data/homeSafeLifetime';
 
 /** A rendered choice and every asynchronous result belong to one visible read. */
-export function useGuestRideBuddyVisibility(clear: (reason: 'refresh' | 'invalidate') => void) {
+export function useGuestRideBuddyVisibility(clear: (reason: 'refresh' | 'invalidate') => void, poll = true) {
   const club = useClub();
   const demo = useContext(DemoHomeSafeLifetime), live = useContext(LiveHomeSafeLifetime);
   const source = useContext(DemoGuestPassSource);
@@ -14,15 +14,16 @@ export function useGuestRideBuddyVisibility(clear: (reason: 'refresh' | 'invalid
   const callbacks = useRef({ refresh: async () => {}, clear });
   useLayoutEffect(() => { callbacks.current.clear = clear; });
   const [session] = useState(() => {
-    let visible = false, revision = 0;
+    let visible = false, revision = 0, visit = 0;
     return {
       current: () => visible,
       setRefresh(refresh: () => Promise<void>) { callbacks.current.refresh = refresh; },
       capture() { const version = revision; return () => visible && version === revision; },
-      clear() { revision++; callbacks.current.clear('invalidate'); },
+      captureVisit() { const at = visit; return () => visible && at === visit; },
+      clear() { visit++; revision++; callbacks.current.clear('invalidate'); },
       revalidate() { revision++; callbacks.current.clear('refresh'); },
       show() { visible = true; void callbacks.current.refresh(); },
-      hide() { visible = false; revision++; callbacks.current.clear('invalidate'); },
+      hide() { visible = false; visit++; revision++; callbacks.current.clear('invalidate'); },
     };
   });
   useFocusEffect(useCallback(() => {
@@ -32,9 +33,9 @@ export function useGuestRideBuddyVisibility(clear: (reason: 'refresh' | 'invalid
     const change = AppState.addEventListener('change', value => { if (value === 'active') show(); else session.hide(); });
     const blur = AppState.addEventListener('blur', () => session.hide());
     const focus = AppState.addEventListener('focus', show);
-    const timer = setInterval(() => { if (session.current()) void callbacks.current.refresh(); }, 30000);
-    return () => { focused = false; session.hide(); change.remove(); blur.remove(); focus.remove(); clearInterval(timer); };
-  }, [session]));
+    const timer = poll ? setInterval(() => { if (session.current()) void callbacks.current.refresh(); }, 30000) : undefined;
+    return () => { focused = false; session.hide(); change.remove(); blur.remove(); focus.remove(); if (timer !== undefined) clearInterval(timer); };
+  }, [poll, session]));
   const changed = useCallback(() => {
     session.clear();
     // A source commits before notifying. Let all provider subscribers consume that commit first.

@@ -888,7 +888,7 @@ done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
 
 # New reader/writer lifecycles use separate fixtures on the full current schema.
-for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist; do
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist charity_place_wait; do
   database="rustnuts_${feature}"
   if [[ "$feature" == home_safe ]]; then
     database=home_safe_runner
@@ -905,6 +905,9 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   if [[ "$feature" == hub_bed_waitlist ]]; then
     database=hub_bed_waitlist_runner
   fi
+  if [[ "$feature" == charity_place_wait ]]; then
+    database=charity_place_wait_runner
+  fi
   "${PSQL[@]}" -c "create database $database" >/dev/null
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
   for f in "$ROOT"/supabase/migrations/*.sql; do
@@ -915,6 +918,8 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/maintenance_attachments.sql"
   elif [[ "$feature" == hub_bed_waitlist ]]; then
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/hub_bed_waitlist.sql"
+  elif [[ "$feature" == charity_place_wait ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/charity_place_wait.sql"
   else
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
   fi
@@ -953,6 +958,14 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   fi
   if [[ "$feature" == hub_bed_waitlist ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/hubBedWaitlistConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == charity_place_wait ]]; then
+    if [[ -n "${TEST_WEBSITE_CHECKOUT:-}" ]]; then
+      PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/charity-place-wait-integration.mts" "$database" "$TEST_WEBSITE_CHECKOUT"
+    else
+      echo 'Paired website waiting-list journey not run: set TEST_WEBSITE_CHECKOUT for that integration gate'
+    fi
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/charityPlaceWaitConcurrency.testkit.ts" "$database"
   fi
   if [[ "$feature" == lost_property ]]; then
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/lostPropertyConcurrency.testkit.ts" "$database"

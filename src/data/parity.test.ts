@@ -224,6 +224,13 @@ test('fixtureData adds a case’s extra rows, requests and votes as the database
   assert.equal(fixtureData([], today).positions.some((p) => p.id === 'x-vp'), false);
 });
 
+test('charity waitlist journeys go through the shared async authority dispatcher', async () => {
+  const cases = fixture.cases.filter(c => String(c.action).startsWith('charityPlaceWait'));
+  assert.equal(cases.length, 21);
+  assert.equal(new Set(cases.map(c => c.action)).size, cases.length);
+  await assert.rejects(() => demoAnswerAsync({ ...cases[0], action: 'charityPlaceWaitUnregistered' }), /Unknown charity waitlist journey/);
+});
+
 for (const c of fixture.cases) {
   test(`demo: ${c.name} → ${c.allowed ? 'allowed' : 'refused'}`, async () => {
     const refusal = await demoAnswerAsync(c);

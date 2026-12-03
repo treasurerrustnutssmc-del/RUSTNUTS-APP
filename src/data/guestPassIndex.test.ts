@@ -11,3 +11,21 @@ test('remembered pass index contains only event IDs, survives concurrent saves a
   await first.storage.remove('guest-event-pass-v1.r-1');
   assert.deepEqual(await first.list(), ['r-2']);
 });
+
+test('waiting receipts use an independent discoverable index and a failed index write leaves no orphan secret', async () => {
+  const records = new Map<string, string>(); let deny = false;
+  const index = indexedGuestPassStorage({ read: async k => records.get(k) ?? null,
+    write: async (k, v) => { if (deny && k === 'guest-event-pass-index-v2') throw new Error('locked'); records.set(k, v); },
+    remove: async k => { records.delete(k); } });
+  await index.storage.write('guest-event-pass-v1.r-1', 'booking');
+  await index.storage.write('guest-event-pass-v2.r-2', 'waiting');
+  assert.deepEqual(JSON.parse(records.get('guest-event-pass-index-v1')!), ['r-1']);
+  assert.deepEqual(JSON.parse(records.get('guest-event-pass-index-v2')!), ['r-2']);
+  assert.deepEqual((await index.list()).sort(), ['r-1', 'r-2']);
+  deny = true;
+  await assert.rejects(index.storage.write('guest-event-pass-v2.r-3', 'private'));
+  assert.equal(records.has('guest-event-pass-v2.r-3'), false);
+  deny = false;
+  await index.storage.remove('guest-event-pass-v2.r-2');
+  assert.deepEqual(await index.list(), ['r-1']);
+});

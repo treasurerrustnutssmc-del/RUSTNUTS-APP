@@ -3,7 +3,7 @@
 // which calls into these for the parity cases.
 
 import {
-  cleanJob, cleanJobs, saveCharityProblem, signupProblem, withdrawCharityProblem, type CharityInput, type SignupInput,
+  RIDE_FULL, cleanJob, cleanJobs, saveCharityProblem, signupProblem, withdrawCharityProblem, type CharityInput, type SignupInput,
 } from '../domain/charity';
 import { ALREADY_SIGNED_UP, NOT_ON_WEBSITE, cleanWebsiteSignup, removeWebsiteSignupProblem, websiteSignupProblem, type WebsiteSignupInput } from '../domain/websiteSignups';
 import type { ClubData } from '../domain/types';
@@ -31,18 +31,21 @@ export function saveCharity(ctx: DemoCtx, rideId: string, input: CharityInput): 
 }
 
 /** Guest reservations use the same capacity and per-email check as the public registration desk. */
-export function bookGuestPlace(ctx: DemoCtx, rideId: string, input: WebsiteSignupInput): ClubData {
+export function bookGuestPlace(ctx: DemoCtx, rideId: string, input: WebsiteSignupInput, signupId?: string, checkIntake?: () => void): ClubData {
   const ride = ctx.data.rides.find(r => r.id === rideId);
   const charity = ctx.data.charityRides?.find(r => r.rideId === rideId);
   if (!ride || !(ride.source === 'feed' || ride.website === true)
       || ctx.data.rideCalls?.some(call => call.rideId === rideId && call.state !== 'on')) refuse(NOT_ON_WEBSITE);
   const now = nowOf(ctx);
   const clean = cleanWebsiteSignup(input);
-  refuse(websiteSignupProblem(ride, charity, clean, ctx.data, now, ctx.today));
+  const problem = websiteSignupProblem(ride, charity, clean, ctx.data, now, ctx.today);
+  if (problem !== RIDE_FULL) refuse(problem);
+  checkIntake?.();
+  refuse(problem);
   const saved = ctx.data.websiteSignups ?? [];
-  if (saved.some(row => row.rideId === rideId && row.email === clean.email)) throw new Error(ALREADY_SIGNED_UP);
+  if (saved.some(row => row.rideId === rideId && row.email.trim().toLowerCase() === clean.email)) throw new Error(ALREADY_SIGNED_UP);
   return { ...ctx.data, websiteSignups: [...saved, {
-    ...clean, id: 'guest-' + rideId + '-' + (saved.length + 1) + '-' + Date.now(), rideId, createdAt: now, updatedAt: now,
+    ...clean, id: signupId ?? ('guest-' + rideId + '-' + (saved.length + 1) + '-' + Date.now()), rideId, createdAt: now, updatedAt: now,
   }] };
 }
 

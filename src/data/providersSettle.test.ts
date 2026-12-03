@@ -11,6 +11,8 @@ import { createRequire } from 'node:module';
 import { createElement as el, useContext, useLayoutEffect } from 'react';
 import { DemoGuestPassSource, type createDemoGuestPassSource } from './demoGuestPassSource';
 import { useClub, type ClubContextValue } from './clubContext';
+import { financesAsSeenBy } from '../domain/financePrivacy';
+import { forFamily } from './familyData';
 import { MONEY_ONLY } from '../domain/fees';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -57,8 +59,10 @@ test('both providers settle on the ticking today', () => {
     for (const line of src.split(/\r?\n/).filter((l) => /\braw\b/.test(l))) {
       assert.ok(rawUses.some(pattern => pattern.test(line)), `${file} reads raw rows: ${line.trim()}`);
     }
-    const viewer = demo ? 'me' : 'visibleMe';
-    assert.match(src, new RegExp(`const shown = useMemo\\(\\s*\\(\\) => financesAsSeenBy\\(level === 'family' && ${viewer} \\? forFamily\\(data, ${viewer}\\) : data, ${viewer}\\)`));
+    if (!demo) {
+      assert.match(src, /const shown = useMemo\(\s*\(\) => financesAsSeenBy\(level === 'family' && visibleMe \? forFamily\(data, visibleMe\) : data, visibleMe\)/,
+        'live provides the financially filtered member or Family view of settled data');
+    }
     assert.match(src, /data: shown,/, `${file} provides the filtered, settled rows to screens`);
   }
   const demo = read('DemoClubProvider.tsx');
@@ -117,6 +121,16 @@ test('a mounted demo closes the acting treasurer’s authority at Melbourne midn
     });
     await saved;
     assert.equal(seat().endedOn, '2027-01-01'); assert.equal(club.data.bikes.find(b => b.id === 'b-13')!.rangeKm, 200);
+
+    const memberView = financesAsSeenBy(source.read(), club.me);
+    assert.notDeepEqual(memberView.ledger, source.read().ledger, 'settled member has ledger names to hide');
+    assert.deepEqual(club.data.ledger, memberView.ledger);
+    assert.deepEqual(club.data.meetingReports, memberView.meetingReports);
+    flushSync(() => club.signInAs('m-kerry'));
+    assert.equal(club.level, 'family'); assert.ok(club.me);
+    const familyView = financesAsSeenBy(forFamily(source.read(), club.me), club.me);
+    assert.deepEqual(club.data, { ...familyView, notificationPrefs: null }, 'Family sees their filtered data and own unsaved preferences');
+
   } finally { root.unmount(); }
 });
 

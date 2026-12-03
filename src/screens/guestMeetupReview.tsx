@@ -163,8 +163,9 @@ function MeetupReview({ rideId }: { rideId: string }) {
       {editorParents.some(parent => publicationScope(parent) === publicationScope(row)) ? <HostRecognitionEditor key="editor" publication={row.id} disabled={busy} onSaved={refresh} /> : null}
     </Card>)}
     <Button label="Refresh guest meet-ups" kind="secondary" disabled={busy} onPress={refresh} />
-    {organiser ? <Card><H2>Revoke a lost guest pass</H2><Small>Ask for the booking reference shown on the guest’s pass. Revoking it removes access and meet-up attendance; the event booking stays on the list.</Small>
-      <Field label="Booking reference" value={reference} onChangeText={setReference} autoCapitalize="none" maxLength={36} editable={!busy} />
+    {organiser ? <Card><H2>Revoke a lost guest pass</H2>
+      <Small>Ask for the reference shown on the guest’s pass. Revoking closes a pending waiting-list request and removes pass access and meet-up attendance. An existing helper job or a booking already confirmed from the waiting list stays booked.</Small>
+      <Field label="Pass reference" value={reference} onChangeText={setReference} autoCapitalize="none" maxLength={36} editable={!busy} />
       <ConfirmButton label="Revoke event pass" confirmLabel="Revoke this pass" disabled={busy || !/^[0-9a-f-]{36}$/i.test(reference.trim())}
         onConfirm={() => act(async () => { await api.revoke(rideId, reference.trim()); setNotice('Any matching event pass has been revoked.'); setReference(''); })} />
     </Card> : null}

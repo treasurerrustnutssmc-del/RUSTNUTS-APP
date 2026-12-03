@@ -141,7 +141,7 @@ export interface ClubContextValue {
   signOut: () => Promise<void>;
   /** Delete my account: deletes the sign-in and the member's own details, keeps the club's records as "Former member", then signs out. */
   deleteMyAccount: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (options?: { throwOnError?: boolean }) => Promise<void>;
 
   // actions
   submitApplication: (input: ApplicationInput) => Promise<void>;

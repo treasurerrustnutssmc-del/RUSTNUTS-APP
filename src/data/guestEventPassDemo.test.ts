@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { club, member, ride } from '../domain/stage4.testkit';
 import { createDemoGuestPass } from './guestEventPassDemo';
+import { GuestPassRefusal } from './guestEventPassApi';
 import { bookGuestPlace } from './charityActions';
 import type { RideInOffer } from '../domain/rideInTogether';
 const now = '2026-11-01T00:00:00Z';
 const input = { name: 'PRIVATE', email: 'guest@example.invalid', phone: 'PRIVATE', riding: true, pillion: true, guests: 0, guestNames: '', job: null, notes: 'PRIVATE' };
 test('demo uses existing atomic booking rules, exact replay, current publication and own RSVP only', async () => {
-  let data = club({ rides: [ride('event')], charityRides: [{ rideId: 'event', cause: 'Public cause', about: '', closesOn: null, jobs: [], places: 2, website: true }] });
+  let data = club({ rides: [ride('event')], charityRides: [{ rideId: 'event', cause: 'Public cause', about: '', closesOn: null, jobs: [], places: 2, website: true, updatedBy: 'sec', updatedAt: now }] });
   const offer = { id: 'offer', hostId: 'rider', place: 'Public station', departsAt: '2026-11-07T20:00:00Z', cancelledAt: null, guests: [] };
   const hash = async (text: string) => createHash('sha256').update(text).digest('hex');
   const api = createDemoGuestPass({ data: () => data, now: () => now, hash, offers: async () => [offer],
@@ -17,7 +18,8 @@ test('demo uses existing atomic booking rules, exact replay, current publication
   const [first, second] = await Promise.all([api.book(credential, input), api.book(credential, input)]);
   assert.deepEqual(first, second);
   assert.equal(data.websiteSignups!.length, 1);
-  await assert.rejects(api.book({ ...credential, token: 'b'.repeat(64) }, input), /cannot be reused/);
+  await assert.rejects(api.book({ ...credential, token: 'b'.repeat(64) }, input),
+    error => error instanceof GuestPassRefusal && error.message === 'That booking request cannot be reused.');
   assert.equal(await api.state({ ...credential, token: 'b'.repeat(64) }), null);
   await api.propose(member('rider'), 'event', offer, 'pub', 'Host', 'At the sign');
   assert.deepEqual((await api.state(credential))!.meetups, []);
@@ -36,7 +38,7 @@ test('demo uses existing atomic booking rules, exact replay, current publication
 });
 
 test('demo permanently invalidates host photos on source changes, including invalid passes and unobserved off/on transitions', async () => {
-  let data = club({ rides: [ride('event')], charityRides: [{ rideId: 'event', cause: 'Public cause', about: '', closesOn: null, jobs: [], places: 2, website: true }] });
+  let data = club({ rides: [ride('event')], charityRides: [{ rideId: 'event', cause: 'Public cause', about: '', closesOn: null, jobs: [], places: 2, website: true, updatedBy: 'sec', updatedAt: now }] });
   const offer: RideInOffer = { id: 'offer', hostId: 'rider', place: 'Public station', departsAt: '2026-11-07T20:00:00Z', cancelledAt: null, guests: [] };
   const api = createDemoGuestPass({ data: () => data, now: () => now, hash: async s => s, offers: async () => [offer], book: async () => 'unused' });
   const segment=(m:number,b:number[])=>[255,m,0,b.length+2,...b];
@@ -62,7 +64,7 @@ test('demo permanently invalidates host photos on source changes, including inva
 
 test('demo preserves first text and photo approvers and never revives their withdrawn photo version after deletion', async () => {
   for (const removed of ['sec','tre']) {
-    let data=club({rides:[ride('event')],charityRides:[{rideId:'event',cause:'Fixture',about:'',closesOn:null,jobs:[],places:2,website:true}]});
+    let data=club({rides:[ride('event')],charityRides:[{rideId:'event',cause:'Fixture',about:'',closesOn:null,jobs:[],places:2,website:true,updatedBy:'sec',updatedAt:now}]});
     const original=data;
     const offer:RideInOffer={id:'offer',hostId:'rider',place:'Station',departsAt:'2026-11-07T20:00:00Z',cancelledAt:null,guests:[]};
     const api=createDemoGuestPass({data:()=>data,now:()=>now,hash:async s=>s,offers:async()=>[offer],book:async()=>'unused'});
