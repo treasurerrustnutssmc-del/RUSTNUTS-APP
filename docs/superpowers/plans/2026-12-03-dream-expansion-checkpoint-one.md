@@ -28,3 +28,7 @@ Logs: task-local C:/Users/trish/.codex/tmp/dream-expansion-{tests,types,lint,exp
 No hosted SQL/function deployment, main merge, OTA/member release, store submission, real push/message, paid service or account changes. Full canonical CI, installed iOS/Android journeys, live-backed UI on the approved schema, PDF/share device checks and existing release gates remain explicit. A merged PR, preview export or tester synchronisation is not member delivery.
 
 Further work continues separately: annual club-history report, quiet chat hours and selection-local duplicate hints. Clubhalla's private repository returned not-found through both connected GitHub accounts; its source is not verified. Preserve the existing separate Clubhalla architecture and implementation brief.
+
+## Canonical CI correction
+
+Draft PR239 records commit56e678e. Canonical run47042036227 passed the App job but failed Database rules: the performance-advisor suite found missing covering indexes for ride_jobs.created_by, updated_by and completed_by. Three non-null partial Btree indexes now cover those nullable foreign keys. A fresh independent review found no issues. A disposable clone reproduced the failure, then passed the full performance-advisor suite after exactly those indexes were applied. Exact corrected-commit CI remains required. This correction does not deploy SQL or change permissions.

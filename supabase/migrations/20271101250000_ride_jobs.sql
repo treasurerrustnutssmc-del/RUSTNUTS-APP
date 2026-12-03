@@ -17,6 +17,9 @@ create table private.ride_jobs (
 );
 create index ride_jobs_ride on private.ride_jobs(ride_id,created_at,id);
 create index ride_jobs_assignee on private.ride_jobs(assignee_id) where assignee_id is not null;
+create index ride_jobs_created_by on private.ride_jobs(created_by) where created_by is not null;
+create index ride_jobs_updated_by on private.ride_jobs(updated_by) where updated_by is not null;
+create index ride_jobs_completed_by on private.ride_jobs(completed_by) where completed_by is not null;
 alter table private.ride_jobs enable row level security;
 revoke all on private.ride_jobs from public,anon,authenticated;
 
