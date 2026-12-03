@@ -106,6 +106,7 @@ It is built for this one club and nobody else. It knows the club's real ranks (I
 ## Stage 3 (lane B): chat and photos
 
 - **Chats:** the whole club, each chapter, each chapter's big table (its board), the NEC, the ride and charity committees, one chat per ride, and private chats between two people. Facebook Messenger is what the club uses now; this replaces it.
+  - **Optional chat mute (next-build branch, not live):** each member can silence messages and tags in a readable chat for 1 hour, 8 hours, 1 week or until unmuted. Their choice is private, leaves messages and unread counts intact, and includes a parent chat's topics. Family can mute their Family chat. Global notification choices still apply; ride safety alerts stay separate. Requires the reviewed chat-mute migration and app release together.
 - **Who sees what:** approved members see the whole-club chat, their own chapter's chat and ride chats. Board, NEC and committee chats are for the people who sit on them. People who might join (Introduced) get the whole-club and ride chats only, and no private chats until they're FNGs.
 - **Banter matters:** photos, videos, GIFs (GIPHY) and link cards are first-class. Replies, reactions, pins (moderators), reports and blocks are in.
 - **Photos:** a club-wide photo feed (never private chats) and a ride wall for each ride, built from the photos posted in its chat.

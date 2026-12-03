@@ -18,6 +18,7 @@ import { CHAT_AREA_LABEL, chatArea, chatAreaColor, GROUP_AREAS, groupArea, sendB
 import { lastOwnMessage, readTags, seenBy, seenLine, withOwnPosts, type SeenRead } from '../domain/chatSeen';
 import { composerBottomRoom } from '../domain/keyboard';
 import { useChat } from '../data/chat/ChatProvider';
+import { useChatMutes } from '../data/ChatMuteProvider';
 import { useSocial } from '../data/social/SocialProvider'; // Member content rules
 import { REPORT_KIND_LABEL, type ContentReport } from '../domain/reports';
 import type { Attachment, ChatSummary, ReportView, VoiceRecording } from '../data/chat/chatContext';
@@ -146,6 +147,9 @@ export function UnreadBadge({ n }: { n: number }) {
 export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
   const { me, data, today } = useClub();
   const chat = useChat();
+  const mutes = useChatMutes();
+  const refreshMutes=mutes.refresh;
+  useFocusEffect(useCallback(()=>{void refreshMutes();},[refreshMutes]));
   const social = useSocial();
   const [reportCount, setReportCount] = useState(0);
   // Someone who might join gets no private chats until they're an FNG. Family get the Family chat only:
@@ -214,6 +218,7 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
                 title={
                   <Row style={{ gap: space.sm, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
                     <Text numberOfLines={2} style={[type.name, { flex: 1 }]}>{other ? chatMemberName(other) : s.title}</Text>
+                    {mutes.effective(s.conversation)?<Ionicons name="notifications-off-outline" size={16} color={colors.boneDim} accessibilityLabel="Notifications muted"/>:null}
                     {s.last ? <Text style={styles.listTime}>{when(s.last.createdAt, today)}</Text> : null}
                   </Row>
                 }
@@ -258,6 +263,7 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   const { chatId } = route.params;
   const { me, data, today, refresh, isDemo } = useClub();
   const chat = useChat();
+  const mutes = useChatMutes();
   const catchUpApi = useCatchUpApi();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
@@ -358,22 +364,24 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   const isTopic = conv?.kind === 'topic';
   // Who is in it (Jeff, 30 Nov 2026), on every chat but a private one. A group's page lists its people.
   const hasPeople = !!conv && conv.kind !== 'direct';
+  const muted = !!mutes.effective(conv);
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerRight: hasPeople
+      headerRight: conv
         ? () => (
             <View style={{ marginRight: space.sm, flexDirection: 'row', gap: space.xs }}>
+              <IconButton icon={muted?'notifications-off-outline':'notifications-outline'} label={muted?'Chat notifications, muted':'Chat notifications'} caption="Alerts" onPress={()=>navigation.navigate('ChatMute',{chatId})}/>
               {isTopic ? <IconButton icon="information-circle-outline" label="Topic info" caption="Topic" onPress={() => navigation.navigate('TopicInfo', { chatId })} /> : null}
               {isGroup ? (
                 <IconButton icon="people-outline" label="People in this group" caption="People" onPress={() => navigation.navigate('GroupInfo', { chatId })} />
-              ) : (
+              ) : hasPeople ? (
                 <IconButton icon="people-outline" label="People in this chat" caption="People" onPress={() => navigation.navigate('ChatPeople', { chatId })} />
-              )}
+              ) : null}
             </View>
           )
         : undefined,
     });
-  }, [navigation, hasPeople, isGroup, isTopic, chatId]);
+  }, [navigation, hasPeople, isGroup, isTopic, chatId, conv, muted]);
   // A board, committee or group chat's topics, for the bar at the top.
   const topics = useMemo(() => (conv && hasTopics(conv) ? topicsOf(chat.list, chatId) : []), [conv, chat.list, chatId]);
   const openTopics = topics.filter((t) => !t.conversation.closedAt).length;

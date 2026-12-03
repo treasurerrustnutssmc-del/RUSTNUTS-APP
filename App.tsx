@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClubProvider, useClub } from './src/data/ClubStore';
 import { ChatProvider } from './src/data/chat/ChatProvider';
+import { ChatMuteProvider } from './src/data/ChatMuteProvider';
 import { HomeSafeProvider } from './src/data/HomeSafeProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
@@ -99,6 +100,7 @@ export default function App() {
     <ClubProvider key={`${mode}:${modeRevision}`}>
       <GuestEventPassProvider>
       <ChatProvider>
+        <ChatMuteProvider>
         <HomeSafeProvider>
         {/* Lane E: ride comms */}
         <RideVoiceProvider>
@@ -116,6 +118,7 @@ export default function App() {
           </SocialProvider>
         </RideVoiceProvider>
         </HomeSafeProvider>
+        </ChatMuteProvider>
       </ChatProvider>
       </GuestEventPassProvider>
     </ClubProvider>
