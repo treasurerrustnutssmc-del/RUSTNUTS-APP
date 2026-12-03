@@ -4,11 +4,13 @@
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useFocusEffect } from '@react-navigation/native';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useHeaderHeight } from '@react-navigation/elements';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
 import { createGalleryRefresh } from '../data/galleryRefresh';
+import { createGalleryListSelection, galleryListScope } from '../data/galleryList';
 import { useChat } from '../data/chat/ChatProvider';
 import type { FeedItem } from '../data/chat/chatContext';
 import { appendPhotoPage, photoItemKey } from '../data/chat/photoCursor';
@@ -39,31 +41,56 @@ const GAP = 3;
 type LoadedRideWall = { ride: Ride; chatId: string | null; media: FeedItem[] };
 type SearchResult = { kind: 'latest'; page: GalleryPhotoPage } | { kind: 'walls'; page: RideAlbumPage };
 
-function useGridCell() {
-  const { width } = useWindowDimensions();
-  const inner = Math.min(width, MAX_CONTENT_WIDTH) - space.lg * 2;
-  return Math.floor((inner - GAP * (COLUMNS - 1)) / COLUMNS);
+function useGalleryScope() {
+  const { mode, me, data } = useClub();
+  const chat = useChat();
+  return `${galleryListScope(mode, me, chat.ready, chat.blocks.map(b => b.blockedId), chat.reportedMessageIds)}:${JSON.stringify([
+    data.positions, chat.list.map(c => c.conversation.id).sort(),
+  ])}`;
 }
 
-/** Photos and videos in rows of three, tap one to see it full size. */
-function PhotoGrid({ items, onOpen }: { items: FeedItem[]; onOpen: (index: number) => void }) {
-  const cell = useGridCell();
+/** This is the screen's only vertical scroller: off-screen cells can actually unmount. */
+function PhotoGrid({ items, onOpen, header, footer, onRefresh, scope }: {
+  items: FeedItem[]; onOpen: (items: FeedItem[], index: number) => void;
+  header: React.ReactElement; footer?: React.ReactElement | null; onRefresh: () => Promise<void>; scope: string;
+}) {
+  const { width } = useWindowDimensions();
+  const [available, setAvailable] = useState(Math.min(width, MAX_CONTENT_WIDTH));
+  const cell = Math.max(1, Math.floor((available - space.lg * 2 - GAP * (COLUMNS - 1)) / COLUMNS));
   const { data } = useClub();
+  const insets = useSafeAreaInsets();
+  const headerHeight = useHeaderHeight();
+  const [refreshing, setRefreshing] = useState(false);
+  const [selection] = useState(() => createGalleryListSelection(scope, items));
+  useLayoutEffect(() => { selection.update(scope, items); }, [selection, scope, items]);
+  useLayoutEffect(() => () => selection.invalidate(), [selection]);
+  useFocusEffect(useCallback(() => () => selection.invalidate(), [selection]));
   return (
-    <View style={styles.grid}>
-      {items.map((m, i) => {
-        const who = data.members.find((x) => x.id === m.authorId);
-        return (
-          <MediaTile
-            key={photoItemKey(m)}
-            media={m}
-            style={{ width: cell, height: cell, borderRadius: 2 }}
-            onPress={() => onOpen(i)}
-            label={`${m.kind === 'video' ? 'Video' : 'Photo'} from ${who ? displayName(who) : 'a former member'}, ${formatAuDate(melbourneDate(m.createdAt))}${m.gallery?.caption ? `, ${m.gallery.caption}` : ''}`}
-          />
-        );
-      })}
-    </View>
+    <KeyboardAvoidingView style={styles.galleryScreen} enabled={Platform.OS !== 'web'}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={headerHeight}>
+      <FlatList
+        data={items} numColumns={COLUMNS} keyExtractor={photoItemKey}
+        style={styles.galleryList} onLayout={event => setAvailable(event.nativeEvent.layout.width)}
+        contentContainerStyle={[styles.galleryContent, { paddingBottom: insets.bottom + space.xxl }]}
+        columnWrapperStyle={styles.gridRow} keyboardShouldPersistTaps="handled"
+        initialNumToRender={6} maxToRenderPerBatch={6} windowSize={5}
+        ListHeaderComponent={<View style={styles.galleryHeader}>{header}</View>}
+        ListFooterComponent={footer ? <View style={[styles.galleryFooter, !items.length && { paddingTop: 0 }]}>{footer}</View> : undefined}
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.redText} colors={[colors.redBright]}
+          onRefresh={() => { setRefreshing(true); void onRefresh().finally(() => setRefreshing(false)); }} />}
+        renderItem={({ item: m }) => {
+          const who = data.members.find((x) => x.id === m.authorId);
+          const open = selection.capture(photoItemKey(m));
+          return (
+            <MediaTile
+              media={m}
+              style={{ width: cell, height: cell, borderRadius: 2 }}
+              onPress={() => { const target = open(); if (target) onOpen(target.items, target.index); }}
+              label={`${m.kind === 'video' ? 'Video' : 'Photo'} from ${who ? displayName(who) : 'a former member'}, ${formatAuDate(melbourneDate(m.createdAt))}${m.gallery?.caption ? `, ${m.gallery.caption}` : ''}`}
+            />
+          );
+        }} />
+    </KeyboardAvoidingView>
   );
 }
 
@@ -86,7 +113,12 @@ function WallCover({ item }: { item: FeedItem | null }) {
   );
 }
 
-export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
+export function PhotosScreen(props: RootScreen<'Photos'>) {
+  const scope = useGalleryScope();
+  return <PhotosContent key={scope} {...props} scope={scope} />;
+}
+
+function PhotosContent({ navigation, route, scope }: RootScreen<'Photos'> & { scope: string }) {
   const chat = useChat();
   const { me, data } = useClub();
   const added = route.params?.added;
@@ -162,8 +194,7 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
     }
   };
 
-  return (
-    <Screen onRefresh={load}>
+  const header = <>
       {added ? (
         <Notice tone="ok" title="Added">
           {`${added === 1 ? 'It’s in the gallery.' : added === 2 ? 'Both are in the gallery.' : `All ${added} are in the gallery.`} Everyone in the club can see and save ${added === 1 ? 'it' : 'them'}.`}
@@ -188,10 +219,16 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
       {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
       {!result && !error ? <ActivityIndicator color={colors.boneMute} /> : null}
       {result ? <Small aria-live="polite">{`Showing ${result.page.items.length} of ${result.page.total} ${result.kind === 'latest' ? 'photos and videos' : 'ride albums'}.`}</Small> : null}
-      {result?.kind === 'latest' ? (
-        result.page.items.length === 0 ? <Notice title="No matching photos">Try fewer words or clear the filters. Photos and videos from chats you can read also appear here.</Notice>
-          : <PhotoGrid items={result.page.items} onOpen={(index) => navigation.navigate('MediaViewer', { items: result.page.items, index })} />
-      ) : result?.kind === 'walls' && result.page.items.length === 0 ? (
+      {result?.kind === 'latest' && result.page.items.length === 0 ? <Notice title="No matching photos">Try fewer words or clear the filters. Photos and videos from chats you can read also appear here.</Notice> : null}
+    </>;
+  const older = result?.page.nextCursor ? <Button label={tab === 'latest' ? 'Show older' : 'More ride albums'} kind="secondary" busy={busy} onPress={loadMore} /> : null;
+  if (tab === 'latest') return <PhotoGrid key={JSON.stringify(photoSearch)} scope={`${scope}:${JSON.stringify(photoSearch)}`}
+    items={result?.kind === 'latest' ? result.page.items : []} header={header} footer={older} onRefresh={load}
+    onOpen={(items, index) => navigation.navigate('MediaViewer', { items, index })} />;
+  return (
+    <Screen onRefresh={load}>
+      {header}
+      {result?.kind === 'walls' && result.page.items.length === 0 ? (
         <Notice title="No matching ride albums">Try another ride name or year, or clear the filters. Past rides can have an empty album ready for photos.</Notice>
       ) : result?.kind === 'walls' ? (
         <Card style={{ padding: 0 }}>
@@ -212,17 +249,23 @@ export function PhotosScreen({ navigation, route }: RootScreen<'Photos'>) {
           ))}
         </Card>
       ) : null}
-      {result?.page.nextCursor ? <Button label={tab === 'latest' ? 'Show older' : 'More ride albums'} kind="secondary" busy={busy} onPress={loadMore} /> : null}
+      {older}
     </Screen>
   );
 }
 
-export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
+export function RideWallScreen(props: RootScreen<'RideWall'>) {
+  const scope = `${useGalleryScope()}:${props.route.params.rideId}`;
+  return <RideWallContent key={scope} {...props} scope={scope} />;
+}
+
+function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & { scope: string }) {
   const chat = useChat();
   const { me, data, today } = useClub();
   const [wall, setWall] = useState<LoadedRideWall | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [actions] = useState(() => createGalleryListSelection<FeedItem>(scope, []));
   const chatRef = useRef(chat);
   useEffect(() => { chatRef.current = chat; }, [chat]);
   const [requests] = useState(() => createGalleryRefresh<LoadedRideWall>(
@@ -236,14 +279,14 @@ export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
     () => chatRef.current.rideWall(route.params.rideId),
   ), [requests, route.params.rideId]);
   useFocusEffect(useCallback(() => {
+    setWall(null);
     void load();
-    return requests.cancel;
-  }, [load, requests]));
+    return () => { requests.cancel(); actions.invalidate(); setWall(null); };
+  }, [load, requests, actions]));
   useEffect(() => {
     if (wall) navigation.setOptions({ title: wall.ride.title });
   }, [navigation, wall]);
-  return (
-    <Screen onRefresh={load}>
+  const header = <>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
       {!wall && !error ? <ActivityIndicator color={colors.boneMute} /> : null}
@@ -252,11 +295,15 @@ export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
           <Small>{formatAuDate(melbourneDate(wall.ride.startsAt))}{wall.ride.location ? ` · ${wall.ride.location}` : ''}</Small>
           {canOpenAfterRide(me, wall.ride, data, today) ? <Button label="After the ride" kind="secondary" icon="checkmark-done-outline" onPress={() => navigation.navigate('AfterRide', { rideId: wall.ride.id })} /> : null}
           {canAddToGallery(me) && wall.media.some(item => item.kind === 'photo') ? <Button label="Photo slideshow" kind="secondary" icon="play-outline" onPress={() => navigation.navigate('AlbumSlideshow', { rideId: wall.ride.id })} /> : null}
-          {wall.media.length ? (
-            <PhotoGrid items={wall.media} onOpen={(index) => navigation.navigate('MediaViewer', { items: wall.media, index })} />
-          ) : (
+          {!wall.media.length ? (
             <Notice title="No photos yet">Add them here or post them in the ride’s chat and they land here.</Notice>
-          )}
+          ) : null}
+        </>
+      ) : null}
+    </>;
+  // Capture this render's lifetime; a retained handler must never mint fresh authority later.
+  const currentActions = actions.guard();
+  const footer = wall ? <>
           {canAddToGallery(me) ? (
             <Button label="Add photos and videos" icon="add-circle-outline" onPress={() => navigation.navigate('AddToGallery', { rideId: wall.ride.id, rideTitle: wall.ride.title, rideStartsAt: wall.ride.startsAt })} />
           ) : null}
@@ -264,16 +311,15 @@ export function RideWallScreen({ route, navigation }: RootScreen<'RideWall'>) {
             label="Ride chat"
             kind="secondary"
             icon="chatbubbles-outline"
-            onPress={() =>
-              wall.chatId
-                ? navigation.navigate('Chat', { chatId: wall.chatId })
-                : chat.rideChat(wall.ride.id).then((chatId) => navigation.navigate('Chat', { chatId }), (e: Error) => setError(e.message))
-            }
+            onPress={() => {
+              if (!currentActions()) return;
+              if (wall.chatId) navigation.navigate('Chat', { chatId: wall.chatId });
+              else void chat.rideChat(wall.ride.id).then((chatId) => { if (currentActions()) navigation.navigate('Chat', { chatId }); }, (e: Error) => { if (currentActions()) setError(e.message); });
+            }}
           />
-        </>
-      ) : null}
-    </Screen>
-  );
+    </> : null;
+  return <PhotoGrid scope={scope} items={wall?.media ?? []} header={header} footer={footer} onRefresh={load}
+    onOpen={(items, index) => navigation.navigate('MediaViewer', { items, index })} />;
 }
 
 function VideoPage({ item, width, height, active }: { item: FeedItem; width: number; height: number; active: boolean }) {
@@ -457,7 +503,12 @@ function MediaViewerContent({ route, navigation, initialItems }: RootScreen<'Med
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  galleryScreen: { flex: 1, backgroundColor: colors.ink },
+  galleryList: { flex: 1, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+  galleryContent: { paddingTop: space.lg, paddingHorizontal: space.lg },
+  galleryHeader: { gap: space.lg, paddingBottom: space.lg },
+  galleryFooter: { gap: space.lg, paddingTop: space.lg },
+  gridRow: { gap: GAP, marginBottom: GAP },
   swatch: { alignSelf: 'flex-start', maxWidth: '100%', flexShrink: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 2 },
   swatchText: { fontFamily: fonts.stencil, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase' },
   cover: { width: 56, height: 56, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.steel, alignItems: 'center', justifyContent: 'center' },

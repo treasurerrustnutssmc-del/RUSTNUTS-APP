@@ -24,6 +24,8 @@ Root inspected390/320px synthetic My ride jobs, private costs and after-ride jou
 
 ## External boundaries and next work
 
+**Canonical follow-up:** exact source commit `2f4f323f89796f4a14dddede3ba47d393531a3a7` passed both jobs in GitHub Checks run `47051372563`. App job144063860262 passed types/lint/rule tests. Database job144063859847 ended `ALL DATABASE CHECKS PASSED` at06:48:21UTC on3December, including the canonical runner's partial-migration and process-race checks. This closes the pending canonical CI check described above for that immutable source commit; later source changes need their own checks.
+
 Fresh upstream main remains a9bea3af9b08cc161763698fa48a6527582748d2 (PR236); Chris's changes remain in the ancestry. Frozen PR237/build7 has not been replaced or submitted by this checkpoint. Source work and passing checks do not establish member delivery.
 
 The held gallery200 and guest-buddy220 database work remains excluded after automatic approval review rejected those actions for possible cybersecurity risk. Do not reroute those same rejected actions. Hosted migrations/functions, operational backup ownership, installed-device flows, native notification checks and store account/submission gates remain separate. Clubhalla's current source is inaccessible; only its separate explanation and audit requirements can be updated until access is established.
