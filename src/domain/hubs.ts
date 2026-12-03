@@ -48,6 +48,16 @@ export interface RegisterInput {
   notes: string;
 }
 
+type GroupCapacity = { beds: number | null; taken: number };
+type BookingEvidence = { booking: RegisterInput | null; capacity: GroupCapacity };
+
+export const groupBedsForBooking = (booking?: RegisterInput | null): number =>
+  booking?.staying === 'group' ? (booking.pillion ? 2 : 1) : 0;
+
+export function groupPartyFits(capacity: GroupCapacity, booking: RegisterInput | null | undefined, requestedBeds: number): boolean {
+  return capacity.beds === null || capacity.taken - groupBedsForBooking(booking) + requestedBeds <= capacity.beds;
+}
+
 const length = (s: string): number => [...s.trim()].length;
 
 export const hubFor = (rideId: string, data: ClubData): RideHub | undefined => (data.rideHubs ?? []).find((h) => h.rideId === rideId);
@@ -110,7 +120,7 @@ function groupTaken(rideId: string, data: ClubData, exceptId: string | null): nu
   const counts = countsRow(rideId, data);
   if (counts) {
     const mine = exceptId === null ? undefined : myRegistration(rideId, exceptId, data);
-    return counts.hubGroupBeds - (mine?.staying === 'group' ? 1 + (mine.pillion ? 1 : 0) : 0);
+    return counts.hubGroupBeds - groupBedsForBooking(mine);
   }
   return registrationsFor(rideId, data)
     .filter((r) => r.staying === 'group' && r.memberId !== exceptId)
@@ -128,6 +138,7 @@ export function registerProblem(
   data: ClubData,
   now: string,
   today: string,
+  evidence?: BookingEvidence | 'server',
 ): string | null {
   const opening = signedInProblem(me);
   if (opening) return opening;
@@ -138,18 +149,22 @@ export function registerProblem(
   if (registrationsClosed(ride, hub, now, today)) return REGISTRATIONS_CLOSED;
   if (hub.membersOnly && !['fng', 'full', 'nomad'].includes(me!.status)) return MEMBERS_ONLY;
   if (length(input.shareWith) > MAX_SHARE_WITH || length(input.notes) > MAX_REG_NOTES) return REGISTER_TOO_LONG;
-  if (input.staying === 'group' && hub.beds !== null && groupTaken(ride.id, data, me!.id) + 1 + (input.pillion ? 1 : 0) > hub.beds) {
-    return GROUP_FULL;
+  if (input.staying === 'group' && evidence !== 'server') {
+    const requested = groupBedsForBooking(input);
+    const fits = evidence ? groupPartyFits(evidence.capacity, evidence.booking, requested)
+      : hub.beds === null || groupTaken(ride.id, data, me!.id) + requested <= hub.beds;
+    if (!fits) return GROUP_FULL;
   }
   return null;
 }
 
 /** Why `me` can't withdraw, or null. The closing day doesn't stop it. Mirrors public.withdraw_hub. */
-export function withdrawHubProblem(me: Member | null, ride: Ride | undefined, data: ClubData, now: string): string | null {
+export function withdrawHubProblem(me: Member | null, ride: Ride | undefined, data: ClubData, now: string,
+  booking?: RegisterInput | null | 'server'): string | null {
   const opening = signedInProblem(me);
   if (opening) return opening;
   if (!ride) return 'No such ride.';
-  if (!myRegistration(ride.id, me!.id, data)) return NOT_REGISTERED;
+  if (booking === null || (booking === undefined && !myRegistration(ride.id, me!.id, data))) return NOT_REGISTERED;
   if (Date.parse(now) >= answersClose(ride)) return REGISTRATIONS_CLOSED;
   return null;
 }

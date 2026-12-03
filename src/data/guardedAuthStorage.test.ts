@@ -47,7 +47,142 @@ test('actual shared Supabase factory rejects erased bearer dispatch and never re
   }finally{await sdk.auth.stopAutoRefresh();}
 });
 const deferred=<T,>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return{promise,resolve};};
-const jwt=(id:string)=>`${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')}.eA`;
+const jwt=(id:string, sessionId?:string, iat=1)=>`${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify({sub:id,exp:Math.floor(Date.now()/1000)+3600,session_id:sessionId,iat})).toString('base64url')}.eA`;
+const firstSession = '00000000-0000-4000-8000-000000000001';
+const nextSession = '00000000-0000-4000-8000-000000000002';
+
+test('observing a non-string SDK access token retires the previous session capture', async () => {
+  const f = fixture();
+  f.data.set(key, JSON.stringify({ ...session('a'), access_token: { unexpected: true } }));
+  const sdk = createClient('https://synthetic.invalid', 'sb_publishable_synthetic', {
+    auth: { storage: f.owned.storage, storageKey: key, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  try {
+    const { data, error } = await sdk.auth.getSession();
+    assert.equal(error, null);
+    assert.ok(data.session);
+    assert.deepEqual(data.session.access_token, { unexpected: true });
+    f.owned.observeAuthSession(session('a', jwt('a', firstSession)));
+    const guard = f.owned.sessionIdentity.capture('a');
+    assert.ok(guard());
+    f.owned.observeAuthSession(data.session);
+    assert.equal(guard(), false);
+    assert.equal(f.owned.sessionIdentity.capture('a')(), false);
+  } finally { await sdk.auth.dispose(); }
+});
+
+test('real SDK refresh retains identity, and same-actor sign-in invalidates before the storage write resolves', async () => {
+  const f = fixture();
+  f.data.set(key, JSON.stringify(session('a', jwt('a', firstSession))));
+  let issued = jwt('a', firstSession, 2);
+  const sdk = createClient('https://synthetic.invalid', 'sb_publishable_synthetic', {
+    auth: { storage: f.owned.storage, storageKey: key, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: async () => new Response(JSON.stringify(session('a', issued)), { headers: { 'content-type': 'application/json' } }) },
+  });
+  const release = deferred<void>();
+  try {
+    const old = (await sdk.auth.getSession()).data.session!;
+    const identity = f.owned.sessionIdentity;
+    const guard = identity.capture(old.user.id);
+    assert.ok(guard());
+    assert.equal((await sdk.auth.refreshSession()).error, null);
+    assert.ok(guard(), 'ordinary token rotation keeps the pending command');
+    const original = f.raw.setItem, writing = deferred<void>();
+    f.raw.setItem = async (k, v) => {
+      if (k === key) { writing.resolve(); await release.promise; }
+      await original(k, v);
+    };
+    const notices: string[] = [];
+    sdk.auth.onAuthStateChange(event => { notices.push(event); });
+    issued = jwt('a', nextSession, 3);
+    const replacement = sdk.auth.signInWithPassword({ email: 'a@synthetic.invalid', password: 'synthetic' });
+    await writing.promise;
+    assert.equal(guard(), false);
+    assert.ok(identity.capture('a')());
+    assert.equal(identity.matches('a', firstSession), false, 'a new capture rejects the earlier getSession token');
+    assert.equal(notices.includes('SIGNED_IN'), false);
+    release.resolve();
+    assert.equal((await replacement).error, null);
+    assert.ok(identity.matches('a', nextSession));
+    assert.ok(notices.includes('SIGNED_IN'));
+    const current = identity.capture('a');
+    f.owned.markErased('a');
+    assert.equal(current(), false);
+    assert.equal(identity.capture('a')(), false);
+  } finally { release.resolve(); await sdk.auth.dispose(); }
+});
+
+test('an earlier storage read cannot undo a later proposal, and a settled read reconciles a failed proposal', async () => {
+  const f = fixture();
+  await f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession))));
+  const pause = deferred<void>(), started = deferred<void>();
+  const read = f.raw.getItem;
+  f.raw.getItem = async k => {
+    const old = await read(k);
+    started.resolve(); await pause.promise;
+    return old;
+  };
+  const delayed = f.owned.storage.getItem(key);
+  await started.promise;
+  const identity = f.owned.sessionIdentity;
+  const guard = identity.capture('a');
+  f.raw.setItem = async () => { throw new Error('Storage unavailable'); };
+  const write = f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', nextSession))));
+  assert.equal(guard(), false);
+  pause.resolve(); await delayed;
+  assert.equal(identity.matches('a', firstSession), false);
+  await assert.rejects(write, /Storage unavailable/);
+  assert.equal(identity.capture('a')(), false, 'a failed unconfirmed proposal cannot start a command');
+  await f.owned.storage.getItem(key);
+  assert.ok(identity.matches('a', firstSession));
+  assert.equal(guard(), false);
+});
+
+test('an observer-triggered replacement preserves the order of the accepted SDK writes', async () => {
+  const f = fixture();
+  let replacement: Promise<void> | undefined;
+  f.owned.sessionIdentity.subscribe(() => {
+    if (f.owned.sessionIdentity.matches('a', firstSession)) {
+      replacement = f.owned.storage.setItem(key, JSON.stringify(session('b', jwt('b', nextSession))));
+    }
+  });
+  await f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession))));
+  await replacement;
+  assert.equal(JSON.parse(f.data.get(key)!).user.id, 'b');
+  assert.ok(f.owned.sessionIdentity.matches('b', nextSession));
+});
+
+test('an authoritative sign-out during an ordinary pending rotation invalidates the captured session', async () => {
+  const f = fixture();
+  await f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession))));
+  const guard = f.owned.sessionIdentity.capture('a');
+  const writing = f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession, 2))));
+  f.owned.observeAuthSession(null);
+  assert.equal(guard(), false);
+  await writing;
+});
+
+test('a contradictory auth event during a pending write cannot leave either credential usable', async () => {
+  const f = fixture();
+  await f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession))));
+  const guard = f.owned.sessionIdentity.capture('a');
+  const writing = f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession, 2))));
+  f.owned.observeAuthSession(session('a', jwt('a', nextSession)));
+  assert.equal(guard(), false);
+  assert.equal(f.owned.sessionIdentity.capture('a')(), false);
+  await writing;
+  f.owned.observeAuthSession(session('a', jwt('a', nextSession)));
+  assert.ok(f.owned.sessionIdentity.matches('a', nextSession));
+});
+
+test('successive failed proposals for the same replacement never establish it on disk', async () => {
+  const f = fixture();
+  await f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', firstSession))));
+  f.raw.setItem = async () => { throw new Error('Write failed'); };
+  const attempts = [1, 2].map(iat => f.owned.storage.setItem(key, JSON.stringify(session('a', jwt('a', nextSession, iat)))));
+  await Promise.all(attempts.map(attempt => assert.rejects(attempt, /Write failed/)));
+  assert.equal(f.owned.sessionIdentity.matches('a', nextSession), false);
+});
 async function sdkBoundary(locked=false){
   const bToken = jwt('b');
   const f=fixture();const events:string[]=[];let userWait:Promise<void>|null=null;let userStarted=false;let lockTail=Promise.resolve();

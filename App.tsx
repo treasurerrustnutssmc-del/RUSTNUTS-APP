@@ -8,6 +8,7 @@ import { ChatMuteProvider } from './src/data/ChatMuteProvider';
 import { QuietChatHoursProvider } from './src/data/quietChatHoursProvider';
 import { AvailabilityProvider } from './src/data/availabilityProvider';
 import { HomeSafeProvider } from './src/data/HomeSafeProvider';
+import { HubBedWaitlistProvider } from './src/data/HubBedWaitlistProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
 import { BikeMaintenanceProvider } from './src/data/BikeMaintenanceProvider';
 import { MaintenanceCostsLifetimeProvider, MaintenanceCostsProvider } from './src/data/maintenanceCostsProvider';
@@ -103,6 +104,7 @@ export default function App() {
   // A new mode gets a fresh set of providers, so nothing of the live club lingers in the review demo.
   const content = fontsReady && mode !== 'loading' ? (
     <ClubProvider key={`${mode}:${modeRevision}`}>
+      <HubBedWaitlistProvider>
       <MaintenanceAttachmentsLifetimeProvider>
       <MaintenanceCostsLifetimeProvider>
       <GuestEventPassProvider>
@@ -138,6 +140,7 @@ export default function App() {
       </GuestEventPassProvider>
       </MaintenanceCostsLifetimeProvider>
       </MaintenanceAttachmentsLifetimeProvider>
+      </HubBedWaitlistProvider>
     </ClubProvider>
   ) : null;
   return (

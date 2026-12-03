@@ -11,6 +11,7 @@ import { buildDemoData } from './demoData';
 import { createHomeSafeDemoReceipts } from './chat/homeSafeDemo';
 import { HOME_SAFE_RECIPIENTS_CHANGED } from '../domain/homeSafe';
 import { DemoGuestPassSource, type createDemoGuestPassSource } from './demoGuestPassSource';
+import { LiveHomeSafeLifetime } from './homeSafeLifetime';
 
 const req = createRequire(import.meta.url);
 const { createRoot } = req('react-dom/client');
@@ -37,8 +38,13 @@ const actor = 'aaaaaaaa-1111-4111-8111-111111111111';
 const peer = 'bbbbbbbb-1111-4111-8111-111111111111';
 const other = 'cccccccc-1111-4111-8111-111111111111';
 let authOwner = actor;
+let tokenOverride: string | undefined;
 const authListeners = new Set<(event: string, session: unknown) => void>();
-const session = () => ({ user: { id: authOwner }, access_token: 'synthetic-' + authOwner });
+const session = () => ({ user: { id: authOwner }, access_token: tokenOverride ?? 'synthetic-' + authOwner });
+const sessionToken = (sessionId: string, iat: number) => [
+  Buffer.from('{"alg":"HS256"}').toString('base64url'),
+  Buffer.from(JSON.stringify({ sub: actor, session_id: sessionId, iat })).toString('base64url'), 'eA',
+].join('.');
 const disk = new Map<string, string>();
 const storage = createGuardedAuthStorage({
   getItem: key => disk.get(key) ?? null, setItem: (key, value) => { disk.set(key, value); },
@@ -51,7 +57,8 @@ function authEvent(id: string | null) {
 let listAttempts = 0;
 const client = {
   auth: {
-    getSession: async () => ({ data: { session: authOwner ? session() : null }, error: null }),
+    getSession: async (): Promise<{ data: { session: ReturnType<typeof session> | null }; error: Error | null }> =>
+      ({ data: { session: authOwner ? session() : null }, error: null }),
     onAuthStateChange(fn: (event: string, session: unknown) => void) {
       authListeners.add(fn);
       return { data: { subscription: { unsubscribe: () => authListeners.delete(fn) } } };
@@ -126,11 +133,13 @@ function fixture(isLive = false) {
   let chat!: ChatContextValue;
   let home!: ReturnType<typeof feature.useHomeSafe>;
   let guestSource: ReturnType<typeof createDemoGuestPassSource> | null = null;
+  let liveLifetime: React.ContextType<typeof LiveHomeSafeLifetime> = null;
   function Probe() {
     const c = useClub(), api = useChat();
     const state = feature.useHomeSafe();
     const source = useContext(DemoGuestPassSource);
-    useLayoutEffect(() => { club = c; chat = api; home = state; guestSource = source; });
+    const lifetime = useContext(LiveHomeSafeLifetime);
+    useLayoutEffect(() => { club = c; chat = api; home = state; guestSource = source; liveLifetime = lifetime; });
     return null;
   }
   const root = createRoot(container());
@@ -141,7 +150,8 @@ function fixture(isLive = false) {
   render();
   const signIn = (id: string) => flushSync(() => club.signInAs(id));
   if (!isLive) signIn('m-torque');
-  return { render, signIn, club: () => club, chat: () => chat, home: () => home, guestSource: () => guestSource, end: () => root.unmount() };
+  return { render, signIn, club: () => club, chat: () => chat, home: () => home, guestSource: () => guestSource,
+    liveLifetime: () => liveLifetime!, end: () => root.unmount() };
 }
 const settle = () => new Promise<void>(resolve => setImmediate(resolve));
 async function liveFixture() {
@@ -150,6 +160,78 @@ async function liveFixture() {
   assert.equal(h.club().me?.id, actor);
   return h;
 }
+
+test('same-member replacement before persistence or auth publication retires an actual delayed Send', async () => {
+  tokenOverride = sessionToken(peer, 1);
+  await storage.storage.setItem('auth', JSON.stringify(session()));
+  const h = await liveFixture();
+  const getSession = client.auth.getSession, originalFetch = globalThis.fetch;
+  let entered!: () => void, release!: () => void;
+  const waiting = new Promise<void>(done => { entered = done; });
+  const gate = new Promise<void>(done => { release = done; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response('null'); };
+  try {
+    const tap = h.home().capture();
+    const access = h.liveLifetime().captureIdentity();
+    client.auth.getSession = async () => { const old = await getSession(); entered(); await gate; return old; };
+    const send = h.home().begin([peer]);
+    await waiting;
+    tokenOverride = sessionToken(other, 2);
+    const changed = storage.storage.setItem('auth', JSON.stringify(session()));
+    tokenOverride = sessionToken(peer, 3);
+    const back = storage.storage.setItem('auth', JSON.stringify(session()));
+    release();
+    await Promise.all([send, changed, back]);
+    assert.equal(calls, 0, 'an old Send cannot dispatch after same-actor session ABA');
+    assert.equal(tap(), false);
+    assert.equal(access(), false);
+  } finally { release(); client.auth.getSession = getSession; globalThis.fetch = originalFetch; h.end(); tokenOverride = undefined; }
+});
+
+test('the mounted auth callback completes after a non-string access token invalidates the session', async () => {
+  tokenOverride = sessionToken(peer, 1);
+  const h = await liveFixture();
+  try {
+    const lifetime = h.liveLifetime();
+    const guard = lifetime.captureSessionIdentity();
+    assert.ok(guard());
+    const email = 'updated@synthetic.invalid';
+    for (const fn of authListeners) fn('SIGNED_IN', { user: { id: actor, email }, access_token: { unexpected: true } });
+    await settle(); h.render();
+    assert.equal(h.club().authEmail, email);
+    assert.equal(guard(), false);
+    assert.equal(lifetime.captureSessionIdentity()(), false);
+  } finally { h.end(); tokenOverride = undefined; }
+});
+
+test('the mounted source keeps the journal through rotation and suspension, then retires it through auth or unmount', async () => {
+  tokenOverride = sessionToken(peer, 1);
+  const h = await liveFixture();
+  let mounted = true;
+  try {
+    const lifetime = h.liveLifetime();
+    const journal = lifetime.captureSessionIdentity();
+    const access = lifetime.captureIdentity();
+    assert.ok(journal(), 'initial getSession supplies the real session identity');
+    tokenOverride = sessionToken(peer, 2);
+    for (const fn of authListeners) fn('TOKEN_REFRESHED', session());
+    await storage.storage.setItem('auth', JSON.stringify(session()));
+    assert.ok(journal());
+    assert.ok(access());
+    liveMemberApproval = 'suspended';
+    await h.club().refresh();
+    assert.equal(access(), false);
+    assert.ok(journal(), 'the same actor may check an existing receipt');
+    tokenOverride = sessionToken(other, 3);
+    authEvent(actor);
+    assert.equal(journal(), false);
+    const replacement = lifetime.captureSessionIdentity();
+    assert.ok(replacement());
+    h.end(); mounted = false;
+    assert.equal(replacement(), false);
+  } finally { if (mounted) h.end(); liveMemberApproval = 'approved'; tokenOverride = undefined; }
+});
 
 test('actual demo guest pass source keeps authoritative members when Family view filters the club', () => {
   const h = fixture();
@@ -716,4 +798,24 @@ test('automatic recovery of a saved live session shows its cached club before th
     asyncStorageDisk = undefined;
     await liveVoteSnooze.setOwner(null);
   }
+});
+
+test('an offline cached profile and expired stored credential cannot open a strict session capture', async () => {
+  const data = buildDemoData(now);
+  data.members = [{ ...data.members[0], id: actor, status: 'full', roadName: 'Saved member' }];
+  asyncStorageDisk = new Map();
+  await cacheModule.createClubCache(asyncStorage).save(actor, data, now.toISOString());
+  tokenOverride = sessionToken(other, 1);
+  await storage.storage.setItem('auth', JSON.stringify(session()));
+  const getSession = client.auth.getSession;
+  client.auth.getSession = async () => {
+    await storage.storage.getItem('auth');
+    return { data: { session: null }, error: new Error('Network request failed') };
+  };
+  const h = fixture(true);
+  try {
+    await settle(); h.render();
+    assert.equal(h.club().me?.roadName, 'Saved member');
+    assert.equal(h.liveLifetime().captureSessionIdentity()(), false);
+  } finally { h.end(); client.auth.getSession = getSession; asyncStorageDisk = undefined; tokenOverride = undefined; }
 });

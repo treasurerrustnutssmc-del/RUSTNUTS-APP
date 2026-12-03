@@ -38,6 +38,8 @@ import { assertHomeSafeCurrent, createDemoHomeSafeLifetime, DemoHomeSafeLifetime
 import { useClubToday } from './useClubToday';
 import { listGuestCharityEvents } from './guestCharityApi';
 import { createDemoGuestPassSource, DemoGuestPassSource } from './demoGuestPassSource';
+import { createHubBedWaitlistDemoStore } from './hubBedWaitlistDemo';
+import { HubBedWaitlistDemoContext } from './hubBedWaitlistDemoContext';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
@@ -60,6 +62,15 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
   const [homeSafe] = useState(() => createDemoHomeSafeLifetime(raw.members.find(m => m.id === meId) ?? null, raw.members));
   const [guestPassSource] = useState(() => createDemoGuestPassSource(raw));
+  const [waitlist] = useState(() => createHubBedWaitlistDemoStore({
+    read: guestPassSource.read, commit: commitHubRegistration, now: () => new Date().toISOString(), newId: Crypto.randomUUID,
+    sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
+  }));
+  useLayoutEffect(() => {
+    const offSource = guestPassSource.subscribe(waitlist.sourceChanged);
+    const offErase = homeSafe.onErase(waitlist.accountErased);
+    return () => { offSource(); offErase(); };
+  }, [guestPassSource, homeSafe, waitlist]);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -75,10 +86,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     // look like the removal of a booking/host, and batched updates cannot erase a transition.
     const accepted = typeof next === 'function' ? next(guestPassSource.read()) : next;
     homeSafe.updateMembers(accepted.members);
-    latest.current = accepted;
     publishData(accepted);
     guestPassSource.publish(accepted);
   };
+  function commitHubRegistration(next: ClubData, rideId: string, memberId: string): void {
+    waitlist.registrationChanged(rideId, memberId);
+    setData(next);
+  }
   // The routes' GPX files, by route id, apart from the club data as the database keeps them.
   const routeFiles = useRef(new Map(Object.entries(DEMO_ROUTE_GPX)));
   const repeatCreation = useRef(createRepeatRideDemo());
@@ -93,17 +107,12 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   // Family view: Family see only what the database would hand them.
   const shown = useMemo(() => financesAsSeenBy(level === 'family' && me ? forFamily(data, me) : data, me), [level, me, data]);
   useEffect(() => bindDemoLive(() => ({ data, me })), [data, me]);
-  const ctx: act.DemoCtx = { data, me, today };
-  // Some presses do several steps (save the minutes then share or confirm them; Draft from Otter's
-  // minutes, ticks and action items), so each step has to build on the last, not on what was rendered.
-  const latest = useRef(data);
-  useEffect(() => {
-    latest.current = data;
-  }, [data]);
+  // Every ordinary action builds on the last accepted publication, including writes in the same React batch.
+  const ctx: act.DemoCtx = { get data() { return guestPassSource.read(); }, me, today };
   const ownsPersona = homeSafe.capturePersona(meId);
   const fresh = (requireCurrentPersona = false): act.DemoCtx => {
     if (requireCurrentPersona) assertHomeSafeCurrent(() => mounted.current && ownsPersona());
-    return { ...ctx, data: latest.current };
+    return { ...ctx };
   };
   const keep = (next: ClubData, erasedOwner?: string) => {
     if (erasedOwner) homeSafe.erase(erasedOwner);
@@ -286,8 +295,16 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     rateRoute: async (routeId, stars, comment) => keep(planning.rateRoute(fresh(), routeId, stars, comment)),
     callRide: async (rideId, state, reason, newDay) => keep(planning.callRide(fresh(), rideId, state, reason, newDay)),
     saveHub: async (rideId, input) => keep(planning.saveHub(fresh(), rideId, input)),
-    registerHub: async (rideId, input) => keep(planning.registerHub(fresh(), rideId, input)),
-    withdrawHub: async (rideId) => keep(planning.withdrawHub(fresh(), rideId)),
+    registerHub: async (rideId, input) => {
+      const current = fresh(true);
+      const next = planning.registerHub({ ...current, me: homeSafe.currentMember(current.me) }, rideId, input);
+      commitHubRegistration(next, rideId, current.me!.id);
+    },
+    withdrawHub: async rideId => {
+      const current = fresh(true);
+      const next = planning.withdrawHub({ ...current, me: homeSafe.currentMember(current.me) }, rideId);
+      commitHubRegistration(next, rideId, current.me!.id);
+    },
     // Rides made in the app
     listPastRides: async (cursor) => listDemoPastRides(fresh(), cursor),
     repeatRideSource: async (id) => demoRepeatSource(fresh(), id),
@@ -494,5 +511,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>{children}</DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>
+    <HubBedWaitlistDemoContext.Provider value={waitlist}>{children}</HubBedWaitlistDemoContext.Provider>
+  </DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

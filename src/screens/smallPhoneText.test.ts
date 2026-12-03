@@ -208,8 +208,12 @@ test('Charity ride: the Riding list shows in full, and the helper lists (with th
 });
 
 test('Registrations: “Who’s coming” shows names and how they stay in full', () => {
-  const hub = block(read('ridePlanning.tsx'), 'export function HubScreen(');
-  assert.match(tagHolding(hub, 'subtitle={[STAYING_LABEL[r.staying]', 'ListRow'), ALL);
+  const planning = read('ridePlanning.tsx');
+  assert.match(block(planning, 'export function HubScreen('), /<HubEditor\b/);
+  const editor = block(planning, 'function HubEditor(');
+  const row = tagHolding(editor, 'subtitle={[STAYING_LABEL[r.staying]', 'ListRow');
+  assert.match(row, /title=\{m \? displayName\(m\) : memberName\(r\.memberId, data\.members\)\}/);
+  assert.match(row, ALL);
 });
 
 test('Who can help?: a trusted mechanic row shows in full', () => {

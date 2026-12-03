@@ -52,6 +52,7 @@ import { homeSafeParityAnswer } from './homeSafeParity.testkit';
 import { availabilityParityAnswer } from './availabilityParity.testkit';
 import { rideJobsParityAnswer } from './rideJobsParity.testkit';
 import { quietChatHoursParityAnswer } from './quietChatHoursParity.testkit';
+import { hubBedWaitlistAnswer } from './hubBedWaitlistParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
 import type { ReportKind } from '../domain/reports'; // Member content rules
 import type { CalendarLabel, InviteAnswer, InviteDirection } from '../domain/invites'; // Invites to and from other clubs
@@ -775,6 +776,7 @@ const MESSAGE_ACTIONS = new Set(['chatRemove', 'chatEdit', 'chatReact', 'chatPin
 export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
   const action = String(c.action);
   const adapter = [
+    { prefix: 'hubBedWaitlist', answer: (c: ParityCase, _data: ClubData, today: string) => hubBedWaitlistAnswer(c, { today }) },
     { prefix: 'lending', answer: lendingParityAnswer },
     { prefix: 'maintenanceAttachment', answer: maintenanceAttachmentsParityAnswer },
     { prefix: 'maintenanceCost', answer: maintenanceCostsParityAnswer },

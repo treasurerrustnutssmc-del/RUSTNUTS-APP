@@ -2,7 +2,7 @@
 // actions decide what each person can see and do; the app shows whatever comes back and
 // checks the same rules first only so members get a clear message without a round trip.
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLendingHub } from './lending/LendingHub';
 import { useLostPropertyHub } from './lostPropertyHub';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
@@ -151,7 +151,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
   const lostProperty = useLostPropertyHub();
   const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
-  const [homeSafe] = useState(createLiveHomeSafeLifetime);
+  const [homeSafe] = useState(() => createLiveHomeSafeLifetime(accountAuthStorage().sessionIdentity));
+  useLayoutEffect(() => homeSafe.connectSessionIdentity(), [homeSafe]);
   const [userId, setUserId] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
@@ -254,6 +255,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   // Follow the sign-in state, and load whatever this person is allowed to see.
   useEffect(() => {
     const db = supabase();
+    const storage = accountAuthStorage();
+    const initialRevision = storage.sessionIdentity.revision();
     let cancelled = false;
     let authEvents = 0;
     const startupGeneration = authGeneration.current;
@@ -277,6 +280,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
 
     db.auth.getSession().then(async ({ data: s, error }) => {
       if (!startupCurrent(startupGeneration)) return;
+      if (initialRevision === storage.sessionIdentity.revision()) storage.observeAuthSession(error ? null : s.session);
+      if (!error && s.session) homeSafe.session(s.session.user.id);
       // Lane E: offline. With no signal and a login that has run out, open as the person whose copy
       // is on the phone, on that copy, until signal comes back.
       const uid = startupUser(s.session?.user.id ?? null, error, await clubCache.lastUser());
@@ -292,6 +297,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     });
     const { data: sub } = db.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
+      if (event !== 'INITIAL_SESSION' || initialRevision === storage.sessionIdentity.revision()) storage.observeAuthSession(session);
       homeSafe.session(session?.user.id ?? null);
       if (event === 'INITIAL_SESSION') return;
       // Lane E: offline. A renewed login matters only when signal is back after opening on the saved copy.
@@ -1100,12 +1106,13 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       await after();
     },
     registerHub: async (rideId, input) => {
-      deny(registerProblem(visibleMe, data.rides.find((r) => r.id === rideId), input, data, new Date().toISOString(), today));
+      // The canonical writer locks the current booking and counts every whole party.
+      deny(registerProblem(visibleMe, data.rides.find((r) => r.id === rideId), input, data, new Date().toISOString(), today, 'server'));
       ok(await supabase().rpc('register_hub', registerHubArgs(rideId, input)));
       await after();
     },
     withdrawHub: async (rideId) => {
-      deny(withdrawHubProblem(visibleMe, data.rides.find((r) => r.id === rideId), data, new Date().toISOString()));
+      deny(withdrawHubProblem(visibleMe, data.rides.find((r) => r.id === rideId), data, new Date().toISOString(), 'server'));
       ok(await supabase().rpc('withdraw_hub', { p_ride: rideId }));
       await after();
     },

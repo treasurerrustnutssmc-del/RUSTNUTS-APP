@@ -3,6 +3,7 @@ import { HOME_SAFE_ACCOUNT_CHANGED, HomeSafeError, homeSafeOwnerProblem } from '
 import type { Member } from '../domain/types';
 import { createHomeSafeAuthority, type HomeSafeMode } from './homeSafeLive';
 import type { HomeSafeApi, HomeSafeGuard } from './chat/homeSafeApi';
+import type { LiveSessionIdentity } from './liveSessionIdentity';
 
 export type HomeSafeCapability = HomeSafeApi & { capture(): HomeSafeGuard; sessionKey: number };
 export function assertHomeSafeCurrent(current: HomeSafeGuard): void {
@@ -10,9 +11,10 @@ export function assertHomeSafeCurrent(current: HomeSafeGuard): void {
 }
 
 /** Owned by one mounted data source. Its revision changes only at an authority boundary. */
-export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMode) {
+export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMode, liveIdentity?: LiveSessionIdentity) {
   const authority = createHomeSafeAuthority();
   let ownerId = initial?.id ?? null;
+  let sourceOwner = ownerId, sourceRevision = 0, attached = false;
   let ended = false;
   let revision = 0;
   // Identity/session lifetime is separate from Home Safe's private-chat eligibility.
@@ -20,12 +22,17 @@ export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMod
   let identitySession: string | null | undefined;
   let identityMember = JSON.stringify([initial?.id, initial?.approval, initial?.status]);
   const identityListeners = new Set<() => void>();
-  const invalidateIdentity = () => { identityRevision++; for (const listener of identityListeners) listener(); };
+  const publish = (subscribers: Set<() => void>) => {
+    for (const listener of subscribers) {
+      try { listener(); } catch { /* Other consumers must still receive the committed transition. */ }
+    }
+  };
+  const invalidateIdentity = () => { identityRevision++; publish(identityListeners); };
   const erased = new Set<string>();
   const listeners = new Set<() => void>();
   const erasures = new Set<(id: string) => void>();
   const owns = (id: string | null) => !ended && id === ownerId && !erased.has(id ?? '');
-  const notify = () => { revision++; for (const listener of listeners) listener(); };
+  const notify = () => { revision++; publish(listeners); };
   authority.update(ownerId, !homeSafeOwnerProblem(initial), mode);
   return {
     owns,
@@ -33,13 +40,28 @@ export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMod
     identityRevision: () => identityRevision,
     subscribeIdentity(listener: () => void) { identityListeners.add(listener); return () => { identityListeners.delete(listener); }; },
     captureIdentity() {
-      const key = identityRevision, id = ownerId;
+      const key = identityRevision, sessionAt = liveIdentity?.revision(), id = ownerId;
       const valid = id !== null && owns(id) && (mode === 'demo' || identitySession === undefined || identitySession === id);
-      return () => valid && key === identityRevision && owns(id);
+      return () => valid && key === identityRevision && sessionAt === liveIdentity?.revision() && owns(id);
+    },
+    captureSessionIdentity() {
+      const id = sourceOwner, at = sourceRevision;
+      if (mode === 'demo') return () => id !== null && !ended && at === sourceRevision && !erased.has(id);
+      if (!attached || !liveIdentity || id === null || id !== identitySession) return () => false;
+      const sameSession = liveIdentity.capture(id);
+      return () => !ended && at === sourceRevision && id === identitySession && !erased.has(id) && sameSession();
+    },
+    connectSessionIdentity() {
+      attached = true;
+      const unsubscribe = liveIdentity?.subscribe(() => {
+        identityRevision++; revision++; publish(identityListeners); publish(listeners);
+      });
+      return () => { attached = false; sourceRevision++; identityRevision++; revision++; unsubscribe?.(); };
     },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    update(member: Member | null) {
+    update(member: Member | null, directoryOwner = member?.id ?? null) {
       if (ended) return;
+      if (directoryOwner !== sourceOwner) { sourceRevision++; sourceOwner = directoryOwner; }
       ownerId = member?.id ?? null;
       const nextIdentity = JSON.stringify([member?.id, member?.approval, member?.status]);
       const changed = authority.update(ownerId, !homeSafeOwnerProblem(member) && !erased.has(ownerId ?? ''), mode);
@@ -53,7 +75,10 @@ export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMod
       if (mode === 'live' && previous !== id && !(previous === undefined && id === ownerId)) invalidateIdentity();
       if (changed) notify();
     },
-    scope: authority.scope,
+    scope() {
+      const scope = authority.scope(), at = liveIdentity?.revision();
+      return { ...scope, current: () => at === liveIdentity?.revision() && scope.current() };
+    },
     matches(id: string | null, key: number) {
       return key === revision && owns(id);
     },
@@ -68,14 +93,14 @@ export function createHomeSafeLifetime(initial: Member | null, mode: HomeSafeMod
 }
 
 /** The live receipt resolver only needs access fields for a member already visible to its caller. */
-export function createLiveHomeSafeLifetime() {
-  const lifetime = createHomeSafeLifetime(null, 'live');
+export function createLiveHomeSafeLifetime(identity?: LiveSessionIdentity) {
+  const lifetime = createHomeSafeLifetime(null, 'live', identity);
   let access = new Map<string, Pick<Member, 'approval' | 'status'>>();
   return {
     ...lifetime,
     publishDirectory(members: readonly Member[], ownerId: string | null) {
       access = new Map(members.map(({ id, approval, status }) => [id, { approval, status }]));
-      lifetime.update(members.find(member => member.id === ownerId) ?? null);
+      lifetime.update(members.find(member => member.id === ownerId) ?? null, ownerId);
     },
     currentRecipient(visible: Member | undefined): Member | undefined {
       const row = visible && access.get(visible.id);
@@ -97,10 +122,11 @@ export function createDemoHomeSafeLifetime(owner: Member | null, initial: Member
   let personaGeneration = 0;
   const select = (id: string | null) => {
     if (id !== personaId) { personaGeneration++; personaId = id; }
-    lifetime.update(id ? byId.get(id) ?? null : null);
+    lifetime.update(id ? byId.get(id) ?? null : null, id);
   };
   return {
     ...lifetime, select,
+    selectedPersonaId: () => personaId,
     capturePersona(id: string | null) {
       const generation = personaGeneration;
       return () => id !== null && generation === personaGeneration && lifetime.owns(id);
@@ -109,7 +135,7 @@ export function createDemoHomeSafeLifetime(owner: Member | null, initial: Member
       if (next === members) return;
       members = next;
       byId = new Map(members.map(member => [member.id, member]));
-      lifetime.update(personaId ? byId.get(personaId) ?? null : null);
+      lifetime.update(personaId ? byId.get(personaId) ?? null : null, personaId);
     },
     currentMember(visible: Member | null): Member | null {
       const row = visible && byId.get(visible.id);

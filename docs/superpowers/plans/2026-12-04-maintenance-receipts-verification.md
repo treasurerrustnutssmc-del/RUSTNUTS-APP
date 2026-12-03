@@ -29,6 +29,8 @@ The repaired checkpoint `04d5f57` passed the app job and the canonical database 
 
 Run `47124968597` at `e1f7f4a` passed the app job and the complete ride-jobs SQL fixture, then exposed the same date mismatch in its companion `rideJobsRaceCheck.mjs`: the lock holder failed before its barrier, causing the observed timeout. The unmodified race check reproduced that timeout locally in UTC. Aligning its synthetic term end with `private.club_date()` made all four observed races pass in UTC and Australia/Melbourne. A bounded search checked the other term-ending SQL and scripts: those set an explicit historic or matching start date, or test a permission denial, so they do not need this correction. This changes test setup only and leaves every concurrency assertion intact.
 
+Canonical GitHub run `47127923396` at `954e579dc745b5d37c769a0bbd2f57f14ec173d1` now passes **both** App (types, lint, rule tests) and Database rules, including full replay, parity and feature concurrency runners. The receipt checkpoint's canonical CI gate is therefore closed. This run does not contain the later uncommitted E04a waitlist work and does not establish hosted or installed-device readiness.
+
 ## Independent review
 
 Contract, binary, SQL/shared integration, endpoint, live transport/UI, demo/state/provider and platform files each have independent SPEC/QUALITY PASS reports. Important findings were repaired with maintained failing-then-passing tests. The final artifact bridge review passed 83 focused client/platform tests and eight extra probes using real adapters, mounted providers and account replacement. It supplements the earlier client/platform reviews rather than relying on their superseded hashes.

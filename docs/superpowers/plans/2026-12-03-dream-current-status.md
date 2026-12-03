@@ -1,6 +1,6 @@
 # Dream build: current completion checklist
 
-Latest user direction, recorded 4 December 2026: get the agreed dream as far as possible using the available allowance, and do the actual release at the end. Stop at 10% weekly usage remaining; no resets or purchases. Latest account check: 15% used / 85% remaining. New suggestions do not silently become requirements. Every new work unit must point to an existing catalogue ID below or a direct user request.
+Latest user direction, recorded 4 December 2026: get the agreed dream as far as possible using the available allowance, and do the actual release at the end. Stop at 10% weekly usage remaining; no resets or purchases. Latest account check: 21% used / 79% remaining. New suggestions do not silently become requirements. Every new work unit must point to an existing catalogue ID below or a direct user request.
 
 The original ledger is a historical audit. Its broad headings stayed unchanged after several implementations, which made the remaining work look unchanged. This checklist records concrete deliverables rather than repeatedly calling an entire feature family unfinished. Built means source exists with recorded checks; it does not mean installed or live.
 
@@ -42,7 +42,8 @@ Evidence: original ledger checkpoint paragraphs; expansion checkpoints one throu
 | D10/E06 personal Ride Buddy | Built in app and website; independent SQL lifecycle, provider, app UI and website reviews pass | Remaining app phone journeys, hosted and native verification at release |
 | G07 Lost & Found | Built; independent notice, app and shared report resolver reviews pass; demo post/resolve phone journey checked | Hosted/native verification and remaining role/device journeys at release |
 | V04 pending upload recovery | Built; independent contract, controller, native adapter, staging/deletion and provider/UI reviews pass; local phone layouts checked | Installed iPhone/Android force-close, quota, media and handoff verification at release |
-| G01 private service receipts | Built; independent contract, binary, SQL, endpoint, client, platform and UI reviews pass; real demo picker/save/details journey checked | Draft checkpoint CI, browser return from share, installed picker/camera/share and hosted verification |
+| G01 private service receipts | Built; independent reviews, real demo picker/save/details journey and both canonical GitHub checks pass | Browser return from share, installed picker/camera/share and hosted verification |
+| E04a group-bed waiting list | Source implemented; independent task and feature correction reviews, actual SQL races/parity and combined app checks | Canonical CI, one P3 refusal-message correction, hosted/native and visual release checks |
 
 The three-feature checkpoint is committed and pushed at 8247f703f2dda1b2e03c7d0473455eec1c976f35 in draft PR240. Both canonical Linux checks passed in run 47092185565, including the full database runner after the resolver lock repair. Its app suite had 5,764 passes and one existing skip; website had 143 passes and one existing skip. Actual release has not occurred.
 
@@ -50,14 +51,18 @@ V04 now adds independent restart, real-directory fault, pinned SDK, account dele
 
 The completed G01 source increment passes 6,164 app tests with two skips, full lint, typecheck and preview. Its actual local SQL parity run passes 20/20, including the SQL aggregate skipped by the default app suite. Contract, binary, SQL/shared integration, endpoint, live transport/UI, canonical demo/provider and both platform adapters have independent reviews. The full demo journey reached the real PDF picker, save, private details and handoff state; automatic browser URL verification stopped further control, leaving the actual return from sharing open. See `2026-12-04-maintenance-receipts-verification.md` for exact evidence and remaining release gates. No hosted changes or release have occurred.
 
+G01's canonical GitHub run `47127923396` at `954e579dc745b5d37c769a0bbd2f57f14ec173d1` passes both App and Database rules. The corrected isolated E04a checkpoint passes 6,288 app tests with seven explained skips, full lint, preview and types. Its four missing-sibling website checks separately pass (20 covering tests, no skips). Actual local database evidence includes 34 real overlap/deployment cases and 2,014 canonical parity cases. All five whole-feature findings are addressed; one new P3 refusal-message ordering detail remains for the final release correction. Source-matched CI is next; see `2026-12-04-hub-bed-waitlist-verification.md`.
+
+V13's contract is reviewed. Exact media sources, ZIP creation and native/web adapters are implemented with focused checks; their independent review/corrections are in progress before the controller and screen. E04b's draft is being amended after source-based preflight. These are source progress states, not release claims.
+
 ## Next build work, drawn from the existing list
 
 V04 recovery and G01 receipts are completed source increments with explicit remaining release checks. Continue these concrete gaps in dependency order, with separate file ownership and independent review:
 
 V04 is committed and pushed at `44a2f0f7cec1c4fbacf8be6bbd5ba0569c80c7cc`. GitHub Checks run `47105685838` passed both Database rules (including full canonical replay/parity) and App (types, lint, rule tests). The branch remains a draft candidate; installed phone tests and the release are still later gates.
 
-1. E04a: group-bed waiting list with whole-party capacity and explicit organiser promotion. E04b: shared member/public charity-place waiting list, including the website and honest guest-pass lifecycle. E04 remains open until both parts are built.
-2. V13/V15: deliberate complete album export with captions/credits and a clear size/progress result.
+1. E04a is at its reviewed source checkpoint with the limits above. Continue E04b: shared member/public charity-place waiting list, including the website and honest guest-pass lifecycle. E04 remains open until both parts are built.
+2. V13: deliberate complete album export with captions/credits and a clear size/progress result. V15 backup, retention and tested restoration remain a separate increment.
 3. G03/G04: future-date gear reservations and club-owned asset/custodian extensions.
 4. H02/H04/V06/V09: dated/credited archive material, timeline and illustrated yearbook using those completed media foundations.
 5. D08/D09/U05/G06: saved collections, chosen reminders/digests and knowledge-shelf gaps confirmed against existing features.

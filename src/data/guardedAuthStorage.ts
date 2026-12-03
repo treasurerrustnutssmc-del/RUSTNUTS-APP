@@ -1,3 +1,5 @@
+import { createLiveSessionIdentity, liveSessionIdFromAccessToken } from './liveSessionIdentity';
+
 export interface AuthKeyValue {getItem(key:string):string|null|Promise<string|null>;setItem(key:string,value:string):void|Promise<void>;removeItem(key:string):void|Promise<void>}
 type Guard=()=>void;
 export interface CleanupAuth {
@@ -13,19 +15,55 @@ function identity(raw:string|null):{id:string;token?:string}|null {
 export function createGuardedAuthStorage(base:AuthKeyValue,key:string) {
   let tail:Promise<unknown>=Promise.resolve();let subject:string|null|undefined;let committedSubject:string|null|undefined;let epoch=0;
   const erased=new Set<string>();const bearers=new Map<string,string>();
+  const sessionIdentity = createLiveSessionIdentity();
+  let observation = 0;
+  let pendingProposal: { changedSession: boolean } | null = null;
+  const sessionId = (token?: string) => token ? liveSessionIdFromAccessToken(token) : null;
+  const publishSession = (owner: string | null, id: string | null) => {
+    if (owner && erased.has(owner)) return;
+    sessionIdentity.observe(owner, id);
+  };
+  const observeAuthSession = (session: { user: { id: string }; access_token: string } | null) => {
+    if (session && erased.has(session.user.id)) return;
+    const id = sessionId(session?.access_token);
+    observation++;
+    // A delayed event and an unfinished write disagree. Wait for settled storage or the next SDK event.
+    if (session && pendingProposal && !sessionIdentity.matches(session.user.id, id)) sessionIdentity.observe(null, null);
+    else publishSession(session?.user.id ?? null, id);
+  };
   const pending=new Set<string>();const authJobs=new Map<string,()=>Promise<ErasedCleanup>>();const cacheJobs=new Map<string,()=>Promise<boolean>>();const listeners=new Set<()=>void>();
   let cleanup:{actor:string;guard:Guard;active:boolean;notified:boolean;failed:boolean;release:()=>void;barrier:Promise<void>}|null=null;
   const emit=()=>listeners.forEach(fn=>fn());
   const observe=(id:string|null)=>{if(subject!==id){subject=id;epoch++;}};
   const remember=(raw:string|null)=>{const who=identity(raw);if(who?.token)bearers.set(who.token,who.id);return who;};
   const serial=<T,>(job:()=>Promise<T>)=>{const pending=tail.then(job);tail=pending.catch(()=>{});return pending;};
+  const persist = (name: string, who: ReturnType<typeof identity>, job: () => Promise<void>) => {
+    if (name !== key) return serial(job);
+    const id = sessionId(who?.token);
+    const proposal = { changedSession: !!pendingProposal?.changedSession || !who || !sessionIdentity.matches(who.id, id) };
+    observation++;
+    pendingProposal = proposal;
+    // Reserve the write's place before a synchronous observer can enqueue another write.
+    const result = serial(async () => {
+      try { await job(); }
+      catch (error) {
+        if (proposal.changedSession && pendingProposal === proposal) sessionIdentity.observe(null, null);
+        throw error;
+      } finally { if (pendingProposal === proposal) pendingProposal = null; }
+    });
+    publishSession(who?.id ?? null, id);
+    return result;
+  };
   const storage={
     getItem:(name:string)=>{
       if(cleanup?.active || name===key&&committedSubject&&erased.has(committedSubject))return Promise.resolve(null);
+      const atRead = observation;
       return serial(async()=>{
         let raw:string|null;
         try{raw=await base.getItem(name);}catch(error){if(name===key&&committedSubject===null)return null;throw error;}
-        if(name!==key)return raw;const who=remember(raw);committedSubject=who?.id??null;if(subject===undefined)observe(committedSubject);return who&&erased.has(who.id)?null:raw;
+        if(name!==key)return raw;const who=remember(raw);committedSubject=who?.id??null;if(subject===undefined)observe(committedSubject);
+        if (atRead === observation && !pendingProposal) publishSession(committedSubject, sessionId(who?.token));
+        return who&&erased.has(who.id)?null:raw;
       });
     },
     setItem:(name:string,value:string):Promise<void>=>{
@@ -33,7 +71,7 @@ export function createGuardedAuthStorage(base:AuthKeyValue,key:string) {
       if(who&&erased.has(who.id))return Promise.reject(new Error('This account was erased.'));
       if(cleanup?.active)return cleanup.barrier.then(()=>storage.setItem(name,value));
       if(name===key)observe(who?.id??null);
-      return serial(async()=>{
+      return persist(name, who, async()=>{
         if(who&&erased.has(who.id))throw new Error('This account was erased.');
         if(name===key)committedSubject=undefined;
         await base.setItem(name,value);if(name===key)committedSubject=who?.id??null;
@@ -46,7 +84,7 @@ export function createGuardedAuthStorage(base:AuthKeyValue,key:string) {
       if(job){
         if(job.notified)throw changed();
         if(!job.active){job.guard();if(subject!==job.actor)throw changed();job.active=true;}
-        return serial(async()=>{
+        return persist(name, null, async()=>{
           if(name===key)committedSubject=undefined;
           try{await base.removeItem(name);if(name===key)committedSubject=null;}catch{
             // Destroy durable credentials even where a storage implementation rejects removal.
@@ -54,7 +92,8 @@ export function createGuardedAuthStorage(base:AuthKeyValue,key:string) {
           }
         });
       }
-      if(name===key)observe(null);return serial(async()=>{if(name===key)committedSubject=undefined;await base.removeItem(name);if(name===key)committedSubject=null;});
+      if(name===key)observe(null);
+      return persist(name, null, async()=>{if(name===key)committedSubject=undefined;await base.removeItem(name);if(name===key)committedSubject=null;});
     },
   };
   const captureActor=(actor:string):Promise<Guard|null>=>{
@@ -74,9 +113,12 @@ export function createGuardedAuthStorage(base:AuthKeyValue,key:string) {
     if(await captureActor(actor))throw new Error('Device sign-out still needs to finish.');
     return 'replaced';
   };
-  return {storage,captureActor,
+  return {storage,captureActor,sessionIdentity,observeAuthSession,
     capture:():Guard=>{const started=epoch;return()=>{if(started!==epoch)throw changed();};},
-    markErased:(actor:string)=>{erased.add(actor);},
+    markErased:(actor:string)=>{
+      erased.add(actor);
+      if (sessionIdentity.capture(actor)()) { observation++; sessionIdentity.observe(null, null); }
+    },
     assertBearer:(headers:Headers)=>{cleanup?.guard();const token=headers.get('Authorization')?.replace(/^Bearer\s+/i,'');const actor=token?bearers.get(token):undefined;if(actor&&erased.has(actor))throw new Error('This account was erased.');},
     erasing:()=>cleanup?.active?cleanup.actor:null,
     subscribeCleanup:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn);};},

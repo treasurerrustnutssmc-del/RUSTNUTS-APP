@@ -18598,6 +18598,138 @@
       "action": "guestRideBuddySlot",
       "allowed": false,
       "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "An approved supporter keeps their own accommodation while waiting on an open hub",
+      "action": "hubBedWaitlistRetain",
+      "as": "crank",
+      "status": "supporter",
+      "baseline": "own",
+      "allowed": true
+    },
+    {
+      "name": "An FNG keeps a camping booking while waiting on a members-only hub",
+      "action": "hubBedWaitlistRetain",
+      "as": "throttle",
+      "owner": "throttle",
+      "membersOnly": true,
+      "baseline": "camping",
+      "allowed": true
+    },
+    {
+      "name": "A pending applicant cannot join the bed waitlist",
+      "action": "hubBedWaitlistDenyJoin",
+      "as": "dylan",
+      "owner": "dylan",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "An approved Family member cannot join even an open hub waitlist",
+      "action": "hubBedWaitlistDenyJoin",
+      "as": "crank",
+      "status": "family",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "A supporter cannot join a members-only hub waitlist",
+      "action": "hubBedWaitlistDenyJoin",
+      "as": "crank",
+      "status": "supporter",
+      "membersOnly": true,
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "A one-bed group booking stays intact while waiting and converts to two on promotion",
+      "action": "hubBedWaitlistGroupUpgrade",
+      "as": "torque",
+      "baseline": "group",
+      "allowed": true
+    },
+    {
+      "name": "A fitting party receives a lasting use-booking decision",
+      "action": "hubBedWaitlistUseBooking",
+      "as": "crank",
+      "beds": 2,
+      "allowed": true
+    },
+    {
+      "name": "An unlimited hub gives a lasting use-booking decision",
+      "action": "hubBedWaitlistUseBooking",
+      "as": "crank",
+      "beds": null,
+      "allowed": true
+    },
+    {
+      "name": "Already waiting takes precedence when the whole party now fits",
+      "action": "hubBedWaitlistAlreadyWaiting",
+      "as": "crank",
+      "allowed": true
+    },
+    {
+      "name": "A foreign member sees no private request and cannot withdraw it",
+      "action": "hubBedWaitlistForeign",
+      "as": "jet",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "A nonmanager cannot review or promote a waiting request",
+      "action": "hubBedWaitlistNonmanager",
+      "as": "jet",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "Exact join and withdraw replay survive termination and changed payloads conflict",
+      "action": "hubBedWaitlistWithdrawReplay",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CONFLICT"
+    },
+    {
+      "name": "A demoted manager can replay only their historical promotion receipt after ordinary withdrawal",
+      "action": "hubBedWaitlistPromotionReplay",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "An ordinary same-value save rotates the booking generation and closes the request",
+      "action": "hubBedWaitlistBaselineChange",
+      "as": "crank",
+      "baseline": "camping",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CHANGED"
+    },
+    {
+      "name": "A schedule change rotates event generation and an old intent cannot rejoin",
+      "action": "hubBedWaitlistEventChange",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CHANGED"
+    },
+    {
+      "name": "Clearing an elapsed Melbourne closing day still closes the old request",
+      "action": "hubBedWaitlistOldDeadline",
+      "as": "crank",
+      "closingToday": true,
+      "allowed": true
+    },
+    {
+      "name": "Only a fresh promotion rechecks capacity and only booked people enter signup counts",
+      "action": "hubBedWaitlistRecheck",
+      "as": "torque",
+      "baseline": "own",
+      "allowed": true
+    },
+    {
+      "name": "Current target loss leaves only the owner's terminal acknowledgement and forbids promotion",
+      "action": "hubBedWaitlistTargetLoss",
+      "as": "torque",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CHANGED"
     }
   ],
   "chapters": [

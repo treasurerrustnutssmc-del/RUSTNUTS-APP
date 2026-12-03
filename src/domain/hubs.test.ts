@@ -66,6 +66,26 @@ test('registering: in the database’s order, with members only, closing and gro
   assert.equal(check('rc', regInput({ pillion: true }), tight), null); // your own registration isn't counted twice
 });
 
+test('ordinary checks use verified owner and capacity evidence or defer those facts to the live writer', () => {
+  const data = planningClub({ rideHubs: [hub({ beds: 1 })], hubRegistrations: [reg('tg')] });
+  const rider = who(data, 'rider'), ride = data.rides.find(r => r.id === 'r-club');
+  const input = regInput({ notes: 'Updated notes' }), today = '2026-11-01';
+  const evidence = { booking: regInput(), capacity: { beds: 1, taken: 1 } };
+  assert.equal(registerProblem(rider, ride, input, data, BEFORE, today), GROUP_FULL);
+  assert.equal(registerProblem(rider, ride, input, data, BEFORE, today, evidence), null);
+  assert.equal(registerProblem(rider, ride, { ...input, pillion: true }, data, BEFORE, today, evidence), GROUP_FULL);
+  assert.equal(registerProblem(rider, ride, input, data, BEFORE, today, { ...evidence, booking: null }), GROUP_FULL);
+  assert.equal(registerProblem(rider, ride, input, data, BEFORE, today, 'server'), null);
+  assert.equal(registerProblem(null, ride, input, data, BEFORE, today, 'server'), 'Sign in first.');
+  assert.equal(registerProblem(who(data, 'sup'), ride, input, data, BEFORE, today, 'server'), MEMBERS_ONLY);
+  assert.equal(registerProblem(rider, ride, regInput({ notes: 'x'.repeat(201) }), data, BEFORE, today, 'server'), REGISTER_TOO_LONG);
+  assert.equal(registerProblem(rider, ride, input, data, AFTER_DAY, today, 'server'), REGISTRATIONS_CLOSED);
+  assert.equal(withdrawHubProblem(rider, ride, data, BEFORE), NOT_REGISTERED);
+  assert.equal(withdrawHubProblem(rider, ride, data, BEFORE, evidence.booking), null);
+  assert.equal(withdrawHubProblem(rider, ride, data, BEFORE, null), NOT_REGISTERED);
+  assert.equal(withdrawHubProblem(rider, ride, data, AFTER_DAY, 'server'), REGISTRATIONS_CLOSED);
+});
+
 test('withdrawing: until the start, whatever the closing day', () => {
   const data = planningClub({ rideHubs: [hub({ closesOn: '2026-10-01' })], hubRegistrations: [reg('rc'), reg('tg', { withdrawnAt: '2026-10-05T00:00:00.000Z' })] });
   const club = data.rides.find((r) => r.id === 'r-club');

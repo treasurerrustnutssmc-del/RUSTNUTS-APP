@@ -69,7 +69,8 @@ let platform: 'ios' | 'android' | 'web' = 'web';
 const announced: string[] = [];
 const mode = createAppMode({ getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }, false);
 let live = false;
-let allocations = 0;
+let generatedIds: string[] = [];
+let homeSafeRequestIds: string[] = [];
 let source!: ReturnType<typeof createHomeSafeDemoReceipts>;
 let intercept: (send: () => Promise<Awaited<ReturnType<typeof source.send>>>) => ReturnType<typeof source.send> = send => send();
 let suppressCheck = false;
@@ -124,7 +125,11 @@ const liveClient = {
 };
 
 substitute('expo-crypto', {
-  randomUUID: () => { allocations++; return randomUUID(); },
+  randomUUID() {
+    const id = randomUUID();
+    generatedIds.push(id);
+    return id;
+  },
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   digestStringAsync: (_algorithm: string, value: string) => Promise.resolve(createHash('sha256').update(value).digest('hex')),
 });
@@ -203,6 +208,15 @@ const { LiveClubProvider }: typeof import('../data/LiveClubProvider') = req('../
 const { ChatProvider }: typeof import('../data/chat/ChatProvider') = req('../data/chat/ChatProvider');
 const { LendingHubProvider }: typeof import('../data/lending/LendingHub') = req('../data/lending/LendingHub');
 const { LostPropertyHubProvider }: typeof import('../data/lostPropertyHub') = req('../data/lostPropertyHub');
+// Record the IDs requested by the real Home Safe controller. Other providers use Expo UUIDs to seed their own data.
+const state: typeof import('../data/homeSafeState') = req('../data/homeSafeState');
+substitute('../data/homeSafeState', { ...state, createHomeSafeController(ports: Parameters<typeof state.createHomeSafeController>[0]) {
+  return state.createHomeSafeController({ ...ports, requestId() {
+    const id = ports.requestId();
+    homeSafeRequestIds.push(id);
+    return id;
+  } });
+} });
 const { HomeSafeProvider }: typeof import('../data/HomeSafeProvider') = req('../data/HomeSafeProvider');
 
 const firstClock = '2026-12-03T10:07:08.000Z';
@@ -257,7 +271,8 @@ function accessibilityPlatform(t: TestContext, os: typeof platform) {
 function fixture(isLive = false, duplicateRoadName?: string) {
   const { HomeSafeScreen }: typeof import('./homeSafe') = req('./homeSafe');
   live = isLive;
-  allocations = 0;
+  generatedIds = [];
+  homeSafeRequestIds = [];
   sends = [];
   checks = [];
   suppressCheck = false;
@@ -406,7 +421,7 @@ test('chooser starts empty, searches by either name, and never submits from sear
     assert.deepEqual(sends, []);
     assert.deepEqual(checks, []);
     assert.equal(savedMessages().length, 0);
-    assert.equal(allocations, 0);
+    assert.deepEqual(homeSafeRequestIds, []);
   } finally { h.end(); }
 });
 
@@ -419,9 +434,10 @@ test('a lost response survives Back and source deletion, a null Check preserves 
     tap(checkbox('Sparks'));
     const send = button('Send home-safe message').onPress!;
     t.mock.timers.setTime(new Date(laterClock).getTime());
+    const beforeSend = generatedIds.length;
     flushSync(() => { send(); send(); });
     assert.ok(visible().includes(laterBody), 'the tap replaces the proposed time with the frozen actual time');
-    assert.equal(allocations, 1);
+    assert.equal(homeSafeRequestIds.length, 1);
     await settle(); h.render();
     assert.equal(savedMessages().length, 2);
     assert.match(visible(), /Not confirmed yet/);
@@ -450,7 +466,10 @@ test('a lost response survives Back and source deletion, a null Check preserves 
     tap(button('Retry same request'));
     await settle(); h.render();
     assert.deepEqual(sends, [sends[0], sends[0]]);
-    assert.equal(allocations, 1);
+    const dispatched = sends[0].requestId;
+    assert.deepEqual(homeSafeRequestIds, [dispatched]);
+    assert.ok(!generatedIds.slice(0, beforeSend).includes(dispatched), 'the request ID was not preallocated');
+    assert.deepEqual(generatedIds.slice(beforeSend).filter(id => id === dispatched), [dispatched], 'Send generated the exact dispatched ID once');
     assert.equal(savedMessages().length, 2);
     assert.match(visible(), /Message saved in 2 private chats\. It may not have been read\./);
     assert.ok(visible().includes(laterBody));
@@ -933,7 +952,8 @@ test('an authoritative refusal leaves its explanation visible and creates no par
     assert.deepEqual(announced, ['Your recipients changed. Review who you’re messaging.']);
     assert.equal(savedMessages().length, 0);
     assert.equal(controls('Button').some(item => item.label === 'Retry same request'), false);
-    assert.equal(allocations, 1);
+    assert.equal(sends.length, 1);
+    assert.deepEqual(homeSafeRequestIds, [sends[0].requestId]);
   } finally { h.end(); }
 });
 
@@ -963,7 +983,8 @@ test('retained actions respect blur and lose their private draft and feedback af
     const retainedSend = button('Send home-safe message');
     h.focus(false);
     tap(retainedSend);
-    assert.equal(allocations, 0);
+    assert.deepEqual(homeSafeRequestIds, []);
+    assert.deepEqual(sends, []);
     h.focus(true);
 
     let release!: () => void;
@@ -978,8 +999,8 @@ test('retained actions respect blur and lose their private draft and feedback af
     tap(retainedSend);
     release();
     await settle(); h.render();
-    assert.equal(allocations, 1);
     assert.equal(sends.length, 1);
+    assert.deepEqual(homeSafeRequestIds, [sends[0].requestId]);
     assert.equal(savedMessages().length, 0);
     assert.doesNotMatch(visible(), /Message saved|Not confirmed yet/);
     assert.deepEqual(h.navigations, []);
