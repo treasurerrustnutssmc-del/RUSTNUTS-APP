@@ -150,6 +150,27 @@ test('RSVP generation stays for identical save and changes when name, count, pub
   assert.deepEqual(guestRideBuddySelection(null, values, nextSelection), { ...values, generation: nextSelection });
 });
 
+test('a material RSVP change cannot reuse the generation that an existing introduction accepted', () => {
+  const acceptedGeneration = id(0).slice(0, -1) + 'a';
+  const previous = { ...joined, generation: acceptedGeneration };
+  for (const changed of [{ ...joined, displayName: 'Different adult' }, { ...joined, people: 1 },
+    { ...joined, publication: otherPublication }]) {
+    for (const reused of [acceptedGeneration, acceptedGeneration.toUpperCase()]) {
+      assert.equal(guestRideBuddySelection(previous, changed, reused), undefined);
+    }
+  }
+  assert.strictEqual(guestRideBuddySelection(previous, joined, acceptedGeneration), previous);
+});
+
+test('selection creation refuses invalid publication or generation references', () => {
+  for (const generation of ['', 'not-a-generation']) {
+    assert.equal(guestRideBuddySelection(null, joined, generation), undefined);
+    assert.equal(guestRideBuddySelection(joined, { ...joined, people: 1 }, generation), undefined);
+  }
+  assert.equal(guestRideBuddySelection(null, { ...joined, publication: 'not-a-publication' }, nextSelection), undefined);
+  assert.equal(guestRideBuddySelection(joined, null, 'unused-for-leaving'), null);
+});
+
 test('the pass owns one active request and exact terminal retries cannot affect a replacement', () => {
   const row = requested();
   assert.strictEqual(apply(context, [row], ask), row);

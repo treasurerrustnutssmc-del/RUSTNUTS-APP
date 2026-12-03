@@ -19,6 +19,17 @@ export function createGuestEventPassApi(base: string, request: typeof fetch = fe
     return result;
   }
   return {
+    buddyRequest: async (credential: GuestPassCredential, intent: { publication: string; selection: string; request: string; consent: true }): Promise<void> => {
+      await post('buddy-request', credential, { publication: intent.publication, selection: intent.selection, request: intent.request, consent: intent.consent });
+    },
+    buddyCancel: async (credential: GuestPassCredential, request: string): Promise<void> => {
+      await post('buddy-cancel', credential, { request });
+    },
+    buddyPhoto: async (credential: GuestPassCredential, request: string, publication: string, recognition: string, media: string): Promise<RecognitionLink> => {
+      const result = await post('buddy-photo', credential, { request, publication, recognition, media });
+      if (!result.photo) throw new Error('These guest photos are unavailable. Refresh and try again.');
+      return result.photo;
+    },
     photo: async (credential: GuestPassCredential, publication: string, recognition: string, media: string): Promise<RecognitionLink> => {
       const result = await post('photo', credential, { publication, recognition, media });
       if (!result.photo) throw new Error('These guest photos are unavailable. Refresh and try again.');

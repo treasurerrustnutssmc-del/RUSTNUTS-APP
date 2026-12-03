@@ -32,6 +32,31 @@ function hasExactKeys(value: Record<string, unknown>, keys: string[]) {
   return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 
+function plainRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null ? value as Record<string, unknown> : undefined;
+}
+
+/** Parse one row from an already authorized, current ride-scoped member review response. */
+export function readGuestRideBuddyReview(value: unknown): GuestRideBuddyReview | undefined {
+  const input = plainRecord(value);
+  if (!input) return undefined;
+  const request = guestRideBuddyId(input.request);
+  const publication = guestRideBuddyId(input.publication);
+  const { status, people } = input;
+  if (!request || !publication || (status !== 'requested' && status !== 'offered' && status !== 'confirmed') ||
+    typeof input.displayName !== 'string' || typeof people !== 'number' || !Number.isSafeInteger(people) || people < 1) return undefined;
+  const displayName = input.displayName.trim();
+  if ([...displayName].length < 1 || [...displayName].length > 80) return undefined;
+  const keys = ['request', 'publication', 'status', 'displayName', 'people'];
+  const hasRecognition = Object.hasOwn(input, 'recognition');
+  const recognition = guestRideBuddyId(input.recognition);
+  if (!hasExactKeys(input, hasRecognition ? [...keys, 'recognition'] : keys) ||
+    (hasRecognition && (status === 'requested' || !recognition))) return undefined;
+  return { request, publication, status, displayName, people, ...(recognition ? { recognition } : {}) };
+}
+
 function selectedCard(pass: BuddyPass, publication: string, now: number): GuestMeetup | undefined {
   if (pass.meetup?.status !== 'joined' || guestRideBuddyId(pass.meetup.id) !== publication ||
     !Array.isArray(pass.meetups)) return undefined;
@@ -56,11 +81,9 @@ function exactRecognition(card: GuestMeetup, id: string | undefined): GuestRecog
 /** Optional input is untrusted. The base pass is already authorized and its other fields remain independent. */
 export function readGuestRideBuddy(value: unknown, pass: BuddyPass, now = Date.now()): GuestRideBuddy | undefined {
   if (pass.booking?.status !== 'reserved' || pass.eventStatus !== 'on' || pass.event?.status !== 'on' ||
-    pass.event.rideId !== pass.rideId || !(Date.parse(pass.expiresAt) > now) ||
-    !value || typeof value !== 'object') return undefined;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return undefined;
-  const input = value as Record<string, unknown>;
+    pass.event.rideId !== pass.rideId || !(Date.parse(pass.expiresAt) > now)) return undefined;
+  const input = plainRecord(value);
+  if (!input) return undefined;
   const { status } = input;
   if (status === 'ended' && hasExactKeys(input, ['status'])) return { status };
   const selection = guestRideBuddyId(input.selection);
@@ -83,6 +106,12 @@ export function readGuestRideBuddy(value: unknown, pass: BuddyPass, now = Date.n
     return { ...scope, request, status, recognition };
   }
   return undefined;
+}
+
+/** Spread this after the independently allowlisted base pass. Invalid optional data contributes no fields. */
+export function guestRideBuddyExtension(value: unknown, pass: BuddyPass, now = Date.now()): { buddy?: GuestRideBuddy } {
+  const buddy = readGuestRideBuddy(value, pass, now);
+  return buddy ? { buddy } : {};
 }
 
 /** A confirmed introduction borrows only the approved fields from its exact authorized parent card. */

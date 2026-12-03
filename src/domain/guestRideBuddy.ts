@@ -11,15 +11,23 @@ import {
 type SelectionValues = { publication: string; displayName: string; people: number };
 export type GuestRideBuddySelection = SelectionValues & { generation: string };
 
+/**
+ * The adapter supplies a fresh UUID for a material save. An identical retry keeps its generation.
+ * Undefined rejects the save; null represents leaving. Never persist the RSVP when this rejects it.
+ */
 export function guestRideBuddySelection(previous: GuestRideBuddySelection | null, next: SelectionValues | null,
-  generation: string): GuestRideBuddySelection | null {
+  generation: string): GuestRideBuddySelection | null | undefined {
   if (!next) return null;
-  const publication = guestRideBuddyId(next.publication) ?? next.publication;
+  const publication = guestRideBuddyId(next.publication);
+  if (!publication) return undefined;
   const { people } = next;
   const displayName = next.displayName.trim();
-  if (previous && publication === (guestRideBuddyId(previous.publication) ?? previous.publication) &&
+  const previousGeneration = guestRideBuddyId(previous?.generation);
+  if (previous && previousGeneration && publication === guestRideBuddyId(previous.publication) &&
     displayName === previous.displayName && people === previous.people) return previous;
-  return { publication, displayName, people, generation: guestRideBuddyId(generation) ?? generation };
+  const nextGeneration = guestRideBuddyId(generation);
+  if (!nextGeneration || nextGeneration === previousGeneration) return undefined;
+  return { publication, displayName, people, generation: nextGeneration };
 }
 
 export interface GuestRideBuddyContext {
