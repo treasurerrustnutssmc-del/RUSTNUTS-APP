@@ -17,6 +17,6 @@ Impeccable Operate: reuse existing ListRow/Stack/Small and theme colours. Show d
 - [x] Red/green tests for role-specific date cues, exact day boundaries, invalid dates, proposed/uncollected/ended states, and capability-aware return-claim copy.
 - [x] Add read-only cues to current loan rows and the My plans shortcut. All mutations stay on the existing loan screen.
 - [x] Whole app/types/lint/export, demo phone-width and navigation checks, independent review; retain native/live-backed gates.
-- [ ] Commit/push the separate checkpoint and update the handover without changing build7.
+- [x] Commit/push the separate checkpoint and update the handover without changing build7. Code checkpoint `b1ad795` is on origin; handover saved as `handover/2026-12-02/DREAM_NEXT_LOAN_REMINDERS.md` in the takeover workspace.
 
 Independent review found that a borrower can still withdraw a return claim after the owner's account is erased. The new cue must not promise receipt confirmation in this case. A real newLoan -> eraseLendingAccount -> loanView regression failed on that wording; excluding the existing remove_my_history capability from the waiting branch fixed it. Scoped rereview: no remaining findings; 29 focused tests passed. See the companion verification record.
