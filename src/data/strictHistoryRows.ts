@@ -56,7 +56,20 @@ export async function readStrictCountedRows<T extends {
 export function parseHistoryRow(value: unknown, today: string): HistoryRow {
   complete(value && typeof value === 'object' && !Array.isArray(value));
   const r = value as Record<string, unknown>;
-  complete(isAlbumId(r.id, 'live') && typeof r.happened_on === 'string' && isRealIsoDate(r.happened_on) && r.happened_on <= today && (r.precision === 'year' || r.precision === 'month' || r.precision === 'day') && typeof r.title === 'string' && r.title.trim() && [...r.title].length <= MAX_HISTORY_TITLE && (r.story === null || typeof r.story === 'string' && [...r.story].length <= MAX_HISTORY_STORY) && (r.added_by === null || isAlbumId(r.added_by, 'live')) && r.archived_at === null);
+  complete(
+    isAlbumId(r.id, 'live') &&
+      typeof r.happened_on === 'string' &&
+      isRealIsoDate(r.happened_on) &&
+      r.happened_on <= today &&
+      (r.precision === 'year' || r.precision === 'month' || r.precision === 'day') &&
+      typeof r.title === 'string' &&
+      r.title.trim() &&
+      [...r.title].length <= MAX_HISTORY_TITLE &&
+      (r.story === null ||
+        (typeof r.story === 'string' && r.story.length > 0 && [...r.story].length <= MAX_HISTORY_STORY)) &&
+      (r.added_by === null || isAlbumId(r.added_by, 'live')) &&
+      r.archived_at === null,
+  );
   return {
     id: r.id,
     happened_on: r.happened_on,
@@ -64,6 +77,6 @@ export function parseHistoryRow(value: unknown, today: string): HistoryRow {
     title: r.title,
     story: r.story,
     added_by: r.added_by,
-    archived_at: null
+    archived_at: null,
   };
 }

@@ -28,8 +28,10 @@ export function buildClubYearReport(year:number,preparedOn:string,entries:Histor
  };
 }
 export const clubYearReportKey=(report:ClubYearReport)=>JSON.stringify({...report,preparedOn:undefined});
-const escape=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const safeAsset=(value:string|null,mime:string)=>value&&(new RegExp(`^data:${mime};base64,[A-Za-z0-9+/=]+$`).test(value)||/^https?:\/\/[A-Za-z0-9.:/_%?&=+#~-]+$/.test(value))?value:null;
+export const escapeReportText=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const escape=escapeReportText;
+export const safeReportAsset=(value:string|null,mime:string)=>value&&(new RegExp(`^data:${mime};base64,[A-Za-z0-9+/=]+$`).test(value)||/^https?:\/\/[A-Za-z0-9.:/_%?&=+#~-]+$/.test(value))?value:null;
+const safeAsset=safeReportAsset;
 export function clubYearReportHtml(report:ClubYearReport,assets:ClubYearReportAssets):string{
  const logo=safeAsset(assets.logoSrc,'image/png');const font=safeAsset(assets.fontSrc,'font/ttf');
  const recorded=(name:string|null)=>name?`<p class="meta">Recorded by ${escape(name)}</p>`:'';

@@ -36,3 +36,7 @@ test('HTML escapes text, limits assets and labels omitted sections and empty rec
  const empty=clubYearReportHtml(buildClubYearReport(2025,'2026-12-03',[],[],[]),{logoSrc:null,fontSrc:null});
  assert.match(empty,/No history entries recorded for 2025/);
 });
+test('text-only report has no photo slots and preserves its original document title',()=>{
+ const html=clubYearReportHtml(buildClubYearReport(2021,'2026-12-04',[],[],[]),{logoSrc:null,fontSrc:null});
+ assert.match(html,/<title>Club year report 2021<\/title>/);assert.doesNotMatch(html,/data-yearbook-slot|data:image\/jpeg/);
+});

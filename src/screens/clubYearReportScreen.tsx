@@ -1,3 +1,4 @@
+import {ArchiveYearbookScreen} from './archiveYearbook';
 import React,{useCallback,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {AppState,Platform} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -18,13 +19,18 @@ export interface HistoryYearReportScreenProps {route:{params?:{year?:number}}}
 export function HistoryYearReportScreen({route}:HistoryYearReportScreenProps){
  const club=useClub();
  if(!club.me||!clubYearReportAllowed(club.me,club.data.positions))return <Screen><Notice>Only current history keepers can prepare a Club year report.</Notice></Screen>;
- return <ClubYearReportPreview key={`${club.mode}:${club.me.id}:${club.me.approval}:${club.me.status}:${club.today}`} member={club.me} initialYear={route.params?.year}/>;
+ return <ClubYearReportMode key={`${club.mode}:${club.me.id}:${club.me.approval}:${club.me.status}:${club.today}`} member={club.me} initialYear={route.params?.year}/>;
 }
 
+function ClubYearReportMode({member,initialYear}:{member:Member;initialYear?:number}){
+ const [yearbook,setYearbook]=useState<number|null>(null);const [lastYear,setLastYear]=useState(initialYear);
+ if(yearbook!==null)return <ArchiveYearbookScreen year={yearbook} onExit={()=>setYearbook(null)}/>;
+ return <ClubYearReportPreview member={member} initialYear={lastYear} onIllustrate={year=>{setLastYear(year);setYearbook(year);}}/>;
+}
 function previewContext(club:ReturnType<typeof useClub>,social:ReturnType<typeof useSocial>){
  let value={club,social};return {read:()=>value,update:(club:ReturnType<typeof useClub>,social:ReturnType<typeof useSocial>)=>{value={club,social};}};
 }
-function ClubYearReportPreview({member,initialYear}:{member:Member;initialYear?:number}){
+function ClubYearReportPreview({member,initialYear,onIllustrate}:{member:Member;initialYear?:number;onIllustrate:(year:number)=>void}){
  const club=useClub();const social=useSocial();const [context]=useState(()=>previewContext(club,social));
  const [authority]=useState(()=>createPlanAuthority(member.id));
  const [identity]=useState(()=>authority.capture(()=>{
@@ -70,6 +76,7 @@ function ClubYearReportPreview({member,initialYear}:{member:Member;initialYear?:
   <Body>Choose a calendar year to review its recorded stories and honours.</Body>
   <Field label="Year" value={year} keyboardType="number-pad" maxLength={4} editable={!busy} hint={`2019 to ${club.today.slice(0,4)}`} error={!validYear?'Choose a year from 2019 through the current year.':null} onChangeText={value=>{selected.current=value;setYear(value);controller.cancel();}}/>
   <Button label={report?'Refresh preview':'Preview year'} kind={report?'secondary':'primary'} busy={state.phase==='loading'} disabled={busy||!validYear} onPress={()=>void load()}/>
+  {validYear?<Button label="Illustrated yearbook" icon="images-outline" kind="secondary" disabled={busy} onPress={()=>{const chosen=clubYearReportYear(selected.current,context.read().club.today);if(chosen!==null)onIllustrate(chosen);}}/>:null}
   {state.phase==='loading'?<Notice title="Preparing preview">Reading this year’s current history entries and honours…</Notice>:null}
   {state.error?<Notice tone="danger">{state.error}</Notice>:null}
   {state.message?<Notice>{state.message}</Notice>:null}

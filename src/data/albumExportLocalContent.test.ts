@@ -1,3 +1,5 @@
+import { beginArchiveSession } from './archiveRepository';
+import type { ArchiveCursor, ArchiveSelectionRef } from '../domain/archiveMaterial';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -206,3 +208,135 @@ for (const change of ['title', 'start', 'credit', 'approval'] as const) {
     } finally { h.end(); globalThis.fetch = oldFetch; }
   });
 }
+
+test('one mounted Archive capture can visit six pages of distinct uploaders and still retire a held original', async () => {
+  accepted = baseline;
+  const refs = Array.from({ length: 126 }, (_, i) => ({
+    id: i === 0 ? media : randomUUID(),
+    author: i === 0 ? peer : randomUUID(),
+  }));
+  const byId = new Map<string, (typeof refs)[number]>(refs.map((r) => [r.id, r]));
+  const byAuthor = new Map(refs.map((r) => [r.author, r]));
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.includes('/object/info/')) {
+      const path = url.pathname.split('/chat-media/')[1],
+        photo = byAuthor.get(path.split('/')[1] as typeof peer)!;
+      return Response.json({
+        id: photo.id,
+        name: path,
+        bucket_id: 'chat-media',
+        version: 'v1',
+        size: 17,
+        content_type: 'image/jpeg',
+      });
+    }
+    if (!url.pathname.endsWith('/rpc/bookmark_source_media')) return fetchMetadata(input, init);
+    const target = JSON.parse(String(init?.body)).p_target as string,
+      photo = byId.get(target)!;
+    return Response.json({
+      id: photo.id,
+      gallery: true,
+      ride_id: null,
+      conversation_id: null,
+      message_id: null,
+      path: 'gallery/' + photo.author + '/photo.jpg',
+      kind: 'photo',
+      poster_path: null,
+      author_id: photo.author,
+      caption: 'Page',
+      created_at: now.toISOString(),
+      position: 0,
+    });
+  };
+  const h = fixture(true);
+  try {
+    await tick();
+    h.render();
+    const photos = h.chat().beginArchivePhotos(() => {}),
+      sig = new AbortController().signal;
+    const first = await photos.exact(media, sig);
+    assert.ok(first);
+    const held = await photos.inspect(first, sig);
+    assert.equal(held.bytes, 17);
+    const historyId = randomUUID(),
+      ownerVersion = randomUUID(),
+      placementVersion = randomUUID();
+    const ordered = refs.map((r) => r.id).sort();
+    const key = (id: string) => ['2021-03-17', historyId, id];
+    const session = beginArchiveSession({
+      owner: actor,
+      mode: 'live',
+      today: '2026-12-04',
+      guard: () => {},
+      changed: () => {},
+      photos,
+      open: async () => {
+        throw Error('Page browsing must not open any bytes');
+      },
+      backend: {
+        async call(name, args) {
+          if (name === 'archive_page') {
+            const after = args.p_after as ArchiveCursor | null,
+              start = after ? ordered.indexOf(after.key.at(-1) as typeof media) + 1 : 0;
+            const ids = ordered.slice(start, start + 25);
+            return {
+              rows: ids.map((galleryId) => ({
+                ref: { scope: 'entry', galleryId, historyId, ownerVersion, placementVersion },
+                key: key(galleryId),
+              })),
+              next:
+                start + ids.length < ordered.length
+                  ? { scope: 'yearbook', target: null, query: null, year: 2021, key: key(ids.at(-1)!) }
+                  : null,
+            };
+          }
+          assert.equal(name, 'archive_detail');
+          const ref = args.p_ref as ArchiveSelectionRef;
+          return {
+            ...ref,
+            caption: 'Page',
+            objectKey: JSON.stringify(['live', ref.galleryId, 17, 'image/jpeg', 'version', 'v1', null]),
+            date: null,
+            time: null,
+            photoCredit: null,
+            source: null,
+            accountKind: null,
+            account: null,
+            narrator: null,
+          };
+        },
+      },
+    });
+    let after: ArchiveCursor | null = null;
+    const pages: number[] = [];
+    do {
+      const page = await session.page({ scope: 'yearbook', target: null, year: 2021 }, after, sig);
+      pages.push(page.rows.length);
+      after = page.next;
+    } while (after);
+    assert.deepEqual(pages, [25, 25, 25, 25, 25, 1]);
+    photos.guard();
+    accepted = {
+      ...baseline,
+      members: baseline.members.map((m) => (m.id === peer ? { ...m, roadName: 'Published credit' } : m)),
+    };
+    await h.club().refresh();
+    assert.throws(photos.guard);
+    await assert.rejects(photos.acquire(first, held, sig));
+    assert.ok(
+      await h
+        .chat()
+        .beginArchivePhotos(() => {})
+        .exact(media, sig),
+    );
+    const zip = createAlbumExportLocalContent(baseline).capture(ride);
+    for (const f of refs.slice(0, 120)) zip.watchOriginal(f.author);
+    assert.throws(() => zip.watchOriginal(refs[120].author), AlbumContentChanged);
+  } finally {
+    h.end();
+    globalThis.fetch = previousFetch;
+    accepted = baseline;
+  }
+});

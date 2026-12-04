@@ -14,7 +14,7 @@ import { advanceAlbumPage, AlbumContentChanged, createAlbumCapture, type AlbumMe
 import { createAlbumExportController } from '../albumExportController';
 import { captureAlbumSource } from './albumExportSource';
 import type { PickedMedia } from '../../domain/chat';
-import { beginDemoAlbumExport, bundledAlbumPhotos } from './albumExportDemo';
+import { beginDemoAlbumExport, beginDemoArchivePhotos, bundledAlbumPhotos } from './albumExportDemo';
 import { beginLiveArchivePhotos, beginLiveAlbumExport } from './albumExportLive';
 
 const req = createRequire(import.meta.url);
@@ -794,4 +794,43 @@ test('fresh full-purpose admission runs in the installed Storage transport befor
   await assert.rejects(a.acquire(item,original,signal,async()=>{attempted++;throw Error('Selected purpose retired');}));
   assert.equal(attempted,1);
   assert.equal(f.calls.filter(c=>c.url.pathname.includes('/object/sign/')).length,0);
+});
+test('a demo Archive capture can observe more than 120 distinct uploaders and retires its held original on publication', async () => {
+  const now = new Date('2026-12-03T12:00:00Z'),
+    club = buildDemoData(now),
+    data = demoChatData(now, club.rides);
+  const member = club.members.find((m) => m.approval === 'approved' && m.status === 'full')!;
+  const seed = data.gallery!.find((g) => g.kind === 'photo')!,
+    path = 'demo/twisties.jpg';
+  data.gallery = Array.from({ length: 126 }, (_, i) => ({
+    ...seed,
+    id: 'archive-' + i,
+    rideId: null,
+    path,
+    uploadedBy: i === 0 ? member.id : 'author-' + i,
+    removedAt: null,
+  }));
+  const facts = createAlbumExportLocalContent(club),
+    local = facts.capture(null);
+  const photos = beginDemoArchivePhotos(
+    {
+      ownerId: member.id,
+      read: () => [data, club, member],
+      guard: local.guard,
+      localCredits: local,
+      bundled: { [path]: 1 },
+      picked: () => null,
+    },
+    () => {},
+  );
+  const first = await photos.exact(data.gallery[0].id, signal);
+  assert.ok(first);
+  const held = await photos.inspect(first, signal);
+  for (const g of data.gallery) assert.ok(await photos.exact(g.id, signal));
+  facts.publish({
+    ...club,
+    members: club.members.map((m) => (m.id === member.id ? { ...m, roadName: 'Changed' } : m)),
+  });
+  assert.throws(photos.guard);
+  await assert.rejects(photos.acquire(first, held, signal));
 });

@@ -29,3 +29,10 @@ test('account invalidation inside network await stops the returned page',async()
  const db=planTransport('https://fixture.invalid','fixture-key','account-a',()=>current,async()=>{current=false;return new Response('[]',{status:200,headers:{'content-type':'application/json','content-range':'*/0'}});});
  await assert.rejects(()=>clubYearReportQueryReader(db,'account-a',()=>{if(!current)throw new Error('account changed');})({table:'members',columns:'id',offset:0,limit:1}),/account changed/);
 });
+
+test('strict yearbook keeps null data distinguishable from an exact empty page',async()=>{
+ const db=planTransport('https://fixture.invalid','fixture','pin',()=>true,async()=>new Response('null',{status:200,headers:{'content-type':'application/json','content-range':'*/0'}}));
+ const query={table:'club_history' as const,columns:'id',offset:0,limit:200};
+ assert.deepEqual(await clubYearReportQueryReader(db,'pin',()=>{},{validation:'yearbook'})(query),{rows:null,count:0});
+ assert.deepEqual(await clubYearReportQueryReader(db,'pin',()=>{})(query),{rows:[],count:0});
+});

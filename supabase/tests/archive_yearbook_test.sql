@@ -1,3 +1,99 @@
+\if :{?joint_seed}
+-- These test-only rows keep their real owner and placement versions across the additive migration.
+begin;
+set local timezone='UTC';
+create schema joint_fixture;
+create table joint_fixture.seed(gallery_id uuid primary key, history_id uuid, owner_version uuid, placement_version uuid);
+insert into auth.users(id) select ('a4000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid from generate_series(1,4) i;
+insert into public.members(id,chapter_id,full_name,status,approval)
+select ( 'a4000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
+  (select id from public.chapters where (slug='west')=(i<>4) order by id limit 1),
+  case i when 1 then 'Owner Fixture' when 2 then 'Keeper Fixture' else 'Alternate Fixture' end,
+  'full',case when i in(3,4) then 'pending'::public.approval_state else 'approved' end from generate_series(1,4) i;
+insert into public.positions(member_id,chapter_id,role,started_on,acting_until,acting_why)
+select id,chapter_id,'secretary',private.club_date()-10,private.club_date(),'Synthetic acting term'
+from public.members where id='a4000000-0000-4000-8000-000000000002';
+insert into public.club_history(id,happened_on,precision,title,story,added_by)
+values('a4000000-0000-4000-8000-000000000011','2021-03-01','month','Été','Original story','a4000000-0000-4000-8000-000000000002'),
+('a4000000-0000-4000-8000-000000000012','2021-03-01','month','été','Second story',null);
+insert into public.club_honours(id,year,member_id,name,honour,note)
+values ('a4000000-0000-4000-8000-000000000021',2021,'a4000000-0000-4000-8000-000000000003','María · 道','Road|captain',E'Line.\n&');
+do $seed$
+declare g uuid; h uuid; own uuid:='a4000000-0000-4000-8000-000000000001'; keep uuid:='a4000000-0000-4000-8000-000000000002';p text;v uuid;pv uuid; cmd jsonb;
+begin
+ for i in 1..8 loop
+   g:=('a4000000-0000-4000-8000-'||lpad((30+i)::text,12,'0'))::uuid;
+   h:=('a4000000-0000-4000-8000-'||lpad((11+(i-1)%2)::text,12,'0'))::uuid;
+   p:='gallery/'||own||'/'||g||'.jpg';
+   insert into public.gallery_items(id,uploaded_by,kind,path,caption,created_at) values(g,own,'photo',p,'Joint photo '||i,'2021-03-01 04:05:06Z');
+   cmd:=jsonb_build_object('op','write','affirmed','["history","pdf"]'::jsonb,
+    'input',jsonb_build_object('date',null,'time',null,'photoCredit',null,'source',null,'accountKind','document','account','Family album',
+      'narrator',null,'rideVisible',false,'order',null,'stop',null,'historyOffer',true,'pdfAllowed',true),
+    'witness',jsonb_build_object('galleryId',g,'uploadedBy',own,'kind','photo','path',p,'postedAt','2021-03-01T04:05:06+00:00',
+       'rideId',null,'rideTitle',null,'caption','Joint photo '||i,'objectKey',format('["live","%s",%s,"image/jpeg","version","one",null]',g,current_setting('test.joint_bytes')),'stop',null));
+   perform set_config('request.jwt.claim.sub',own::text,true);set local role authenticated;
+   v:=public.archive_save(g,null,gen_random_uuid(),cmd);
+   perform set_config('request.jwt.claim.sub',keep::text,true);
+   pv:=public.archive_place(g,v,null,gen_random_uuid(),h);
+   reset role;
+   insert into joint_fixture.seed values(g,h,v,pv);
+ end loop;
+end $seed$;
+commit;
+\elif :{?joint_catalog}
+do $catalog$
+declare f regprocedure:='public.archive_yearbook_check(jsonb)'::regprocedure; b text;
+begin
+  assert (select provolatile='s' and not prosecdef and array_to_string(proconfig,' ') like '%search_path=""%' from pg_proc where oid=f);
+  assert has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute');
+  assert not has_table_privilege('authenticated','private.archive_material','select') and not has_function_privilege('authenticated','private.archive_bytes(jsonb)','execute');
+  assert has_function_privilege('authenticated','private.club_date(timestamp with time zone)','execute');
+  assert not exists (
+    select 1 from pg_proc where oid=any(array[
+      'public.archive_check(integer,jsonb)'::regprocedure,'public.archive_detail(jsonb,jsonb)'::regprocedure,
+      'private.club_date(timestamptz)'::regprocedure,'auth.uid()'::regprocedure,'private.is_any_board()'::regprocedure,
+      'private.is_approved_member()'::regprocedure,'private.is_auditor()'::regprocedure,'private.sees_board_of(uuid)'::regprocedure,
+      'private.gallery_removal_eligible()'::regprocedure,'private.can_read_gallery_item(uuid)'::regprocedure,
+      'private.archive_source_matches(jsonb,public.gallery_items)'::regprocedure]) and provolatile='v');
+  select pg_get_functiondef(f) into b;
+  assert strpos(b,'if private.club_date() is distinct from private.club_date(pg_catalog.statement_timestamp()) then')>0;
+  assert strpos(b,'return null;')<strpos(b,'allowed:=public.archive_check(');
+  assert (select count(*)=8 from joint_fixture.seed s join private.archive_material m using(gallery_id)
+    join private.archive_placement l using(gallery_id) where m.version=s.owner_version and l.version=s.placement_version and l.history_id=s.history_id);
+end $catalog$;
+begin;
+insert into public.club_history(id,happened_on,title,story)
+select ('a6000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,date '2020-03-01','T',repeat('x',1000)
+from generate_series(1,2100) i;
+insert into public.club_history(id,happened_on,title) values('a6ffffff-ffff-4fff-8fff-ffffffffffff','2020-03-01','Later unmeasured field');
+create function pg_temp.measure_yearbook_field(value text) returns integer language plpgsql immutable as $probe$
+begin
+  if value='Later unmeasured field' then raise exception 'Measured a field after the 2 MiB overflow'; end if;
+  return octet_length(value);
+end $probe$;
+create function pg_temp.unadmitted_hash(value bytea) returns bytea language plpgsql immutable as $probe$
+begin
+  raise exception 'Hashed a value before the annual edition passed size admission';
+end $probe$;
+do $clone$
+declare original text; instrumented text;
+begin
+  select prosrc into strict original from pg_proc where oid='public.archive_yearbook_check(jsonb)'::regprocedure;
+  instrumented:=replace(original,'octet_length(','pg_temp.measure_yearbook_field(');
+  assert instrumented<>original and replace(instrumented,'pg_temp.measure_yearbook_field(','octet_length(')=original;
+  instrumented:=replace(instrumented,'sha256(','pg_temp.unadmitted_hash(');
+  assert strpos(instrumented,'pg_temp.unadmitted_hash(')>0;
+  execute 'create function pg_temp.yearbook_size_probe(p_request jsonb) returns jsonb language plpgsql stable security invoker set search_path='''''||
+    ' as '||quote_literal(instrumented);
+end $clone$;
+set local role authenticated;
+set local request.jwt.claim.sub='a4000000-0000-4000-8000-000000000002';
+do $observed$
+begin
+  assert pg_temp.yearbook_size_probe(jsonb_build_object('v',1,'year',2020,'edition',repeat('0',64),'selection',repeat('0',64),'pairs','[]'::jsonb)) is null;
+end $observed$;
+rollback;
+\else
 \set ON_ERROR_STOP on
 begin;
 set local timezone='UTC';
@@ -391,4 +487,5 @@ begin
   assert not exists(select 1 from private.archive_material where gallery_id=g) and not exists(select 1 from private.archive_placement where gallery_id=g);
 end $test$;
 rollback;
+\endif
 \endif

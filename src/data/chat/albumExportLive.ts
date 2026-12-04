@@ -146,7 +146,7 @@ export function beginLiveAlbumExport(options:LiveOptions, rideId:string, screenG
 }
 export function beginLiveArchivePhotos(options: LiveOptions, screenGuard: AlbumGuard) {
   const { client, guard, physical } = livePhotoAccess(options, screenGuard, true);
-  options.localCredits?.watchArchiveActor?.(options.ownerId);
+  options.localCredits?.watchArchiveContent?.();
   const memberChecks = new WeakMap<object, Promise<void>>();
   return captureArchivePhotos({
     mode: 'live', guard, ...physical,
@@ -174,11 +174,7 @@ export function beginLiveArchivePhotos(options: LiveOptions, screenGuard: AlbumG
         title = rides[0].title;
       }
       const item = parseExactPhoto(raw, id, 'live', title);
-      if (item) {
-        validatePath(item);
-        options.localCredits?.watchOriginal(item.authorId);
-        options.localCredits?.watchArchiveRide?.(item.rideId);
-      }
+      if (item) validatePath(item);
       return item;
     },
   });

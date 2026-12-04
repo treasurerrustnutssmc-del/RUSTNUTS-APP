@@ -1,6 +1,6 @@
 # Optional personal reminders — source verification
 
-4 December 2026. D09 source is independently approved and prepared for a Git checkpoint. It is not live, and delivery is not activated. The two personal choices start Off: service tasks dated today and borrowed gear due back today. The worker uses the existing notification infrastructure with at most one account/day attempt; a successful send request is not proof of phone receipt.
+4 December 2026. D09 source is independently approved, committed and pushed at `6aa04033b6d8e6496aca54b55e777119becdf96d`, with both canonical GitHub jobs passing. It is not live, and delivery is not activated. The two personal choices start Off: service tasks dated today and borrowed gear due back today. The worker uses the existing notification infrastructure with at most one account/day attempt; a successful send request is not proof of phone receipt.
 
 | Gate | Final evidence |
 | --- | --- |
@@ -11,7 +11,7 @@
 | Final combined app | 7,617 passed;0 failed;8 existing skips;7,625 total. Final full log checkpoint-final-tests.log. This supersedes the predecessor's7,600 passes/3 failures. |
 | Types and lint | App typecheck, scoped lint with zero warnings and uncached Expo lint pass on the final source. The additional strict source/test graph has zero owned diagnostics and four unchanged transitive guestRideBuddy fixture diagnostics; frozen/current logs are byte-identical. |
 | Bundles | Demo preview and configured-live web export pass. The latter uses synthetic.invalid and a synthetic publishable key and proves compilation only. |
-| Canonical Linux CI | Pending the new exact Git checkpoint. Earlier64a CI belongs to Saved collections. |
+| Canonical Linux CI | Both jobs pass in run47284474079: App144877719565 and Database144877719241, checking mergef822e84 intoa9bea3a. App has7,617 passes/0 failures/8 skips. Database finishes ALL DATABASE CHECKS PASSED, including both actual SQL-to-worker and SQL-to-mounted-settings branches. |
 | Phone, hosted and activation | Pending release qualification. Only synthetic320/390 host evidence; no actual pixels, keyboard, screen reader or OS notification proof. No hosted migration/function, real account/token, scheduler or member release changed. |
 
 The final correction preserves B's accepted or pending directory when an older A deletion confirms, while confirmed erasure of a current A (including a new A session) retires authority. Missing or unknown member statuses fail closed. An uncertain retry names its category and intended On/Off change and reuses only its exact original command.

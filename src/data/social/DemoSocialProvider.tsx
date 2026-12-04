@@ -47,13 +47,22 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
   const [plansRevision, setPlansRevision] = useState(0);
   const currentMember = useRef(me);
   const socialRef = useRef(socialData);
-  const setSocial=(next:act.SocialData)=>{
+  const setSocial = (next: act.SocialData) => {
     const { contentReports, ...nextData } = next;
-    if(JSON.stringify(socialRef.current.history)!==JSON.stringify(nextData.history))archiveChanged();
-    socialRef.current=nextData;setSocialState(nextData);
-    if(JSON.stringify(reportHub.reports.get())!==JSON.stringify(contentReports))reportHub.reports.update(() => contentReports);
+    const previous = socialRef.current;
+    socialRef.current = nextData;
+    setSocialState(nextData);
+    if (
+      JSON.stringify(previous.history) !== JSON.stringify(nextData.history) ||
+      JSON.stringify(previous.honours) !== JSON.stringify(nextData.honours)
+    )
+      archiveChanged();
+    if (JSON.stringify(reportHub.reports.get()) !== JSON.stringify(contentReports))
+      reportHub.reports.update(() => contentReports);
   };
-  useLayoutEffect(()=>{currentMember.current=me;socialRef.current=socialData;},[me,socialData]);
+  useLayoutEffect(() => {
+    currentMember.current = me;
+  }, [me]);
   const allDemoBlocks = useContext(DemoBlockContext);
   const [lendingAuthority]=useState(createLendingLifecycle);
   useEffect(()=>()=>lendingAuthority.invalidate(),[lendingAuthority]);
@@ -97,7 +106,12 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
       const effectiveDay = () => melbourneDate(new Date().toISOString());
       const openedDay=effectiveDay(),captured=archiveLifetime.capture(projection);
       const guard=()=>{screenGuard();captured();if(effectiveDay()!==openedDay)throw new ArchiveRefused();};
-      const backend=archiveStore.bind(archiveRead,()=>socialRef.current.history,effectiveDay);
+      const backend = archiveStore.bind(
+        archiveRead,
+        () => socialRef.current.history,
+        effectiveDay,
+        () => socialRef.current,
+      );
       return beginArchiveSession({owner:me.id,today:openedDay,mode:'demo',guard,changed:archiveChanged,photos:chat.beginArchivePhotos(guard),backend,open:createAlbumExportFiles().openBytes});
     }},
     historyRead:{phase:notApproved?'unavailable':'ready',retry:()=>{}},

@@ -68,3 +68,5 @@ Root reproduced and approved a narrow LiveClubProvider extension after source in
 ## Accepted source checkpoint
 
 Tasks1–4 and the single final correction wave are independently accepted. Final full app:7,617 passes,0 failures,8 existing skips; demo and synthetic configured-live exports pass. See chosen-reminders-verification.md for exact gates and limitations. Canonical Linux CI and real hosted/device/activation qualification remain pending; release remains last.
+
+Canonical source qualification now passes at6aa0403 in run47284474079 (App144877719565 andDatabase144877719241). Both fresh/upgrade SQL-to-worker/settings bridges pass in Linux. Hosted activation, native reception and the member release remain later.

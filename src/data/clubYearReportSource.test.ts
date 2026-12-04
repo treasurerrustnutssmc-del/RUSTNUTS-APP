@@ -52,3 +52,8 @@ test('Family cannot export even if a stale board seat remains',async()=>{
  const s=setup();s.rows.members[0].status='family';
  await assert.rejects(()=>s.source.read(2025,'2026-12-03',()=>{}),/history access/);
 });
+test('strict keeper expiry uses current club day separately from the issue date',async()=>{
+ const id='00000000-0000-4000-8000-000000000001';
+ const source=createClubYearReportSource({member:{...member,id},validation:'yearbook',open:async()=>async q=>q.table==='positions'?{rows:[{id,member_id:id,chapter_id:null,role:'nec_chair',started_on:'2019-01-01',ended_on:null,acting_until:'2026-12-03',covers:null}],count:1}:q.table==='members'?{rows:[{id,approval:'approved',status:'full'}],count:1}:{rows:[],count:0}});
+ await assert.rejects(source.read(2021,'2026-12-03',()=>{},'2026-12-04'),/history access/);
+});

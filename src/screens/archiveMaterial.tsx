@@ -37,7 +37,7 @@ import {
   Button,
   Card,
   Choices,
-  ConfirmButton,
+  Row,
   Field,
   Ionicons,
   Notice,
@@ -509,8 +509,11 @@ function OwnerEditor({
     }
   }
   const change = useChange(capture, async () => ref, refresh, recheck);
-  const save = (command: ArchiveOwnerCommand) =>
-    change.send({ galleryId: id, expected: own.ownerVersion, change: randomUUID(), command });
+  const confirmation = useArchiveConfirmation(JSON.stringify([id, own.ownerVersion, change.busy]));
+  const save = (command: ArchiveOwnerCommand) => {
+    confirmation.dismiss();
+    return change.send({ galleryId: id, expected: own.ownerVersion, change: randomUUID(), command });
+  };
   const currentDraft = () => proposal(draft, today, rideId);
   const ownMode = own.state === 'bound' && !replacement ? 'bound-form' : 'selected';
   async function photoLoaded(shown: Review) {
@@ -920,8 +923,10 @@ function OwnerEditor({
                 ] as const
               ).map(([s, flag, label]) =>
                 own.controls?.[flag] ? (
-                  <ConfirmButton
+                  <ArchiveConfirm
                     key={s}
+                    intent={confirmation}
+                    current={capture.current}
                     label={label}
                     confirmLabel="Withdraw permission"
                     disabled={change.busy}
@@ -937,7 +942,9 @@ function OwnerEditor({
                   />
                 ) : null,
               )}
-              <ConfirmButton
+              <ArchiveConfirm
+                intent={confirmation}
+                current={capture.current}
                 label="Clear archive details"
                 confirmLabel="Clear words and permissions"
                 disabled={change.busy}
@@ -1115,7 +1122,7 @@ function PhotoPage({ capture, scope, target }: { capture: ArchiveCapture; scope:
                       : undefined
                   }
                 >
-                  {ref.scope === 'offer' ? <Placement capture={capture} offer={ref} send={change.send} /> : null}
+                  {ref.scope === 'offer' ? <Placement capture={capture} offer={ref} current={isExpanded} send={change.send} /> : null}
                 </ArchivePhotoFigure>
                 {ref.scope === 'offer' && ref.historyId ? (
                   <UnlinkOffer key={JSON.stringify(ref)} offer={ref} current={isExpanded} send={change.send} />
@@ -1145,7 +1152,94 @@ function PhotoPage({ capture, scope, target }: { capture: ArchiveCapture; scope:
     </Screen>
   );
 }
-/** Each arming belongs to one expanded placement. Dismissal retires the shared button instance. */
+/** The displayed confirmation and the command it can consume have one lifetime. */
+function useArchiveConfirmation(subject: string) {
+  type Arming = { label: string; subject: string };
+  const [shown, setShown] = useState<Arming | null>(null);
+  if (shown && shown.subject !== subject) setShown(null);
+  const held = useRef<Arming | null>(null);
+  const mountedSubject = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    mountedSubject.current = subject;
+    return () => {
+      mountedSubject.current = null;
+      held.current = null;
+    };
+  }, [subject]);
+  function dismiss() {
+    held.current = null;
+    setShown(null);
+  }
+  return {
+    shown: shown?.subject === subject ? shown : null,
+    dismiss,
+    arm(label: string) {
+      if (mountedSubject.current !== subject) return;
+      const next = { label, subject };
+      held.current = next;
+      setShown(next);
+    },
+    consume(arming: Arming) {
+      if (held.current !== arming || mountedSubject.current !== subject) return false;
+      dismiss();
+      return true;
+    },
+  };
+}
+function ArchiveConfirm({
+  intent,
+  current,
+  label,
+  confirmLabel,
+  confirmNote,
+  onConfirm,
+  disabled,
+}: {
+  intent: ReturnType<typeof useArchiveConfirmation>;
+  current: () => boolean;
+  label: string;
+  confirmLabel: string;
+  confirmNote: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+}) {
+  const arming = intent.shown;
+  if (disabled || arming?.label !== label)
+    return (
+      <Button
+        label={label}
+        kind="danger"
+        disabled={disabled}
+        onPress={() => {
+          if (current()) intent.arm(label);
+        }}
+      />
+    );
+  return (
+    <View style={{ gap: space.sm }}>
+      <View accessibilityLiveRegion="polite">
+        <Body strong>{confirmNote}</Body>
+      </View>
+      <Row style={{ gap: space.sm, flexWrap: 'wrap' }}>
+        <Button
+          label={confirmLabel}
+          kind="danger"
+          style={{ flexGrow: 1, flexBasis: 160 }}
+          onPress={() => {
+            if (intent.consume(arming) && current()) onConfirm();
+          }}
+        />
+        <Button
+          label="Cancel"
+          kind="quiet"
+          onPress={() => {
+            intent.consume(arming);
+          }}
+        />
+      </Row>
+    </View>
+  );
+}
 function UnlinkOffer({
   offer,
   current,
@@ -1155,58 +1249,46 @@ function UnlinkOffer({
   current: () => boolean;
   send: (command: FrozenCommand) => Promise<void>;
 }) {
-  const [generation, setGeneration] = useState(0);
-  const armed = useRef<number | null>(null);
-  useLayoutEffect(
-    () => () => {
-      armed.current = null;
-    },
-    [],
-  );
-  const armedChanged = useCallback(
-    (active: boolean) => {
-      armed.current = active ? generation : null;
-      if (!active) setGeneration((n) => n + 1);
-    },
-    [generation],
-  );
+  const intent = useArchiveConfirmation(JSON.stringify(offer));
   return (
-    <ConfirmButton
-      key={generation}
+    <ArchiveConfirm
+      intent={intent}
+      current={current}
       label="Unlink from Club History"
       confirmLabel="Unlink this photograph"
       confirmNote="Removes this entry’s link. Only the uploader can change the words or withdraw the offer."
-      onArmedChange={armedChanged}
-      onConfirm={() => {
-        if (armed.current !== generation || !current()) return;
-        armed.current = null;
+      onConfirm={() =>
         void send({
           galleryId: offer.galleryId,
           ownerVersion: offer.ownerVersion,
           expected: offer.placementVersion,
           change: randomUUID(),
           historyId: null,
-        });
-      }}
+        })
+      }
     />
   );
 }
 function Placement({
   capture,
   offer,
+  current,
   send,
 }: {
   capture: ArchiveCapture;
   offer: Offer;
+  current: () => boolean;
   send: (command: FrozenCommand) => Promise<void>;
 }) {
   const [search, setSearch] = useState<string | null>(null),
     [results, setResults] = useState<TargetPage | null>(null);
   const [query, setQuery] = useState(''),
-    [selected, setSelected] = useState<Target | null>(null),
+    [selected, setSelected] = useState<{ target: Target } | null>(null),
     [error, setError] = useState('');
   const [looking, setLooking] = useState(false);
+  const chosen = useRef<typeof selected>(null);
   const searchRequest = useRef(0);
+  const resultGeneration = searchRequest.current;
   useLayoutEffect(
     () => () => {
       searchRequest.current++;
@@ -1214,7 +1296,8 @@ function Placement({
     [],
   );
   async function find(q: string, after: ArchiveCursor | null = null) {
-    if (!capture.current()) return;
+    if (!current()) return;
+    chosen.current = null;
     const token = ++searchRequest.current;
     setLooking(true);
     setSearch(q);
@@ -1238,15 +1321,17 @@ function Placement({
       displayed.current = false;
     };
   }, []);
-  const place = (historyId: string | null) => {
-    if (displayed.current && capture.current())
-      void send({
-        galleryId: offer.galleryId,
-        ownerVersion: offer.ownerVersion,
-        expected: offer.placementVersion,
-        change: randomUUID(),
-        historyId,
-      });
+  const place = () => {
+    if (!selected || chosen.current !== selected || !displayed.current || !current()) return;
+    chosen.current = null;
+    searchRequest.current++;
+    void send({
+      galleryId: offer.galleryId,
+      ownerVersion: offer.ownerVersion,
+      expected: offer.placementVersion,
+      change: randomUUID(),
+      historyId: selected.target.id,
+    });
   };
   return (
     <>
@@ -1268,6 +1353,7 @@ function Placement({
             value={query}
             onChangeText={(value) => {
               searchRequest.current++;
+              chosen.current = null;
               setQuery(value);
               setSelected(null);
               setResults(null);
@@ -1284,7 +1370,12 @@ function Placement({
               label={target.title}
               accessibilityLabel={'Choose ' + target.title}
               kind="quiet"
-              onPress={() => setSelected(target)}
+              onPress={() => {
+                if (!current() || !displayed.current || searchRequest.current !== resultGeneration) return;
+                const choice = { target };
+                chosen.current = choice;
+                setSelected(choice);
+              }}
             />
           ))}
           {results?.next ? (
@@ -1292,11 +1383,11 @@ function Placement({
           ) : null}
           {selected ? (
             <Card>
-              <Body strong>{selected.title}</Body>
-              <Small>{'Recorded date · ' + formatAuDate(selected.happenedOn)}</Small>
+              <Body strong>{selected.target.title}</Body>
+              <Small>{'Recorded year · ' + selected.target.happenedOn.slice(0, 4)}</Small>
               <Button
-                label={(offer.historyId ? 'Change link to ' : 'Link to ') + selected.title}
-                onPress={() => place(selected.id)}
+                label={(offer.historyId ? 'Change link to ' : 'Link to ') + selected.target.title}
+                onPress={place}
               />
             </Card>
           ) : null}

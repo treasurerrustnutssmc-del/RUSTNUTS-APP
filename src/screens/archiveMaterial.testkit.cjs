@@ -320,7 +320,14 @@ async function fixture(options = {}) {
       './noticeHook': { noticeErrors: { report() {} } },
       '../theme': require('../theme.ts'),
     });
-    deps['../ui/primitives'] = deps['./primitives'] = { ...ui, ConfirmButton: realUI.ConfirmButton };
+    deps['../ui/primitives'] = deps['./primitives'] = {
+      ...ui,
+      ConfirmButton: realUI.ConfirmButton,
+      Button(props) {
+        const confirmation = /^(?:Clear archive details|Clear words and permissions|Withdraw |Unlink |Cancel$)/.test(props.label);
+        return el(confirmation ? realUI.Button : ui.Button, props);
+      },
+    };
   }
   const imageBoundary = edge('Image');
   deps['expo-image'].Image = function TestImage(props) {

@@ -1,6 +1,6 @@
 # Officer continuity verification
 
-4 December 2026. Reviewed officer continuity increment following `e8126918aafc97aafe8628bfe7978ba7849fee31`. All four task reviews and the final whole-feature correction review pass. Final combined checks and both configured web exports pass on the frozen corrected source; canonical source-matched CI follows the commit. [Approved design](../specs/2026-12-04-officer-continuity-design.md) · [Implementation plan](2026-12-04-officer-continuity-plan.md)
+4 December 2026. Reviewed officer continuity increment following `e8126918aafc97aafe8628bfe7978ba7849fee31`. All four task reviews and the final whole-feature correction review pass. Final combined checks and both configured web exports pass on the frozen corrected source; canonical App and Database CI now pass in the combined archive-foundation checkpoint `75d97e6` (run `47241880528`), which leaves the reviewed officer source unchanged. [Approved design](../specs/2026-12-04-officer-continuity-design.md) · [Implementation plan](2026-12-04-officer-continuity-plan.md)
 
 ## Local source evidence
 
@@ -38,7 +38,7 @@ Mounted hosts used 390 × 844 at standard type and 320 × 844 at 200% type. Test
 | Check | State at this verification |
 | --- | --- |
 | `npm test`, `npm run typecheck`, `npm run lint` | 7,033 passed, zero failed, zero cancelled and four skipped out of 7,037; full types and lint passed. |
-| `npm run test:db` | The unchanged database parent at `e812691` passes canonical Linux CI. A source-matched combined CI result remains pending for the new checkpoint. |
+| `npm run test:db` | The combined officer/archive-foundation checkpoint `75d97e6` passes canonical Linux App and Database CI in run `47241880528`. The reviewed officer source is unchanged in that increment. |
 | Demo web export and live-configured web export | Both passed on the final corrected source. Demo preview: 13.42 MB, 36 inlined assets. Live configuration used an invalid synthetic URL and key with dotenv disabled; compilation made no hosted calls. |
 | Independent integration review | All four task gates pass. Whole-feature review raised two Important and two Minor findings; the single correction wave and scoped rereview address all four, with no new finding. |
 

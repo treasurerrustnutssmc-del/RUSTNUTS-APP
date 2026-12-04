@@ -1012,6 +1012,27 @@ for branch in fresh upgrade; do
   PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" "${archive_args[@]}"
 done
 
+# Joint decisions require populated archive grants and a different actor/edition fixture.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on"
+  for branch in fresh upgrade; do
+    database="archive_yearbook_joint_${branch}"
+    "${PSQL[@]}" -c "create database $database" >/dev/null
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+    previous=
+    for f in "$ROOT"/supabase/migrations/*.sql; do
+      if [[ "$branch" == upgrade && "$(basename "$f")" == "20271101370000_archive_yearbook_joint_check.sql" ]]; then
+        [[ "$previous" == 20271101360000_chosen_reminders.sql ]]
+        PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" --seed-joint-predecessor
+      fi
+      "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+      previous="$(basename "$f")"
+    done
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" --joint
+  done
+)
+
 # D09 uses one clean current database and one populated at the exact pre-D09 boundary.
 (
   export PGOPTIONS="-c plpgsql.check_asserts=on"

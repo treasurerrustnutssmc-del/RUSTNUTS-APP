@@ -171,6 +171,7 @@ test('private draft reopens across uploader sessions, fresh evidence gates expli
     await t.select(t.remote.owner.id);
     await owner(t);
     await t.press('Withdraw Club History permission');
+    await t.press('Withdraw permission');
     t.remote.version = 'changed';
     await t.refresh();
     assert.ok(!t.words().includes(edited));
@@ -261,6 +262,8 @@ test('History shows founder and honours during incomplete reads, retry, and conf
         await t.press('Retry History');
         assert.ok(!t.words().includes('No recorded entries yet'));
       }
+      if (phase === 'unavailable') assert.match(t.words(), /Recorded entries are unavailable/);
+      if (phase === 'error') assert.match(t.words(), /Recorded entries couldn’t be loaded/);
       if (phase === 'ready') assert.match(t.words(), /No recorded entries yet/);
       await t.all('Choices')[0].onChange('fame');
       await t.settle();
@@ -770,6 +773,7 @@ test('previously bound stop survives reduction and a new all-off factual edit in
     await t.press('Stop 1 · Reviewed stop · fuel');
     await grant(t, ride);
     await t.press('Withdraw ride timeline permission');
+    await t.press('Withdraw permission');
     await t.refresh();
     const capture = () => t.provider.social.archive.begin(() => {});
     const ownRef = { scope: 'own' as const, galleryId: photo.id },
@@ -1478,6 +1482,155 @@ for (const transition of [
         await t.press('Open archive photo 1');
         assert.match(t.words(), /I remember the first ride/);
       }
+    } finally {
+      t.close();
+    }
+  });
+}
+for (const action of [
+  ['Clear archive details', 'Clear words and permissions'],
+  ['Withdraw ride timeline permission', 'Withdraw permission'],
+  ['Withdraw Club History permission', 'Withdraw permission'],
+  ['Withdraw PDF permission', 'Withdraw permission'],
+  ['Unlink from Club History', 'Unlink this photograph'],
+] as const)
+  for (const timing of ['same turn', 'settled']) {
+    test('cancelled archive intent ' + action[0] + ' ' + timing, async () => {
+      const t = await fixture({ realConfirm: true, width: timing === 'same turn' ? 320 : 390, web: true });
+      const unlink = action[0] === 'Unlink from Club History';
+      try {
+        await owner(t, id(6));
+        await t.choose('Account type', 'recollection');
+        await t.fill('Account', text);
+        await review(t);
+        await t.press(ride);
+        await t.press(history);
+        await t.press(pdf);
+        await t.press('Save reviewed details');
+        if (unlink) {
+          await keeper(t);
+          await link(t);
+          await t.press('Review archive photo 1');
+        }
+        const count = () =>
+          t.remote.calls.filter((c) => c.route === (unlink ? 'archive_place' : 'archive_save')).length;
+        const before = count();
+        await t.press(action[0]);
+        const confirmed = t.find(action[1]);
+        assert.equal(confirmed.accessibilityRole, 'button');
+        const yes = confirmed.onPress;
+        if (timing === 'same turn') t.find('Cancel').onPress();
+        else await t.press('Cancel');
+        yes();
+        await t.settle();
+        assert.equal(count(), before);
+        await t.press(action[0]);
+        yes();
+        await t.settle();
+        assert.equal(count(), before);
+        const current = t.find(action[1]).onPress;
+        current();
+        current();
+        await t.settle();
+        assert.equal(count(), before + 1);
+      } finally {
+        t.close();
+      }
+    });
+  }
+test('a superseded keeper target is inert while the current exact entry can be linked once', async () => {
+  const t = await fixture({
+    prepare(remote) {
+      remote.history[0].happenedOn = '2021-03-17';
+      remote.history.push({ id: id(81), title: 'Newer entry', happenedOn: '2021-04-14', archivedAt: null });
+    },
+  });
+  try {
+    await createOffer(t);
+    await keeper(t);
+    await t.press('Find a History entry');
+    await t.press('Choose Older entry');
+    const linkA = t.find('Link to Older entry').onPress;
+    await t.press('Choose Newer entry');
+    const linkB = t.find('Link to Newer entry').onPress;
+    const count = () => t.remote.calls.filter((c) => c.route === 'archive_place').length;
+    linkA();
+    await t.settle();
+    assert.equal(count(), 0);
+    linkB();
+    linkB();
+    await t.settle();
+    assert.equal(count(), 1);
+    await t.select(id(8));
+    await entry(t);
+    assert.ok(!t.control('Open archive photo 1'));
+    await entry(t, id(81));
+    assert.ok(t.control('Open archive photo 1'));
+  } finally {
+    t.close();
+  }
+});
+test('the keeper target labels the supported year for a stored partial-precision date', async () => {
+  const t = await fixture({
+    prepare(remote) {
+      Object.assign(remote.history[0], { happenedOn: '2021-03-17', precision: 'month' });
+    },
+  });
+  try {
+    await createOffer(t);
+    await keeper(t);
+    await t.press('Find a History entry');
+    await t.press('Choose Older entry');
+    assert.match(t.words(), /Recorded year · 2021/);
+    assert.doesNotMatch(t.words(), /17\/03\/2021/);
+  } finally {
+    t.close();
+  }
+});
+test('arming another owner confirmation retires the first one before React renders', async () => {
+  const t = await fixture({ realConfirm: true });
+  try {
+    await createOffer(t);
+    await t.press('Clear archive details');
+    const clear = t.find('Clear words and permissions').onPress;
+    const writes = () => t.remote.calls.filter((c) => c.route === 'archive_save').length;
+    const before = writes();
+    t.find('Withdraw Club History permission').onPress();
+    clear();
+    await t.settle();
+    assert.equal(writes(), before);
+    await t.press('Withdraw permission');
+    assert.equal(writes(), before + 1);
+  } finally {
+    t.close();
+  }
+});
+for (const replaceChoice of ['search', 'close', 'same entry again', 'page']) {
+  test('retired keeper Link after ' + replaceChoice + ' cannot write', async () => {
+    const t = await fixture({
+      prepare(remote) {
+        for (let i = 0; i < 26; i++)
+          remote.history.push({
+            id: id(500 + i),
+            happenedOn: '2021-03-17',
+            title: 'Entry ' + i,
+            archivedAt: null,
+          });
+      },
+    });
+    try {
+      await createOffer(t);
+      await keeper(t);
+      await t.press('Find a History entry');
+      await t.press('Choose Entry 0');
+      const old = t.find('Link to Entry 0').onPress;
+      if (replaceChoice === 'search') t.find('Search recorded titles').onChangeText('new search');
+      if (replaceChoice === 'close') t.find('Close photograph').onPress();
+      if (replaceChoice === 'same entry again') t.find('Choose Entry 0').onPress();
+      if (replaceChoice === 'page') t.find('More entries').onPress();
+      old();
+      await t.settle();
+      assert.equal(t.remote.calls.filter((c) => c.route === 'archive_place').length, 0);
     } finally {
       t.close();
     }

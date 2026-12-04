@@ -164,7 +164,7 @@ function demoPhysical<T extends PhysicalMedia>(options:DemoPhotoOptions,checkIte
 
 export function beginDemoArchivePhotos(options:DemoPhotoOptions, screenGuard:AlbumGuard) {
   const guard=()=>{screenGuard();options.guard();};
-  options.localCredits?.watchArchiveActor?.(options.ownerId);
+  options.localCredits?.watchArchiveContent?.();
   return captureArchivePhotos({ mode:'demo',guard,...demoPhysical(options,guard,true),async read(id,op) {
     op.guard();const [chat,club,me]=options.read();
     requireAlbum(me && me.id===options.ownerId);albumMemberStatus(me.id,{id:me.id,status:me.status,approval:me.approval});
@@ -176,7 +176,6 @@ export function beginDemoArchivePhotos(options:DemoPhotoOptions, screenGuard:Alb
     const ride=chat.gallery?.find(row=>row.id===id)?.rideId;
     const title=ride ? club.rides.find(r=>r.id===ride)?.title : null;
     const item=parseExactPhoto(raw,id,'demo',title??null);
-    if(item){options.localCredits?.watchOriginal(item.authorId);options.localCredits?.watchArchiveRide?.(item.rideId);}
     return item;
   }});
 }

@@ -14,6 +14,13 @@ const raw = (n: number) => ({
   added_by: null,
   archived_at: null
 });
+test('ordinary History enforces nullable 1–1000 code points and preserves historical partial dates',()=>{
+ for(const precision of ['year','month','day']){
+   const row={...raw(1),precision,happened_on:'2019-03-17'};
+   for(const story of [null,' ', '🏍'.repeat(1000)])assert.equal(parse({...row,story}).story,story);
+   for(const story of ['', '🏍'.repeat(1001)])assert.throws(()=>parse({...row,story}));
+ }
+});
 const parse = (v: unknown) => parseHistoryRow(v, '2026-12-04');
 const noop = () => {};
 const options = {

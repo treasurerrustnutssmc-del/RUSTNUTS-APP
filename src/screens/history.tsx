@@ -164,7 +164,7 @@ function Timeline({ keeper }: { keeper: boolean }) {
     <>
       {keeper ? <Button label="Add to the timeline" icon="add" onPress={() => navigation.navigate('EditHistoryEntry')} /> : null}
       {historyRead.phase === 'loading' ? <Small>Loading recorded entries…</Small> : historyRead.phase !== 'ready' ? <>
-        <Notice tone="warn">Recorded entries couldn’t be loaded.</Notice><Button label="Retry History" kind="secondary" onPress={historyRead.retry} />
+        <Notice tone="warn">{historyRead.phase === 'unavailable' ? 'Recorded entries are unavailable right now.' : 'Recorded entries couldn’t be loaded.'}</Notice><Button label="Retry History" kind="secondary" onPress={historyRead.retry} />
       </> : !entries.length ? <Small>No recorded entries yet.</Small> : null}
       {current > 0 ? <Button label="Previous entries" kind="secondary" onPress={() => setPage(current - 1)} /> : null}
       {years.map((y) => (

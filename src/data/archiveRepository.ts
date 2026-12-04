@@ -1,3 +1,5 @@
+import { MAX_STOP_NAME, STOP_KINDS } from '../domain/ridePlan';
+import { parseYearbookRequest, yearbookSelectionDigest } from '../domain/archiveYearbook';
 import { archiveObjectKey, cleanArchive, type ArchiveRef, type ArchiveSelectionRef, type ArchiveDetail, type ArchiveOwnDetail, type ArchiveOwnerCommand, type ArchiveCursor, type ArchivePageScope, type ArchiveSave, type ArchivePlacement, type SourceWitness, type ReviewedStop, type ArchiveStop, type ArchiveEntryDetail } from '../domain/archiveMaterial';
 import { isAlbumId, isAlbumInstant, type AlbumMode } from '../domain/albumExport';
 import { isRealIsoDate } from '../domain/dates';
@@ -69,6 +71,7 @@ export interface ArchiveSession {
   save(id: string, expected: string | null, change: string, command: ArchiveOwnerCommand, s: AbortSignal): Promise<string>;
   place(id: string, ownerVersion: string, expected: string | null, change: string, historyId: string | null, s: AbortSignal): Promise<string>;
   check(year: number, refs: readonly ArchiveSelectionRef[], s: AbortSignal): Promise<Projection<ArchiveEntryDetail>[] | null>;
+  checkYearbookEdition(year:number,edition:string,refs:readonly ArchiveSelectionRef[],s:AbortSignal): Promise<Projection<ArchiveEntryDetail>[] | null>;
   openFigure(purpose: FigurePurpose, s: AbortSignal): Promise<FigureProof | null>;
   readOfferOriginal(proof: FigureProof, s: AbortSignal, display: (input: OfferImageInput) => Promise<void>): Promise<() => Promise<void>>;
   readArchiveJpeg(proof: FigureProof, s: AbortSignal): Promise<{
@@ -157,13 +160,26 @@ function exactKeys(r: Record<string, unknown>, keys: string) {
 function parseStop(value: unknown): ReviewedStop {
   const r = record(value);
   exactKeys(r, 'rideId planVersion index name kind');
-  valid(typeof r.rideId === 'string' && r.rideId && isAlbumInstant(r.planVersion) && typeof r.index === 'number' && Number.isInteger(r.index) && r.index >= 0 && r.index < 15 && typeof r.name === 'string' && typeof r.kind === 'string');
+  valid(
+    typeof r.rideId === 'string' &&
+      r.rideId &&
+      isAlbumInstant(r.planVersion) &&
+      typeof r.index === 'number' &&
+      Number.isInteger(r.index) &&
+      r.index >= 0 &&
+      r.index < 15 &&
+      typeof r.name === 'string' &&
+      r.name.trim().length > 0 &&
+      [...r.name.trim()].length <= MAX_STOP_NAME &&
+      typeof r.kind === 'string' &&
+      STOP_KINDS.some((kind) => kind === r.kind),
+  );
   return {
     rideId: r.rideId,
     planVersion: r.planVersion,
     index: r.index,
     name: r.name,
-    kind: r.kind
+    kind: r.kind,
   };
 }
 function checkKey(key: unknown, mode: AlbumMode): asserts key is string {
@@ -395,7 +411,7 @@ export function beginArchiveSession(options: {
     }
     return (await observed(detail, s)) ? project(detail) : null;
   };
-  const readSelection = async (year: number, refs: readonly ArchiveSelectionRef[], s: AbortSignal) => {
+  const readSelection = async (year: number, refs: readonly ArchiveSelectionRef[], s: AbortSignal, edition?:string) => {
     valid(Array.isArray(refs) && refs.length <= 8 && new Set(refs.map(r => r.galleryId)).size === refs.length);
     const raw = await rpc('archive_check', {
       p_year: year,
@@ -413,6 +429,15 @@ export function beginArchiveSession(options: {
     const checked = await Promise.all(details.map(detail => observed(detail, s, batch)));
     const result = checked.filter((item): item is Observed => item !== null);
     if (result.length !== refs.length) return null;
+    if (edition !== undefined) {
+      const selection = yearbookSelectionDigest(year, details);
+      const request = parseYearbookRequest({ v: 1, year, edition, selection, pairs: refs }, mode, today);
+      valid(request);
+      const decision = await rpc('archive_yearbook_check', { p_request: request }, s);
+      if (decision === null) return null;
+      valid(same(decision, { v: 1, year, edition, selection }));
+      return result;
+    }
     const confirmed = await rpc('archive_check', {
       p_year: year,
       p_pairs: refs
@@ -616,10 +641,16 @@ export function beginArchiveSession(options: {
     detail,
     stops,
     reviewOwn,
-    async check(year, refs, s) {
-      const rows = await readSelection(year,copy(refs),s);
+    async checkYearbookEdition(year, edition, refs, s) {
+      valid(typeof edition === 'string' && /^[a-f0-9]{64}$/.test(edition));
+      const rows = await readSelection(year, copy(refs), s, edition);
       current(s);
-      return rows?.map(r => project(r.detail) as Projection<ArchiveEntryDetail>) ?? null;
+      return rows?.map((r) => project(r.detail) as Projection<ArchiveEntryDetail>) ?? null;
+    },
+    async check(year, refs, s) {
+      const rows = await readSelection(year, copy(refs), s);
+      current(s);
+      return rows?.map((r) => project(r.detail) as Projection<ArchiveEntryDetail>) ?? null;
     },
     async page(query, after, s) {
       const {

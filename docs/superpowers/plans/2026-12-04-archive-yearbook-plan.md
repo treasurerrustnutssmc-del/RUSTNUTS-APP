@@ -88,3 +88,28 @@ T3's `archivePhotoFigure.tsx` renders one expanded scoped illustration. Use T2's
 
 - [ ] Root integrates reviewed units after the officer checkpoint, runs `npm test`, `npm run test:db` (full replay, parity, upgrade and races), `npm run typecheck`, `npm run lint` and `npm run build:preview`. Independently review the combined diff, reproduce the actual demo roles and masked failure states, run Impeccable critique/audit/polish and inspect 390×844/320px/large text on the permitted demo and live-mode synthetic surfaces. Record any unavailable environment. Preserve gallery upload/retry, actual ride ZIP originals/manifest, website approval, report resolution and text-only year report compatibility. Record the reviewed officer base and run the real post-officer consumer/route suites as well as text-only and yearbook defaults. No archive migration or runtime was exercised by this design correction.
 - [ ] Reserve real-project schema/privilege/Storage version-header checks, genuine two-device revoke/refresh, iOS and Android PDF/image memory/cleanup/OS handoff, browser printing, assistive tech and approved archive/consent material for the release window. Production release and real member data stay under root's existing authorization process. Track recorded oral history/transcripts, tags, anniversary collections and annual film as remaining catalogue work.
+
+
+## Approved Task4 joint-authorization amendment (4 December)
+
+The reviewed [joint-check design](../specs/2026-12-04-archive-yearbook-joint-check-design.md) governs final illustrated-yearbook authorization. It supersedes a trailing full annual read after a grant-only check. The final operation checks the viewed annual edition and exact physically admitted selection in one authenticated statement snapshot, with the explicit statement-day, Storage and local OS cutoffs. Ordinary text and officer report behavior is unchanged. No repeated alternation of independent reads is a substitute.
+
+Task4 source round2 works in the root-prepared64a8f70 +19 accepted D09 +22 frozen Archive export, with163 protected predecessor migrations. The CLI-created additive164th file is `supabase/migrations/20271101370000_archive_yearbook_joint_check.sql`. Root extends the original22 ownership paths by `src/data/archiveRepository.ts`, `src/data/archiveRepositoryLive.ts`, `src/data/archiveRepositoryDemo.ts`, `src/data/social/DemoSocialProvider.tsx`, that new migration, `supabase/tests/archive_yearbook_test.sql`, `scripts/archive-yearbook-db.mts`, and `scripts/test-db.sh`. Exact30path before snapshot is in the SDD workspace. No prior migration, policy/helper ACL, navigation, dependencies or unrelated source is editable.
+
+- [ ] Reproduce the PDF-only withdrawal and implement the one-snapshot live decision plus synchronous accepted demo decision, exact bound digest/parsing and separate canonical wire/print order.
+- [ ] Implement the accepted social writer, statement-day refusal, strict legacy-honour validation and non-issuing size recovery exactly as the amendment; keep local guard and disposal to actual invocation.
+- [ ] Run all nine acceptance groups in the amendment: fresh164 and populated163 upgrade; independent SQL/TS vectors and bounds; real two-session commit orders/crossed states; actual SQL JSON through production backend/repository/mounted screen; historical admission/final-check races; both clock branches and real acting expiry; actual provider child/parent layout race; size thresholds/growth; legacy honour references.
+- [ ] Run focused/adjacent Task4 and officer/text regressions, strict all30files including tests, app types and scoped/Expo lint. Preserve old163 migrations/global role attributes. Root then freezes the correction for scoped independent review and owns the final full combined app/database/build qualification.
+
+All runtime acceptance, real PDF/device handoff and hosted deployment remain unverified until their actual checks run. D09 source activation and all release actions stay separate.
+
+## Task5: bounded admission before combined integration
+
+Task 5 integration prerequisite — Ruling: sole residual final R1 is real and load-bearing: full printable tuple sorting can raise SQLSTATE 53400 before opaque size refusal. The final-review single wave and scoped re-review are exhausted; carry the smallest bounded SQL admission correction into integration, with task-level proof/review. Preserve all accepted UI corrections and all163 predecessors; do not increase DB resource limits or hide errors. Cost if wrong: source rework and deferred Archive/G04 integration, no hosted impact. Final review SHA b0e699926e07555e6be9bac9d214db023c27249aa2cd029d8a89f56f118dea4e was fully read. Four allowed paths frozen in integration-size-before-hashes.json; fresh implementer owns only bounded admission and its covering SQL/digest proof.
+
+- [ ] Repair and independently verify oversized annual admission before printable text sorting/hashing, retaining original wire/digest and stable authority.
+- [ ] Refresh the exact6aa0403 combined export and the G04 migration164 predecessor only after source acceptance; run combined checks before checkpoint.
+
+## Source checkpoint acceptance
+
+Tasks1–4 and the single final correction are accepted with the sole load-bearing size finding carried into Task5 and independently closed. Task5 source repair and integration are complete. Combined app7,771pass/0fail/8existing skips; exact-final fresh164/populated163 upgrade and strict combined runner pass. Canonical CI is next; real device/hosted acceptance and release remain open. Do not interpret earlier unchecked release items as completed by source qualification.

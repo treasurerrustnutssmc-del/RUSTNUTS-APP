@@ -12,7 +12,7 @@
 
 ## Global constraints
 
-Retain `bug | idea | other`, `new | looking | done`, 1,000 body units, 60 location units, 600 reply units, five sends per rolling 24 hours, one optional photo and the existing authority. Continue using the existing RPC parameters, private bucket, roles, outbox, two member stack registrations and WebsiteApp. Preserve the current keeper audience while the Jeff-only choice is pending. Use existing theme and assets. This slice has no migration, dependency, new route or hosted changes. Root owns any PRODUCT.md or DESIGN.md updates and release scheduling.
+Retain `bug | idea | other`, `new | looking | done`, 1,000 body units, 60 location units, 600 reply units, five sends per rolling 24 hours, one optional photo and the existing authority. Continue using the existing RPC parameters, private bucket, roles, outbox, two member stack registrations and WebsiteApp. Preserve the current shared keeper audience, explicitly confirmed by Jeff on 4 December: Treasurer, National Chairman and National Secretary, with existing notification preferences. Use existing theme and assets. This slice has no migration, dependency, new route or hosted changes. Root owns any PRODUCT.md or DESIGN.md updates and release scheduling.
 
 ## Review focus
 

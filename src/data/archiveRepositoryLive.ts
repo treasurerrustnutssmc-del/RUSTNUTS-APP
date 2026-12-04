@@ -5,6 +5,34 @@ import { ArchiveWriteNotSent, ArchiveRefused, ArchiveMutationRefused, ArchiveTra
 import { HistoryUnavailable, parseHistoryRow, readStrictCountedRows } from './strictHistoryRows';
 import { toHistory } from './social/liveSocial';
 
+/** The writer emits a small JSON envelope. Fetch implementations without streams expose only text(). */
+async function readYearbookDecision(response: Response) {
+  const length = response.headers.get('content-length');
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > 1024)) throw new ArchiveTransportError();
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    const data = await response.text();
+    if (data.length > 1024 || new TextEncoder().encode(data).length > 1024) throw new ArchiveTransportError();
+    return JSON.parse(data) as unknown;
+  }
+  const bytes = new Uint8Array(1024);
+  let size = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      if (chunk.value.length > bytes.length - size) {
+        await reader.cancel();
+        throw new ArchiveTransportError();
+      }
+      bytes.set(chunk.value, size);
+      size += chunk.value.length;
+    }
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size))) as unknown;
+  } finally {
+    reader.releaseLock();
+  }
+}
 /** Pin the installed SDK's current authenticated session and the configured project for this capture. */
 export function createLiveArchiveBackend(options: LiveOptions): ArchiveBackend & {
   history(today: string, signal: AbortSignal): Promise<import('../domain/social/history').HistoryEntry[]>;
@@ -53,7 +81,8 @@ export function createLiveArchiveBackend(options: LiveOptions): ArchiveBackend &
     if (response.status !== 403) signal.throwIfAborted();
     let body: unknown;
     try {
-      body = await response.json();
+      body =
+        route === 'rpc/archive_yearbook_check' ? await readYearbookDecision(response) : await response.json();
     } catch {
       if (response.status === 403) retire();
       throw new ArchiveTransportError();
@@ -108,7 +137,21 @@ export function createLiveArchiveBackend(options: LiveOptions): ArchiveBackend &
   return {
     guard,history: readHistory,
     async call(name, args, signal) {
-      if (!['archive_detail', 'archive_page', 'archive_targets', 'archive_stops', 'archive_check', 'archive_save', 'archive_place'].includes(name)) throw new ArchiveTransportError();
+      if (
+        ![
+          'archive_detail',
+          'archive_page',
+          'archive_targets',
+          'archive_stops',
+          'archive_check',
+          'archive_yearbook_check',
+          'archive_save',
+          'archive_place',
+        ].includes(name)
+      )
+        throw new ArchiveTransportError();
+      if (name === 'archive_yearbook_check' && new TextEncoder().encode(JSON.stringify(args)).length > 8192)
+        throw new ArchiveTransportError();
       const mutation = name === 'archive_save' || name === 'archive_place';
       let dispatched = false;
       try {

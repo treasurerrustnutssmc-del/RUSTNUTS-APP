@@ -31,7 +31,7 @@ const scope = {
     ...pair
   },
   s = new AbortController().signal;
-function setup(options: { malformedLaterRow?: boolean; beforeExact?: () => Promise<void>; byteLength?: number } = {}) {
+function setup(options: { stopReply?:unknown; malformedLaterRow?: boolean; beforeExact?: () => Promise<void>; byteLength?: number } = {}) {
   let owner = 'owner',
     available = true,
     revision = 'r1',
@@ -92,6 +92,7 @@ function setup(options: { malformedLaterRow?: boolean; beforeExact?: () => Promi
   let bound = true;
   const backend: ArchiveBackend = {
     async call(name, args) {
+      if(name==='archive_stops')return options.stopReply;
       if(name==='archive_page')return {rows:[{ref:scope,key:['gallery']}],next:{scope:'entry',target:'entry',year:null,query:null,key:['gallery']}};
       if (name === 'archive_check') {
         if (options.malformedLaterRow) return [refRow(), { ...refRow(), galleryId: 'second', caption: 42 }];
@@ -403,4 +404,37 @@ test('ordinary offer proof exceeding the verified per-file limit cannot sign or 
   assert.ok(proof);
   await assert.rejects(session.readOfferOriginal(proof, s, async () => assert.fail('Oversized original was opened')));
   assert.deepEqual(f.counts(), [0, 0]);
+});
+test('stop replies require a bounded nonblank name and an existing ride-plan kind', async () => {
+  const stop = {
+    rideId: 'ride',
+    planVersion: '2025-01-01T00:00:00Z',
+    index: 0,
+    name: '🏍'.repeat(60),
+    kind: 'regroup',
+  };
+  assert.equal(
+    (
+      await setup({ stopReply: [stop] })
+        .begin()
+        .stops('gallery', s)
+    )[0].name,
+    stop.name,
+  );
+  const padded = { ...stop, name: ' ' + stop.name + ' ' };
+  assert.equal(
+    (
+      await setup({ stopReply: [padded] })
+        .begin()
+        .stops('gallery', s)
+    )[0].name,
+    padded.name,
+  );
+  for (const patch of [{ name: '' }, { name: '  ' }, { name: '🏍'.repeat(61) }, { kind: 'imaginary' }]) {
+    await assert.rejects(
+      setup({ stopReply: [{ ...stop, ...patch }] })
+        .begin()
+        .stops('gallery', s),
+    );
+  }
 });
