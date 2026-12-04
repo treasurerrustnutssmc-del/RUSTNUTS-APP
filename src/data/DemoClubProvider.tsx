@@ -8,6 +8,7 @@ import { createChosenRemindersDemo } from './chosenRemindersDemo';
 import { ChosenRemindersDemoContext } from './chosenRemindersContext';
 import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
 import { useLendingHub } from './lending/LendingHub';
+import { ClubAssetSource, createAssetSource, useClubAssetsHub } from './clubAssets/ClubAssetsHub';
 import { useLostPropertyHub } from './lostPropertyHub';
 import { DEFAULT_PREFS } from '../domain/notifications';
 import { createDemoGuestPass } from './guestEventPassDemo';
@@ -51,6 +52,7 @@ import { createOfficerPractice, OfficerPracticeContext } from './officerPractice
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
+  const assets = useClubAssetsHub();
   const [reminders] = useState(() => createChosenRemindersDemo({newId:Crypto.randomUUID,now:()=>demoSession.now().toISOString()}));
   const lostProperty = useLostPropertyHub();
   const [maintenance] = useState(() => createMaintenanceDemoStore({
@@ -70,7 +72,11 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const reviewing = appMode.reviewing();
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
   const [homeSafe] = useState(() => createDemoHomeSafeLifetime(raw.members.find(m => m.id === meId) ?? null, raw.members));
+  useLayoutEffect(() => homeSafe.onErase(id => assets?.erase('demo', id)), [homeSafe, assets]);
   const [guestPassSource] = useState(() => createDemoGuestPassSource(raw));
+  const [assetSource] = useState(() => ({ ...createAssetSource(), read: guestPassSource.read,
+    trusted: () => true, blocks: lending.demoBlocks }));
+  useLayoutEffect(() => guestPassSource.subscribe(() => assetSource.publish(guestPassSource.read())), [assetSource, guestPassSource]);
   const [preferences] = useState(() => new Map<string, NotificationPrefs>());
   const [charitySession] = useState(() => ({ generation: 0, sourceGeneration: 0, ended: false }));
   const [charityRuntime] = useState(() => {
@@ -573,11 +579,11 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
 
   return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>
     <HubBedWaitlistDemoContext.Provider value={waitlist}><AlbumExportLocalContent.Provider value={albumContent.capture}>
-      <CharityPlaceWaitRuntime.Provider value={charityRuntime}>
+      <ClubAssetSource.Provider value={assetSource}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>
         <OfficerPracticeContext.Provider value={practice.context}><ChosenRemindersDemoContext.Provider value={reminders}>
           {children}
         </ChosenRemindersDemoContext.Provider></OfficerPracticeContext.Provider>
-      </CharityPlaceWaitRuntime.Provider>
+      </CharityPlaceWaitRuntime.Provider></ClubAssetSource.Provider>
     </AlbumExportLocalContent.Provider></HubBedWaitlistDemoContext.Provider>
   </DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

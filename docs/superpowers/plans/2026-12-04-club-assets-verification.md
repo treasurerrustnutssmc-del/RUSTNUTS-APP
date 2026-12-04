@@ -1,0 +1,42 @@
+# Club equipment: build evidence
+
+4 December 2026. **Partial feature: backend and providers independently accepted; member/operator screens are being built.** This is not a hosted migration or member release. The accepted implementation is being composed on source checkpoint `628da104cc756382e87f04b01cfc1b2eeca026b3` in the existing isolated combined export. The accepted backend and provider units span 33 source paths or changes, including migration `20271101380000_club_assets.sql`. The repository source chain contains 165 migrations; this does not describe the hosted database.
+
+## Accepted behavior and independent review
+
+Tasks 1–3 cover the scoped register contract, explicit custody and receipt lifecycle, transactional erasure, service schedules and due cues, work records and private costs, and the Rusty Bus adapter. The Bus retains its original booking, key, reading and cost behavior. No real Honda Grom or other club asset has been registered. The fixtures are fictional.
+
+Task2's two correction rounds closed deletion-marker, failed-cleanup and receipt-priority issues. Task3's original review found numeric request identity and decision-clock policy issues; both were fixed. A correction review caught the missing final read-publication guard. Round2 restored checks after the original projection and any erasure recovery projection; the reviewer verified a second change withholds the result and a later fresh read can succeed. SPEC and QUALITY pass for that correction. Final review digest: `f9ad18fe1f613f206a461440f8d092bb78c6ece46a9ce30318e70de02fe83051`. Final author report digest: `467187fcaaab04f801638a95f041c8dce2f3fafdced1d36771f7ce9abc306410`.
+
+The accepted migration165 digest is `9c06ce0d1362a5466ea5bfaf7e39ac0d9371b94010f982f11da5350169d0b89b`. After review, root refreshed the runtime base to the complete D09 settings and final Archive164 (`c76eeac589decd89e0a9a1f8e71ef789ea52f4cc7e880ad3206ec7e1dfe3a076`). All four shared G04 parent files matched the current committed source; the 22 accepted paths copied without a source merge. Earlier 164 migrations were not edited.
+
+## Combined backend qualification
+
+On that refreshed source, root ran:
+
+| Check | Observed result |
+| --- | --- |
+| `npm test` | 7,880 pass, 0 fail, 8 existing skips; 7,888 total |
+| `npm run typecheck` | Pass |
+| `expo lint --no-cache`, CI mode | Pass |
+| Fresh native PostgreSQL17.12, all165 migrations and feature SQL | Pass |
+| Actual two-connection custody/service/erasure cases | 46 observed `pg_blocking_pids` waits; cold role, private cost and legacy Bus projections pass |
+| Populated predecessor164 →165 | Three existing Bus booking states, keys/readings/protected costs and four G03 loans preserved; post-upgrade legacy and erasure checks pass |
+| Canonical generated SQL/demo cases | 2,165 agree, including refusal messages |
+
+The disposable successful databases are `club_assets_1204_integrated_fresh_593087086200`, `club_assets_1204_integrated_upgrade_593087086200` and `club_assets_1204_integrated_parity_593087086200`. Evidence and exact commands are recorded in the isolated plan workspace's `backend-integration-database.json` and `backend-integration-evidence-v2/commands.json`. The first invocation used a name outside the concurrency harness's existing admitted prefix. It stopped before the race fixture; root corrected the invocation and preserved that attempt's logs. No production source change followed from that harness admission failure.
+
+## Accepted provider integration
+
+Task4 is independently accepted after two correction rounds. Its47mounted cases and140covering cases (including those47), types and lint pass. The shared contract now rejects U+0000 while preserving supplementary Unicode, and existing whitespace-only cleanup is complete. Final author report SHA010fc9561ec5fa758399b8ddca55e16d24fe23a65d85d25dcba87543e6075db6; final independent review SHAeb76da16c43c25204422ea422e10561f18cd4a4a60cea9a2fb085f07cb3d0c7d, SPEC/QUALITY PASS. The provider retires observed-erasure evidence, keeps results in the initiating account, gates private outcomes on current operator proof, preserves known refusals during failed rereads and requires actual register publication for fresh registrations. The47case source has not inherited the earlier full-suite count; root is separately checking the combined candidate.
+
+## Remaining work
+
+Task5 adds the member/operator equipment routes, explicit handover and service journeys, and the Bus service shortcut. Task6 runs the final integrated checks, broad independent feature review and Clubhalla handover. Full canonical Linux CI is still pending for the new G04 checkpoint. Existing Archive/D09 CI proves their own prior source, not this extension.
+
+Actual browser/CDP control remains stopped after the earlier automatic URL review rejection. Therefore the planned genuine browser journey, physical phone, accessibility and hosted checks remain unevidenced. Node fixtures or SQL checks must not be described as those checks passing. Native builds, any live inventory or migrations, activation and store/member release remain in the final release phase.
+
+
+## Combined foundation candidate
+
+Root composed33accepted G04paths and4accepted G06pure paths onto628da104 in the main candidate checkout, then ran the full current app suite:7954pass/0fail/4skips outof7958, with types/lint passing. All37source hashes still match the reviewed inputs after testing. The main checkout has the adjacent website clone, so four website consistency checks that skipped in the isolated exports executed and passed here. The remaining skips are three optional PostgreSQL bridges and unavailable ffprobe; exact checks are recorded in the local checkpoint log. This candidate has165source migrations and excludes all unreviewed U05SQL166 and Task5screen changes. Canonical Linux CI follows the source checkpoint; no hosted/physical qualification is inferred.

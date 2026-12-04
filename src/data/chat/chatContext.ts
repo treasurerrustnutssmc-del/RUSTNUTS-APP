@@ -129,6 +129,8 @@ export interface ChatContextValue {
   ready: boolean;
   list: ChatSummary[];
   unreadTotal: number;
+  /** Current live outgoing-block evidence for a private club equipment read. */
+  captureAssetBlockEvidence?: () => () => boolean;
   /** The members I've blocked. */
   blocks: Block[];
   /** Messages I've reported that the board hasn't dealt with yet: hidden from me (member content rules). */

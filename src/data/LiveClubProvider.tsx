@@ -4,6 +4,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLendingHub } from './lending/LendingHub';
+import { ClubAssetSource, createAssetSource, useClubAssetsHub } from './clubAssets/ClubAssetsHub';
 import { useLostPropertyHub } from './lostPropertyHub';
 import { randomUUID } from 'expo-crypto';
 import { CharityPlaceWaitRuntime } from './charityPlaceWaitContext';
@@ -154,10 +155,16 @@ const ok = <T extends { error: { message?: string; code?: string } | null }>(r: 
 
 export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
+  const assets = useClubAssetsHub();
   const lostProperty = useLostPropertyHub();
   const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
   const [albumContent] = useState(() => createAlbumExportLocalContent(EMPTY_DATA));
-  const [homeSafe] = useState(() => createLiveHomeSafeLifetime(accountAuthStorage().sessionIdentity));
+  const [homeSafe] = useState(() => {
+    const lifetime = createLiveHomeSafeLifetime(accountAuthStorage().sessionIdentity);
+    // An already dispatched deletion may settle after this source unmounts.
+    lifetime.onErase(id => assets?.erase('live', id));
+    return lifetime;
+  });
   const [reminderDirectory] = useState(createChosenLiveDirectory);
   useLayoutEffect(() => {
     // Confirmed erasure retires the erased member's current identity, including a later login for that member.
@@ -186,6 +193,11 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const showing = useRef<string | null>(null);
   const currentUser = useRef<string | null>(null);
   const charitySource = useRef({ data: EMPTY_DATA, owner: null as string | null, generation: 0 });
+  const assetTrust = useRef({ valid: false, token: null as string | null });
+  const [assetSource] = useState(() => ({ ...createAssetSource(),
+    read: () => charitySource.current.owner === currentUser.current ? charitySource.current.data : EMPTY_DATA,
+    trusted: () => assetTrust.current.valid && charitySource.current.owner === currentUser.current,
+    token: () => assetTrust.current.token }));
   const [charityRuntime] = useState(() => ({
     read: () => charitySource.current.owner === currentUser.current ? charitySource.current.data : EMPTY_DATA,
     source: () => charitySource.current.generation,
@@ -195,13 +207,14 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   // The two functional updates below affect only document bodies or notification preferences.
   const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
     if (typeof next !== 'function') {
+      assetSource.publish(next);
       continuityChanges.publish();
       albumContent.publish(next);
       charitySource.current = { data: next, owner: uid, generation: charitySource.current.generation + 1 };
       homeSafe.publishDirectory(next.members, uid);
     }
     setRaw(next);
-  }, [albumContent, homeSafe, continuityChanges]);
+  }, [albumContent, homeSafe, continuityChanges, assetSource]);
   const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
@@ -211,6 +224,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     const prefs = completePrefs(saved.data.notificationPrefs);
     knownPrefs.current = prefs;
     loadedOn.current = melbourneDate(saved.savedAt);
+    assetTrust.current.valid = false;
     setData({ ...saved.data, notificationPrefs: prefs }, uid);
     setLoadedFor(uid);
     showing.current = uid;
@@ -257,6 +271,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       fresh.documentVersions = (fresh.documentVersions ?? []).map((v) =>
         v.body === null && loadedBodies[v.id] !== undefined ? { ...v, body: loadedBodies[v.id] } : v,
       );
+      assetTrust.current.valid = true;
       loadedOn.current = loadedDay;
       setData(fresh, uid);
       acceptReminders(fresh.members.find(member => member.id === uid) ?? null);
@@ -275,10 +290,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
         if (ticket !== latest.current) return true;
         if (saved) showSaved(uid, saved);
       }
+      assetTrust.current.valid = false;
+      assetSource.retire();
       setLoadError(friendlyError(e as { message?: string }).message);
       return false;
     }
-  }, [showSaved, setData, reminderDirectory]);
+  }, [showSaved, setData, reminderDirectory, assetSource]);
 
   // Follow the sign-in state, and load whatever this person is allowed to see.
   useEffect(() => {
@@ -308,7 +325,10 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
 
     db.auth.getSession().then(async ({ data: s, error }) => {
       if (!startupCurrent(startupGeneration)) return;
-      if (initialRevision === storage.sessionIdentity.revision()) storage.observeAuthSession(error ? null : s.session);
+      if (initialRevision === storage.sessionIdentity.revision()) {
+        assetTrust.current.token = error ? null : s.session?.access_token ?? null;
+        storage.observeAuthSession(error ? null : s.session);
+      }
       if (!error && s.session) homeSafe.session(s.session.user.id);
       // Lane E: offline. With no signal and a login that has run out, open as the person whose copy
       // is on the phone, on that copy, until signal comes back.
@@ -325,7 +345,11 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     });
     const { data: sub } = db.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
-      if (event !== 'INITIAL_SESSION' || initialRevision === storage.sessionIdentity.revision()) storage.observeAuthSession(session);
+      if (event !== 'INITIAL_SESSION' || initialRevision === storage.sessionIdentity.revision()) {
+        const token = session?.access_token ?? null;
+        if (assetTrust.current.token !== token) { assetTrust.current.token = token; assetSource.retire(); }
+        storage.observeAuthSession(session);
+      }
       homeSafe.session(session?.user.id ?? null);
       if (event === 'INITIAL_SESSION') return;
       // Lane E: offline. A renewed login matters only when signal is back after opening on the saved copy.
@@ -356,7 +380,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       authGeneration.current++;
       sub.subscription.unsubscribe();
     };
-  }, [reload, showSaved, forget, homeSafe]);
+  }, [reload, showSaved, forget, homeSafe, assetSource]);
 
   // Acting roles: a stint of the viewer's that has ended since the rows on screen were loaded (at
   // midnight with the app open, or before a copy saved on the phone was opened) changes what they may
@@ -1812,7 +1836,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
 
   return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>
     <ChosenLiveDirectory.Provider value={reminderDirectory}><LiveOfficerContinuityChanges.Provider value={continuityChanges.observation}>
-      <AlbumExportLocalContent.Provider value={albumContent.capture}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider></AlbumExportLocalContent.Provider>
+      <ClubAssetSource.Provider value={assetSource}><AlbumExportLocalContent.Provider value={albumContent.capture}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider></AlbumExportLocalContent.Provider></ClubAssetSource.Provider>
     </LiveOfficerContinuityChanges.Provider></ChosenLiveDirectory.Provider>
   </LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }

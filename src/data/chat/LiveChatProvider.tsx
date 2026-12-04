@@ -149,6 +149,16 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   // Receipts require current list and block evidence. The auxiliary ordinary-chat cache may outlive a row.
   const receiptListRead = useRef<ReceiptChatRead<Conversation[]>>({ started: 0, published: 0 });
   const receiptBlockRead = useRef<ReceiptChatRead<Block[]>>({ started: 0, published: 0 });
+  const assetBlocks = useRef({ serial: 0, revision: 0, signature: null as string | null, current: (): boolean => false });
+  const [, showAssetBlocks] = useState(0);
+  const acceptAssetBlocks = useCallback((serial: number, guard: () => boolean, rows: Block[] | null) => {
+    const field = assetBlocks.current;
+    if (serial < field.serial || !guard()) return;
+    const signature = rows === null ? null : JSON.stringify(rows);
+    const changed = signature !== field.signature || !field.current();
+    field.serial = serial; field.signature = signature; field.current = guard;
+    if (changed) { field.revision++; showAssetBlocks(field.revision); }
+  }, []);
   const openChats = useRef(new Map<string, number>());
   const listed = useRef(new Map<string, string | null>());
   const urls = useRef(new Map<string, { url: Promise<string>; until: number }>());
@@ -243,14 +253,17 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     const read = receiptBlockRead.current;
     const serial = ++read.started;
     const receiptCurrent = captureHomeSafe();
+    const identity = lifetime.captureIdentity();
+    const assetCurrent = () => mounted.current && identity();
     const { data, error } = await db().from('member_blocks').select('blocker_id, blocked_id');
-    if (error) throw friendlyError(error);
+    if (error) { acceptAssetBlocks(serial, assetCurrent, null); throw friendlyError(error); }
     const rows = (data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id }))
       .sort((a: Block, b: Block) => a.blockerId.localeCompare(b.blockerId) || a.blockedId.localeCompare(b.blockedId));
+    acceptAssetBlocks(serial, assetCurrent, data ? rows : null);
     if (data) publishReceiptChatRead(read, serial, receiptCurrent, rows);
     const before = accepted.current;
     if (JSON.stringify(rows) !== JSON.stringify(before.blocks)) publishVisibility({ ...before, blocks: rows }, true);
-  }, [captureHomeSafe, publishVisibility]);
+  }, [captureHomeSafe, publishVisibility, lifetime, acceptAssetBlocks]);
 
   const publishMessages = useCallback((chatId: string, incoming: Message[]) => {
     const before = accepted.current, previous = before.pages[chatId] ?? [];
@@ -614,6 +627,10 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     homeSafe,
     beginAlbumExport: (rideId, screenGuard) => beginLiveAlbumExport(photoOptions(rideId), rideId, screenGuard),
     beginArchivePhotos: screenGuard => beginLiveArchivePhotos(photoOptions(null), screenGuard),
+    captureAssetBlockEvidence: () => {
+      const field = assetBlocks.current, revision = field.revision;
+      return () => field.revision === revision && field.signature !== null && field.current();
+    },
     resolveReceiptChat: item => {
       const list = receiptListRead.current.evidence;
       const blocks = receiptBlockRead.current.evidence;
@@ -726,8 +743,9 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       await loadMyReports();
     },
     setBlock: async (memberId, blocked) => {
-      const current = captureHomeSafe();
+      const current = captureHomeSafe(), identity = lifetime.captureIdentity();
       await rpc('set_block', { p_member: memberId, p_blocked: blocked });
+      acceptAssetBlocks(++receiptBlockRead.current.started, () => mounted.current && identity(), null);
       albumContent.retire();
       if (current()) {
         // Reads that began before the accepted mutation cannot re-authorize a receipt link.

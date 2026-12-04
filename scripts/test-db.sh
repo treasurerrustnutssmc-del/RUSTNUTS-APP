@@ -1060,4 +1060,33 @@ done
   done
 )
 
+# G04 upgrade compares a populated predecessor and role-bound legacy reads in the same psql session.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on" PGCLIENTENCODING=UTF8
+  database=club_assets_service_1204_upgrade
+  slot="$ROOT/supabase/migrations/20271101380000_club_assets.sql"
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for migration in "$ROOT"/supabase/migrations/*.sql; do
+    [[ "$migration" < "$slot" ]] || break
+    "${PSQL[@]}" -d "$database" -f "$migration" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" \
+    -f "$ROOT/supabase/tests/club_assets_upgrade_before.sql" -f "$slot" -f "$ROOT/supabase/tests/club_assets_upgrade_after.sql"
+)
+
+# G04 custody, read privacy, receipt recovery and observed transaction interleavings on a full fresh chain.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on" PGCLIENTENCODING=UTF8
+  database=club_assets_1204_fresh
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for migration in "$ROOT"/supabase/migrations/*.sql; do
+    "${PSQL[@]}" -d "$database" -f "$migration" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/club_assets_test.sql"
+  PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/test-club-assets-concurrency.mjs" "$database"
+)
+
 echo 'ALL DATABASE CHECKS PASSED'

@@ -4,6 +4,7 @@
 
 // Stage 4
 import { createHash } from 'node:crypto';
+import { clubAssetCaseSetup, clubAssetCaseCall, clubAssetParityFunction } from '../src/data/clubAssetsParity.testkit';
 import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
 import { maintenanceCostsCaseSetup, maintenanceCostsParityFunctions } from '../src/data/maintenanceCostsSqlParity.testkit';
 import { maintenanceAttachmentsCaseSetup, maintenanceAttachmentsCaseCall, maintenanceAttachmentsParityFunctions } from '../src/data/maintenanceAttachmentsSqlParity.testkit';
@@ -808,6 +809,7 @@ const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
+  if ((c.action === 'clubAssetCustody' || c.action === 'clubAssetService')) return clubAssetCaseCall(c);
   if (String(c.action).startsWith('chosenReminder')) return 'pg_temp.d09_case()';
   if (String(c.action).startsWith('savedCollection')) return savedCollectionCaseCall(c, { q });
   if (String(c.action).startsWith('myRideJobs')) return myRideJobsCaseCall(c, { id, q });
@@ -1638,6 +1640,7 @@ begin
   if public.informal_plan(p_id) is null then raise exception 'That catch-up is unavailable.'; end if;
 end $$;`);
 sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
+sql(clubAssetParityFunction);
 sql(maintenanceParityFunctions);
 sql(maintenanceCostsParityFunctions);
 sql(maintenanceAttachmentsParityFunctions);
@@ -1662,6 +1665,7 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
+  if ((c.action === 'clubAssetCustody' || c.action === 'clubAssetService')) clubAssetCaseSetup(c).forEach(sql);
   if (String(c.action).startsWith('chosenReminder')) chosenSetup(c);
   if (String(c.action).startsWith('savedCollection')) savedCollectionCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('myRideJobs')) myRideJobsCaseSetup(c, { id, q }).forEach(sql);

@@ -53,6 +53,7 @@ import { availabilityParityAnswer } from './availabilityParity.testkit';
 import { rideJobsParityAnswer } from './rideJobsParity.testkit';
 import { quietChatHoursParityAnswer } from './quietChatHoursParity.testkit';
 import { savedCollectionAnswer } from './savedCollectionsParity.testkit';
+import { clubAssetAnswer } from './clubAssetsParity.testkit';
 import { chosenReminderAnswer } from './chosenRemindersParity.testkit';
 import { charityPlaceWaitAnswer } from './charityPlaceWaitParity.testkit';
 import { hubBedWaitlistAnswer } from './hubBedWaitlistParity.testkit';
@@ -794,6 +795,7 @@ export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
     { prefix: 'rideJobs', answer: rideJobsParityAnswer },
     { prefix: 'quietHours', answer: quietChatHoursParityAnswer },
     { prefix: 'savedCollection', answer: savedCollectionAnswer },
+    { prefix: 'clubAsset', answer: (c: ParityCase, data: ClubData, today: string) => clubAssetAnswer(c, data, today, fixture.blocks ?? []) },
     { prefix: 'chosenReminder', answer: chosenReminderAnswer },
   ].find(({ prefix }) => action.startsWith(prefix));
   if (!adapter) return demoAnswer(c);

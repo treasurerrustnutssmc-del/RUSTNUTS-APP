@@ -1,6 +1,6 @@
 # Archive and yearbook verification
 
-4 December 2026. Source tasks1–5 are independently accepted, including the illustrated output and the bounded annual-size integration repair. The combined6aa0403 app-source passes7,771tests/0failures/8existing skips, types, lint and both web exports. Exact-final fresh164 and populated163→164 database/mounted proofs pass. Canonical combined GitHub qualification is pending for this checkpoint. Physical devices, real PDF/browser output and hosted migration/delivery remain release gates.
+4 December 2026. Source tasks1–5 are independently accepted, including the illustrated output and the bounded annual-size integration repair. The combined6aa0403 app-source passes7,771tests/0failures/8existing skips, types, lint and both web exports. Exact-final fresh164 and populated163→164 database/mounted proofs pass. Both canonical App and Database jobs pass for628da104cc756382e87f04b01cfc1b2eeca026b3 in run47293888265. Physical devices, real PDF/browser output and hosted migration/delivery remain release gates.
 
 ## Foundation evidence
 
@@ -69,3 +69,7 @@ The prepared6aa0403 plus41Archive-path app-source combination passes7,771 tests 
 The sole final residual R1 is closed by independent integration review e797026f29c71419c4ba58be40a1b33c7a10060c413854b9c60ec74233971d5e. Migration164 SHA c76eeac589decd89e0a9a1f8e71ef789ea52f4cc7e880ad3206ec7e1dfe3a076 admits annual printable bytes before tuple materialization/hashing while retaining the stable invoker snapshot, exact digests, RLS and grant checks. Independent review reproduced the1500-entry/4096-byte repeated recorder on repairedSQL, which returned opaque null under4MiB with0default-budget temp blocks, and verified exact/+1Unicode, both10000-entry families, legacy/hidden names and empty/null boundaries. Author69focused assertions and fresh/upgrade realSQL→mounted, crossed-state, clock and blocking evidence pass. The combined final runner strict check has0diagnostics.
 
 Root verified and overlaid41accepted source paths, preserving the completedD09 navigation/settings/worker and concurrentG04 foundation. Earlier historical failures above are superseded only where explicitly stated. Main has164source migration files; this is not a statement about hosted migrations. No library, native dependency, schedule or actual delivery was changed by this integration.
+
+## Canonical checkpoint qualification
+
+[Checks47293888265](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47293888265) passed for628da104cc756382e87f04b01cfc1b2eeca026b3, on actualmerge970b0bd454e641cabcb63013266f47001925b157 intoa9bea3af9b08cc161763698fa48a6527582748d2. App job144908594314 reports7,771pass/0fail/8skips outof7,779. Database job144908594719 finishesALL DATABASE CHECKS PASSED at08:12:19UTC on4December. Bothfresh/upgrade branches execute finalSQL size refusal, genuineSQL→backend→mounted yearbook (1handoff,4refusals each), plus unchangedD09 realSQL→worker sixdestination andtwo-device settings conflict journeys. Hosted/native/output receiver andactivation remain unqualified.

@@ -17,6 +17,8 @@ import { MaintenanceAttachmentsLifetimeProvider, MaintenanceAttachmentsProvider 
 import { LendingHubProvider } from './src/data/lending/LendingHub';
 import { LostPropertyHubProvider } from './src/data/lostPropertyHub';
 import { LendingProvider } from './src/data/lending/LendingProvider';
+import { ClubAssetsHubProvider } from './src/data/clubAssets/ClubAssetsHub';
+import { ClubAssetsProvider } from './src/data/clubAssets/ClubAssetsProvider';
 import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 // Stage 7: social extras
 import { SocialProvider } from './src/data/social/SocialProvider';
@@ -119,7 +121,7 @@ export default function App() {
           {/* Stage 7: social extras */}
           <SocialProvider>
             <LendingProvider>
-            <MemberBookmarksProvider>
+            <ClubAssetsProvider><MemberBookmarksProvider>
               <BikeMaintenanceProvider>
                 <MaintenanceAttachmentsProvider>
                 <MaintenanceCostsProvider>
@@ -129,7 +131,7 @@ export default function App() {
                 </MaintenanceCostsProvider>
                 </MaintenanceAttachmentsProvider>
               </BikeMaintenanceProvider>
-            </MemberBookmarksProvider>
+            </MemberBookmarksProvider></ClubAssetsProvider>
             </LendingProvider>
           </SocialProvider>
         </RideVoiceProvider>
@@ -145,7 +147,7 @@ export default function App() {
     </ClubProvider>
   ) : null;
   return (
-    <LendingHubProvider><LostPropertyHubProvider><SafeAreaProvider style={{ backgroundColor: colors.ink }}>
+    <LendingHubProvider><LostPropertyHubProvider><ClubAssetsHubProvider><SafeAreaProvider style={{ backgroundColor: colors.ink }}>
       <StatusBar style="light" />
       {content && IN_PREVIEW_PAGE ? (
         <SafeAreaInsetsContext.Provider value={NO_INSETS}>{content}</SafeAreaInsetsContext.Provider>
@@ -156,6 +158,6 @@ export default function App() {
           <ActivityIndicator color={colors.redText} />
         </View>
       )}
-    </SafeAreaProvider></LostPropertyHubProvider></LendingHubProvider>
+    </SafeAreaProvider></ClubAssetsHubProvider></LostPropertyHubProvider></LendingHubProvider>
   );
 }
