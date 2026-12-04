@@ -210,14 +210,17 @@ export function knowledgeSource(
 }
 
 const unavailablePort=async():Promise<never>=>{throw new Error('The knowledge shelf is unavailable.');};
-const unavailableSource=knowledgeSource(()=>null,()=>0,()=>()=>({
-  assertCurrent:()=>assertKnowledgeCurrent(false),searchKnowledge:unavailablePort,openKnowledgeDocument:unavailablePort,openKnowledgeEntry:unavailablePort,
-  resolveKnowledgeFile:unavailablePort,reviewKnowledgeReport:unavailablePort,runKnowledgeCommand:unavailablePort,
-  readKnowledgeQueue:unavailablePort,signBoardPath:unavailablePort,
-}));
+// Intentional placeholder for Club hosts that have no knowledge reader.
+export function createUnavailableKnowledgeSource():KnowledgeSource {
+  return knowledgeSource(()=>null,()=>0,()=>()=>({
+    assertCurrent:()=>assertKnowledgeCurrent(false),searchKnowledge:unavailablePort,openKnowledgeDocument:unavailablePort,openKnowledgeEntry:unavailablePort,
+    resolveKnowledgeFile:unavailablePort,reviewKnowledgeReport:unavailablePort,runKnowledgeCommand:unavailablePort,
+    readKnowledgeQueue:unavailablePort,signBoardPath:unavailablePort,
+  }));
+}
 
 // Each published render has a separate guard. Replaced sources, block lists and unmounted providers invalidate captured handlers.
-export function useKnowledgeBinding(source: KnowledgeSource=unavailableSource, demo?: KnowledgeDemoReaders, blockRevision?: string): KnowledgeShelf {
+export function useKnowledgeBinding(source: KnowledgeSource, demo?: KnowledgeDemoReaders, blockRevision?: string): KnowledgeShelf {
   const revision=useSyncExternalStore(source.subscribe,source.revision,source.revision);
   const binding=useMemo(()=>({source,blockRevision}),[source,blockRevision]);
   const committed=useRef<typeof binding|null>(null);

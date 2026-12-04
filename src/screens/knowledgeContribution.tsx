@@ -54,7 +54,7 @@ function Form({entry,author,current}:{entry:KnowledgeEntryDetail|null; author:st
   const choice=useRef<{draft:KnowledgeDraft;submitted:boolean}|null>(null);
   const prepare=()=>{
     if (!current() || choice.current) return;
-    const sourceDate = date ? parseAuDate(date) : null;
+    const sourceDate = date ? parseAuDate(date)?.padStart(10,'0') ?? null : null;
     const draft = validateKnowledgeDraft(kind==='tip'?{kind,title,note}:{kind,title,note,sourceLabel:source,url:url.trim(),sourceDate});
     if (!draft.valid || (kind==='reference' && date && !sourceDate) || (entry && (!explanation.trim() || Array.from(explanation.trim()).length>240))) {
       setError('Check the title and note, any reference details, and your correction explanation.');return;

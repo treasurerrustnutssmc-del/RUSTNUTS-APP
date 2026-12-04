@@ -367,19 +367,20 @@ function KnowledgeDocument({id,version,navigation}:{id:string;version:string;nav
   const [problem,setProblem]=useState('');
   const load=useCallback((a:KnowledgeAttempt)=>a.openKnowledgeDocument(id,version),[id,version]);
   const {state,current,read}=useKnowledgeRead(load);
+  const versionChoice=useRef(0);
   if (state.status!=='ready') return <ReadStatus status={state.status} retry={state.status==='checking'?undefined:read} />;
   const model=state.value, selected=model.selected, publisher=access.allowed ? model.publisher : null;
   const target=model.versions.find(v=>v.id===model.banner?.targetId);
-  const check=async(permit:(m:KnowledgeDocumentDetail)=>boolean, next=version) => {
-    if (!current()) return null;
-    const a=life.begin();
+  const check=async(permit:(m:KnowledgeDocumentDetail)=>boolean, next=version, chosen=current) => {
+    if (!chosen()) return null;
+    const a=life.begin(chosen);
     try {
       const result=await a.openKnowledgeDocument(id,next);
-      if (!current()) return null;
-      if (result.status==='ready' && permit(result.value)) return current;
+      if (!chosen()) return null;
+      if (result.status==='ready' && permit(result.value)) return chosen;
       if (result.status==='club_day_changed') setProblem('The club day changed. Refresh to check again.');
       else read();
-    } catch {if(current())read();} finally {a.discard();}
+    } catch {if(chosen())read();} finally {a.discard();}
     return null;
   };
   const navigate=async(allowed:(m:KnowledgeDocumentDetail)=>boolean, go:()=>void)=>{
@@ -388,7 +389,9 @@ function KnowledgeDocument({id,version,navigation}:{id:string;version:string;nav
     if(guard?.() && access.current())go();
   };
   const choose=async(next:string)=>{
-    const guard=await check(m=>m.selected.id===next,next);
+    if(!current())return;
+    const choice=++versionChoice.current;
+    const guard=await check(m=>m.selected.id===next,next,()=>current() && versionChoice.current===choice);
     if(guard?.())navigation.setParams({version:next});
   };
   const command=async(operation:'sign'|'review')=>{

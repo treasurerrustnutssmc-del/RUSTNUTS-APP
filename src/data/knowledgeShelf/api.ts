@@ -173,6 +173,8 @@ export function decodeDocument(raw: unknown, docId: string, versionId: string): 
     if(d.publisher!==null){
       const p=object(d.publisher);exact(p,'currentVersionId reviewDueOn reviewStatus asked signed canPublish canRecordApproval canReview canShowSignoffs');
       check(p.currentVersionId===d.inForceId && count(p.asked) && count(p.signed) && p.signed<=p.asked && (d.asksSignOff||p.asked===0));
+      check(d.signStatus!=='signed' || p.signed>0);
+      check(d.signStatus!=='unsigned' || p.signed<p.asked);
       check(p.canPublish===true && p.canRecordApproval===(selected.approvedOn===null && d.state!=='superseded') &&
         p.canReview===(current!==undefined&&d.reviewMonths!==null) && p.canShowSignoffs===d.asksSignOff);
       check(p.canReview ? day(p.reviewDueOn) : p.reviewDueOn===null);

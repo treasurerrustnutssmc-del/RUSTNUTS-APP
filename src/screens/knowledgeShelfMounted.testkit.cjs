@@ -180,6 +180,7 @@ async function mounted(options,work) {
   const calls=[],oldFetch=global.fetch;
   const actor=bridge?.members.find(m=>m.fixtureRole===role || m.roadName?.toLowerCase()===role);
   const port=bridge?.[role==='reader'?'member':role], token=signedBearer(actor);
+  let expectedToken=token,sessionSubscription;
   h.native.Platform.OS=platform;h.native.AppState.currentState='active';document.visibilityState='visible';
   width=options.width??390;
   initial={routes:[{name:start,params}],index:0};
@@ -189,7 +190,8 @@ async function mounted(options,work) {
     const name=url.pathname.includes('/storage/v1/')?'storage-sign':url.pathname.split('/').pop(),args=init.body?JSON.parse(init.body):{};
     const bearer=new Headers(init.headers).get('Authorization');
     if(name.startsWith('knowledge_shelf_')||name==='content_reports_v2'||name==='storage-sign'){
-      assert.equal(bearer,'Bearer '+(token??mount.session.access_token));
+      assert.ok(expectedToken,'A checked fetch requires a current fixture session');
+      assert.equal(bearer,'Bearer '+expectedToken);
       assert.equal(init.method,'POST');
     }
     calls.push({name,args,bearer});
@@ -226,6 +228,8 @@ async function mounted(options,work) {
     el(direct?React.Fragment:MemberBookmarksProvider,null,show?el(Navigator):null)))));}
   try{
     mount=await h.mount({demo,screen:false,memberId:actor?.id,token,loadGate:options.loadGate??(async()=>{}),extra:Tree});
+    expectedToken=token??mount.session.access_token;
+    sessionSubscription=dbHost.supabase().auth.onAuthStateChange((_event,session)=>{expectedToken=session?.access_token;}).data.subscription;
     await mount.flush();
     if(options.signedOut){mount.authEvent(null);await mount.flush();}
     if(demo){const officer=mount.club().data.members.find(m=>m.roadName==='Jester')??mount.club().data.members.find(m=>m.status==='full'&&m.approval==='approved');
@@ -236,7 +240,7 @@ async function mounted(options,work) {
     async function open(name,parameters){await act(()=>stackNavigation.navigate(name,parameters));}
     await flush();await work({calls,mount,act,flush,open,press:label=>act(button(label)),back:()=>act(()=>stackNavigation.goBack()),
       field:(label,value)=>act(()=>field(label).onChangeText(value)),source:()=>mount.club().knowledgeShelfSource});
-  }finally{mount?.end();global.fetch=oldFetch;liveData.loadClub=loadDirectory;dbHost.supabase=oldRpc;h.native.Platform.OS='web';}
+  }finally{sessionSubscription?.unsubscribe();mount?.end();global.fetch=oldFetch;liveData.loadClub=loadDirectory;dbHost.supabase=oldRpc;h.native.Platform.OS='web';}
 }
 async function navigationCases(){
   await mounted({},async v=>{
@@ -454,11 +458,15 @@ async function reportCases(){
     return fallback();
   };
   await mounted({direct:true,start:'KnowledgeReport',params:{reportId:ids.report},reply},async v=>{
-    assert.match(text(),/Reported revision 1 · Current revision 1/);assert.match(text(),/https:\/\/example.org/);assert.equal(ruleStatus('Open reference'),false);
+    const dismissalScope='Dismissing closes all open reports about this entry. The entry stays up.';
+    const checkDismissalScope=()=>{assert.ok(text().includes(dismissalScope));
+      const control=[...nodes.values()].find(n=>n.kind==='Pressable' && words(n)==='Dismiss report');
+      assert.equal(control?.props.accessibilityLabel,'Dismiss report. '+dismissalScope);};
+    checkDismissalScope();assert.match(text(),/Reported revision 1 · Current revision 1/);assert.match(text(),/https:\/\/example.org/);assert.equal(ruleStatus('Open reference'),false);
     await v.press('Remove entry');const stale=button('Confirm removal');revision=2;await v.act(stale);
     assert.equal(v.calls.filter(c=>c.name==='knowledge_shelf_command').length,0);
     assert.match(text(),/Current revision 2/);active=false;await v.act(()=>v.source().retire());
-    assert.match(text(),/Entry unavailable/);assert.equal(ruleStatus('Dismiss report'),true);assert.equal(ruleStatus('Remove entry'),false);
+    checkDismissalScope();assert.match(text(),/Entry unavailable/);assert.equal(ruleStatus('Dismiss report'),true);assert.equal(ruleStatus('Remove entry'),false);
     visible=false;await v.act(()=>v.source().retire());assert.equal(ruleStatus('Dismiss report'),false);
   });
 }
@@ -853,7 +861,7 @@ function roadDirectory(data){
 }
 async function restrictedLibrary(v){
   await v.press('Browse the Knowledge shelf');
-  const library=[...nodes.values()].find(n=>n.kind==='Pressable' && n.props.accessibilityRole==='button' && words(n)==='Club documents');
+  const library=[...nodes.values()].find(n=>n.kind==='Pressable' && n.props.accessibilityRole==='button' && words(n)==='Open the Club documents library');
   assert.ok(library);await v.act(library.props.onPress);assert.equal(routeName,'Documents');
 }
 async function readGuide(v){
@@ -1148,7 +1156,140 @@ async function runKnowledgeShelfMountedClock(bridge) {
   });
 }
 module.exports={runKnowledgeShelfMounted,runKnowledgeShelfMountedClock};
+async function daySearchRecovery(retire){
+  const actor='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const rows=Array.from({length:20},(_,i)=>({kind:'tip',entryId:'46000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+    revision:1,title:'Needle '+i,authorLabel:'Member',sharedAt:at,correctedAt:null}));
+  let rollover=false;const requests=[];
+  const reply=(name,args,fallback)=>{
+    if(name!=='knowledge_shelf_page')return fallback();
+    const q=args.p_request;requests.push(q);if(rollover)return {status:'club_day_changed'};
+    const match=q.scope==='mine' && q.kind==='tip' && q.query==='needle';
+    const digest=require('node:crypto').createHash('sha256').update(['ks1',actor,q.scope,q.query,q.kind].map(v=>Buffer.byteLength(v)+':'+v).join('')).digest('hex');
+    return ready({scope:q.scope,kind:q.kind,query:q.query,clubDay:fixture.clubDay,canReadBoardFiles:false,
+      rows:match?rows:[],nextCursor:match?'ks1|'+digest+'|'+at+'|2|'+Buffer.from(rows[19].entryId).toString('hex'):null});
+  };
+  await mounted({direct:true,start:'KnowledgeShelf',reply},async v=>{
+    await v.press('Your contributions');await v.press('Member tips');await v.field('Find','needle');await v.press('Find');
+    assert.match(text(),/Needle 19/);await v.field('Find','unsubmitted words');
+    const before=requests.length;rollover=true;await v.press('More');
+    assert.equal(requests.length,before+2);assert.ok(requests.at(-1).cursor);assert.match(text(),/The club day changed/);
+    rollover=false;
+    if(retire==='source'){await v.act(()=>v.source().retire());assert.ok(ruleStatus('Refresh'));assert.equal(requests.length,before+2);}
+    if(retire==='session'){
+      const member=v.mount.club().me.id, prior=v.calls.filter(c=>c.name==='knowledge_shelf_page').at(-1).bearer;
+      await v.act(()=>{v.mount.authEvent(null);v.mount.authEvent(member);});
+      assert.notEqual(v.calls.filter(c=>c.name==='knowledge_shelf_page').at(-1).bearer,prior);
+      assert.equal(v.mount.club().me.id,member);
+    }
+    await v.press('Refresh');const q=requests.at(-1);
+    if(retire)assert.ok(requests.slice(before+2).every(request=>request.query==='' && request.scope==='shelf'));
+    assert.deepEqual([q.scope,q.kind,q.query,q.cursor],retire?['shelf','all','',null]:['mine','tip','needle',null]);
+    assert.equal(field('Find').value,retire?'':'needle');assert.doesNotMatch(text(),/unsubmitted words/);
+    if(!retire)assert.match(text(),/Needle 19/);
+  });
+}
+
+async function introducedShelf(agreed){
+  const profile={approval:'approved',status:'introduced',postingRulesAcceptedOn:agreed?'2026-09-01':null};
+  await mounted({start:agreed?'WhoCanHelp':'PostingRulesGate',profile},async v=>{
+    await v.press(agreed?'Knowledge shelf':'Browse the Knowledge shelf');assert.equal(routeName,'KnowledgeShelf');
+    assert.equal(v.calls.filter(c=>c.name==='knowledge_shelf_page').length,1);assert.match(text(),/The policy/);
+    assert.equal(ruleStatus('Share a tip or reference'),agreed);
+    assert.equal([...nodes.values()].filter(n=>n.kind==='Pressable' && (n.props.accessibilityLabel||words(n))==='Club documents').length,1);
+    await v.press('Open the Club documents library');assert.equal(routeName,'Documents');
+  });
+}
+async function versionSelection(firstReply,staleDay=false){
+  const third=ids.file;
+  const versions=[{...sourceVersions[0],id:third,number:3,label:'Third revision'}, {...sourceVersions[0],label:'Second revision'}, {...sourceVersions[1],label:'First revision'}];
+  function model(id) {
+    const v=versions.find(x=>x.id===id), latest=versions[0], r=readerModel(inForce,false).value;
+    r.selected={...r.selected,...v,body:'Words for '+v.label};
+    r.versions=versions.map(x=>({...x,state:x.id===inForce?'in_force':'awaiting'}));
+    r.state=id===inForce?'in_force':'awaiting';r.canSign=id===inForce;
+    r.banner=id===third?null:{kind:'newer',targetId:latest.id,state:'awaiting'};
+    return ready(r);
+  }
+
+  const held=new Map([[awaiting,blocker()],[third,blocker()]]),started=[];
+  const reply=async(name,args,fallback)=>{
+    if(name!=='knowledge_shelf_document')return fallback();
+    const id=args.p_version,hold=held.get(id);
+    if(hold && !started.includes(id)){started.push(id);await hold.promise;}
+    return staleDay && id===awaiting?{status:'club_day_changed'}:model(id);
+  };
+  await mounted({start:'Document',params:{id:readerDocument,version:inForce,source:'knowledge'},reply},async v=>{
+    const list=pressLike('Second revision'),banner=button('Read Third revision');
+    const earlierFirst=firstReply==='earlier';
+    const [first,last]=earlierFirst?[list,banner]:[banner,list];
+    const [firstId,lastId]=earlierFirst?[awaiting,third]:[third,awaiting];
+    try {
+      h.flushSync(()=>{void first();});await v.flush();h.flushSync(()=>{void last();});await v.flush();
+      assert.deepEqual(started,[firstId,lastId]);
+      held.get(earlierFirst?firstId:lastId).resolve();await v.flush();
+      if(earlierFirst){assert.match(text(),/Words for First revision/);assert.equal(snapshot.routes[snapshot.index].params.version,inForce);
+        assert.equal(v.calls.filter(c=>c.name==='knowledge_shelf_document').length,3,'A superseded answer cannot reload or consume a day retry');}
+      held.get(earlierFirst?lastId:firstId).resolve();await v.flush();
+      assert.equal(snapshot.routes[snapshot.index].params.version,lastId);
+      assert.ok(text().includes(earlierFirst?'Words for Third revision':'Words for Second revision'));
+      assert.doesNotMatch(text(),/The club day changed/);
+    }finally{for(const gate of held.values())gate.resolve();}
+  });
+}
+async function referenceSiblingCase(fails,action){
+  const owner=action==='withdraw',gate=blocker();
+  let pendingRead=false,entered=false,opened=0;
+  assign=()=>{opened++;if(fails)throw Error('Fixture assignment failed');};
+  const reply=async(name,args,fallback)=>{
+    if(name!=='knowledge_shelf_entry')return fallback();
+    if(pendingRead){pendingRead=false;entered=true;await gate.promise;}
+    return owner?ownerEntry():fallback();
+  };
+  await mounted({direct:true,start:'KnowledgeEntry',params:exactEntry,reply},async v=>{
+    const correct=owner?button('Correct'):null,open=button('Open reference');
+    const auth=dbHost.supabase().auth,original=auth.getSession;let holdSession=false;
+    auth.getSession=async function(...args){if(holdSession){holdSession=false;entered=true;await gate.promise;}return original.apply(this,args);};
+    try{
+      if(owner)await v.press('Withdraw');
+      const oldAction=button(owner?'Yes, withdraw':'Incorrect or out of date');
+      if(owner)pendingRead=true;else holdSession=true;
+      h.flushSync(()=>{void oldAction();});await v.flush();assert.ok(entered);
+      await v.act(open);assert.equal(opened,1);assert.match(text(),fails?/Couldn’t load/:/Checking/);
+      gate.resolve();await v.flush();await v.act(oldAction);if(correct)await v.act(correct);
+      assert.equal(routeName,'KnowledgeEntry');assert.equal(writes(v).length,0);assert.doesNotMatch(text(),/Check chain slack/);
+      if(fails)await v.press('Retry');else await v.act(()=>page.dispatchEvent(new Event('pageshow')));
+      assert.match(text(),/Check chain slack/);await v.act(oldAction);if(correct)await v.act(correct);
+      assert.equal(routeName,'KnowledgeEntry');assert.equal(writes(v).length,0);
+      if(owner){await v.press('Correct');assert.equal(routeName,'KnowledgeContribution');}
+      else{await v.press('Incorrect or out of date');assert.equal(writes(v).length,1);}
+    }finally{gate.resolve();auth.getSession=original;}
+  });
+}
+async function historicalReference(){
+  await mounted({direct:true,start:'KnowledgeContribution'},async v=>{
+    await v.press('Member reference');await v.field('Title','Old notes');await v.field('Source or publisher','Club archive');
+    await v.field('HTTPS link','https://example.org/archive');
+    await v.field('Source dated (optional)','31/02/0999');await v.press('Review before sharing');
+    assert.match(text(),/Check the title/);assert.equal(ruleStatus('Share with members'),false);
+    await v.field('Source dated (optional)','05/12/0999');await v.press('Review before sharing');
+    assert.ok(text().includes('Source dated 05/12/0999'));await v.press('Share with members');
+    assert.equal(writes(v).length,1);assert.equal(writes(v)[0].draft.sourceDate,'0999-12-05');
+  });
+}
+
 const tests={
+  'day-search':()=>daySearchRecovery(false),'day-search-retired':()=>daySearchRecovery('source'),
+  'day-search-session':()=>daySearchRecovery('session'),
+  'introduced-agreed':()=>introducedShelf(true),
+  'introduced-consent':()=>introducedShelf(false),
+  'version-earlier':()=>versionSelection('earlier'),
+  'version-newest':()=>versionSelection('newest'),
+  'version-stale-day':()=>versionSelection('earlier',true),
+  'sibling-success':()=>referenceSiblingCase(false,'withdraw'),
+  'sibling-failure':()=>referenceSiblingCase(true,'withdraw'),
+  'sibling-report':()=>referenceSiblingCase(true,'report'),
+  'historical-reference':historicalReference,
   'day-reader-recheck':()=>readerDayAuthority(false), 'day-reader-command':()=>readerDayAuthority(true),
   'cancel-session':cancelledRemovalSession,
   'cancel-sent-applied':()=>cancelledRemovalAfterDispatch('applied'),

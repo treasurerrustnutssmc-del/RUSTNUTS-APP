@@ -10,6 +10,7 @@ import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumE
 import { buildDemoData } from './demoData';
 import { createAppMode } from './appMode';
 import { createGuardedAuthStorage } from './guardedAuthStorage';
+import { createUnavailableKnowledgeSource } from './knowledgeShelf/controller';
 
 const req = createRequire(import.meta.url);
 const { createRoot } = req('react-dom/client');
@@ -255,6 +256,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 type RemoteRead = (route: string, args: Record<string, unknown>, uri: URL) => Promise<Response | undefined>;
 function mountLive() {
   live = true;
+  const knowledgeShelfSource = createUnavailableKnowledgeSource();
   const prior = globalThis.fetch;
   const club = buildDemoData(now);
   const owners = [actor, peer].map((id, i) => ({ ...club.members.find(m => m.id === (i ? 'm-spanner' : 'm-torque'))!, id }));
@@ -340,7 +342,7 @@ function mountLive() {
   };
   function Club({ children }: { children?: React.ReactNode }) {
     const me = concealed ? null : owners.find(o => o.id === owner) ?? null;
-    return el(ClubContext.Provider, { value: { me, data: club, isDemo: false, today: '2026-12-04' } as ClubContextValue },
+    return el(ClubContext.Provider, { value: { me, data: club, isDemo: false, today: '2026-12-04', knowledgeShelfSource } as ClubContextValue },
       el(LiveHomeSafeLifetime.Provider, { value: lifetime }, el(AlbumExportLocalContent.Provider, { value: album.capture }, children)));
   }
   const h = mount(Club);

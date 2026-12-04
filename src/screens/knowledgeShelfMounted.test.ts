@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 for (const scenario of [
+  'introduced-agreed', 'introduced-consent', 'version-earlier', 'version-newest', 'version-stale-day', 'sibling-success', 'sibling-failure', 'sibling-report', 'historical-reference',
+  'day-search', 'day-search-retired', 'day-search-session',
   'navigation', 'documents', 'shelf', 'entries', 'restart', 'reports', 'queue', 'demo',
   'handoff-web', 'handoff-ios', 'handoff-android', 'android-lookup-blur', 'android-return',
   'owner-worker', 'queue-survivor', 'cancel-removal', 'cancel-delayed', 'cancel-session',

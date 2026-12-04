@@ -11,6 +11,7 @@ const ready = (value: unknown) => ({status:'ready',value});
 const page = (rows: unknown[]) => ready({scope:q.scope,kind:q.kind,query:'',clubDay:fixtures.clubDay,canReadBoardFiles:true,rows,nextCursor:null});
 const id = randomUUID;
 const kit = () => req('./provider.testkit.cjs');
+test('publisher signoff totals agree with the viewer’s own status',()=>kit().publisherSignoffTotals());
 
 test('actual live decoder accepts all four document kinds and rejects mixed-invalid pages atomically', () => {
   const {decodePage}=req('./api');

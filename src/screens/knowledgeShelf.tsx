@@ -5,6 +5,7 @@ import { useClub } from '../data/ClubStore';
 import { KNOWLEDGE_READ_DAY, KNOWLEDGE_UNCONFIRMED, KNOWLEDGE_WRITE_DAY, type KnowledgeAttempt } from '../data/knowledgeShelf/controller';
 import { dispatchKnowledgeHandoff } from '../data/knowledgeShelf/handoff';
 import { useSocial } from '../data/social/socialContext';
+import { isApprovedMember } from '../domain/access';
 import { formatAuDate } from '../domain/dates';
 import { KIND_LABELS, stateLabel } from '../domain/documents';
 import { KNOWLEDGE_CONCERNS, KNOWLEDGE_KIND_LABELS, type KnowledgeClientCommandResult, type KnowledgeCommand, type KnowledgeEntryRead, type KnowledgeRead, type KnowledgeRow, type KnowledgeSearchInput } from '../domain/knowledgeShelf';
@@ -17,14 +18,15 @@ import { Body, Button, Card, ConfirmButton, Field, H1, Notice, Screen, Small, St
 import { melbourneDate } from '../domain/rides';
 
 type DayStatus = 'club_day_changed' | 'write_day';
+type SubmittedSearch = Pick<KnowledgeSearchInput,'scope'|'kind'|'query'>;
 
 /** Observe only completed source checks. Ordinary rows in a partial moderation queue retain their own authority. */
-function observeShelfDay(port:KnowledgeAttempt, expire:(status:DayStatus)=>void):KnowledgeAttempt {
+function observeShelfDay(port:KnowledgeAttempt, expire:(status:DayStatus, search?:SubmittedSearch)=>void):KnowledgeAttempt {
   let disposed=false;
-  async function observe<T extends string | {status:string}>(result:Promise<T>, status:DayStatus='club_day_changed'):Promise<T> {
+  async function observe<T extends string | {status:string}>(result:Promise<T>, status:DayStatus='club_day_changed', search?:SubmittedSearch):Promise<T> {
     try {
       const value=await result;
-      if(!disposed && typeof value!=='string' && value.status==='club_day_changed')expire(status);
+      if(!disposed && typeof value!=='string' && value.status==='club_day_changed')expire(status,search);
       return value;
     } catch(error) {
       if(!disposed && error instanceof Error && error.message===KNOWLEDGE_READ_DAY)expire('club_day_changed');
@@ -33,7 +35,7 @@ function observeShelfDay(port:KnowledgeAttempt, expire:(status:DayStatus)=>void)
   }
   return {
     ...port,
-    searchKnowledge:input=>observe(port.searchKnowledge(input)),
+    searchKnowledge:input=>observe(port.searchKnowledge(input),'club_day_changed',input),
     openKnowledgeDocument:(id,version)=>observe(port.openKnowledgeDocument(id,version)),
     openKnowledgeEntry:(id,revision)=>observe(port.openKnowledgeEntry(id,revision)),
     reviewKnowledgeReport:id=>observe(port.reviewKnowledgeReport(id)),
@@ -46,6 +48,7 @@ function observeShelfDay(port:KnowledgeAttempt, expire:(status:DayStatus)=>void)
   };
 }
 interface Lifetime {
+  recoveredSearch?:SubmittedSearch;
   current(): boolean;
   begin(stillChosen?:()=>boolean): KnowledgeAttempt;
   refresh(): void;
@@ -64,12 +67,13 @@ function visible() {
 }
 
 /** Remount all private state, including forms and armed buttons, on a new source or focus lifetime. */
-export function KnowledgeGate({ identity, children }: { identity: string; children: React.ReactNode }) {
+export function KnowledgeGate({ identity, children, recoverShelfSearch=false }: { identity: string; children: React.ReactNode; recoverShelfSearch?:boolean }) {
   const { knowledgeShelf } = useSocial();
   const { me, knowledgeShelfSource, mode } = useClub();
   const navigation = useNavigation<RootScreen<'Document'>['navigation']>();
   const focused = useIsFocused();
-  const [snapshot,setSnapshot] = useState(() => ({epoch:0,routeGeneration:0,visible:visible()}));
+  const [snapshot,setSnapshot] = useState<{epoch:number;routeGeneration:number;visible:boolean;search?:SubmittedSearch}>(() => ({epoch:0,routeGeneration:0,visible:visible()}));
+  const daySearch=useRef<SubmittedSearch|undefined>(undefined);
   const epoch = snapshot.epoch;
   const [dayHold,setDayHold]=useState<{status:DayStatus}|null>(null);
   const heldDay=useRef<typeof dayHold>(null);
@@ -78,15 +82,17 @@ export function KnowledgeGate({ identity, children }: { identity: string; childr
   const showing = useRef(true);
   const routeGeneration = useRef(0);
   const host = useRef<React.ComponentRef<typeof View>>(null);
-  const refresh = useCallback(() => {
+  const renew = useCallback((search?:SubmittedSearch) => {
+    daySearch.current=undefined;
     serial.current++;
     const node = host.current as (React.ComponentRef<typeof View> & {style?:{visibility:string}}) | null;
     if (node?.style) node.style.visibility = 'hidden';
     else node?.setNativeProps?.({ style: { opacity: 0 } });
-    setSnapshot({epoch:serial.current,routeGeneration:routeGeneration.current,visible:showing.current && visible()});
+    setSnapshot({epoch:serial.current,routeGeneration:routeGeneration.current,visible:showing.current && visible(),search});
   }, []);
+  const refresh=useCallback(()=>renew(),[renew]);
   useLayoutEffect(() => {
-    const invalidate = () => { routeGeneration.current++; serial.current++; };
+    const invalidate = () => { daySearch.current=undefined;routeGeneration.current++; serial.current++; };
     const retireRoute = () => { routeGeneration.current++; refresh(); };
     const blur = navigation.addListener('blur', retireRoute);
     const focus = navigation.addListener('focus', retireRoute);
@@ -124,15 +130,17 @@ export function KnowledgeGate({ identity, children }: { identity: string; childr
     const routeCurrent = () => heldDay.current===null && routeGeneration.current === capturedRoute && bound.current.identity === identity && bound.current.source === knowledgeShelfSource &&
       navigation.isFocused() && visible() && showing.current;
     const current = () => serial.current === epoch && routeCurrent() && knowledgeShelfSource.revision() === revision;
-    return { current, begin: (stillChosen) => {
+    return { current, recoveredSearch:snapshot.search, begin: (stillChosen) => {
       const choiceCurrent=()=>!stillChosen || stillChosen();
       if (!current() || !choiceCurrent()) throw new Error('Open the knowledge shelf again.');
       // Keep the member's choice through getSession and the final SDK fetch. After its own commit,
       // the provider owns the new revision and finishes the checked refresh as the screen remounts.
       // Its revision guard rejects every other source change before any request can leave.
       const port=knowledgeShelf.begin(()=>routeCurrent() && (knowledgeShelfSource.revision()!==revision || choiceCurrent()));
-      return observeShelfDay(port,status=>{
+      return observeShelfDay(port,(status,search)=>{
         if(!current() || !choiceCurrent())return;
+        // Retain only the submitted controls for explicit Refresh. Any route or source retirement clears them.
+        if(recoverShelfSearch && search)daySearch.current={scope:search.scope,kind:search.kind,query:search.query};
         const hold={status};
         heldDay.current=hold;routeGeneration.current++;setDayHold(hold);
       });
@@ -149,12 +157,12 @@ export function KnowledgeGate({ identity, children }: { identity: string; childr
     } };
     // The provider binding object is allocated on every render; its revision identifies the published source.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [epoch, identity, knowledgeShelfSource, me, navigation, refresh, revision, snapshot.routeGeneration]);
-  if (!me || me.approval !== 'approved' || me.status === 'family' || me.status === 'introduced') return <ReadStatus status="unavailable" />;
+  }, [epoch, identity, knowledgeShelfSource, me, navigation, refresh, revision, snapshot.routeGeneration, snapshot.search, recoverShelfSearch]);
+  if (!isApprovedMember(me)) return <ReadStatus status="unavailable" />;
   if (!focused || !snapshot.visible || revision!==knowledgeShelfSource.revision()) return <ReadStatus status="checking" />;
   if(dayHold)return <ReadStatus status={dayHold.status} retry={()=>{
     if(heldDay.current!==dayHold || !navigation.isFocused() || !visible() || !showing.current)return;
-    heldDay.current=null;setDayHold(null);refresh();
+    heldDay.current=null;setDayHold(null);renew(daySearch.current);
   }} />;
   return <View key={JSON.stringify([mode, me.id, identity, epoch, revision])} ref={host} style={{ flex: 1 }}>
     {notice?.identity===identity && notice.revision===revision && notice.generation===snapshot.routeGeneration ?
@@ -311,13 +319,13 @@ function ShelfRow({ row, press }: { row: KnowledgeRow; press: () => void }) {
   </Pressable>;
 }
 export function KnowledgeShelfScreen({ route, navigation }: RootScreen<'KnowledgeShelf'>) {
-  return <KnowledgeGate identity={route.key}><Shelf navigation={navigation} /></KnowledgeGate>;
+  return <KnowledgeGate identity={route.key} recoverShelfSearch><Shelf navigation={navigation} /></KnowledgeGate>;
 }
 function Shelf({ navigation }: Pick<RootScreen<'KnowledgeShelf'>, 'navigation'>) {
   const life = useKnowledgeLifetime();
   const { me } = useClub();
-  const [input, setInput] = useState(''), [problem, setProblem] = useState('');
-  const [search, setSearch] = useState<KnowledgeSearchInput>({ scope: 'shelf', kind: 'all', query: '' });
+  const [input, setInput] = useState(life.recoveredSearch?.query??''), [problem, setProblem] = useState('');
+  const [search, setSearch] = useState<KnowledgeSearchInput>(()=>life.recoveredSearch??{ scope:'shelf', kind:'all', query:'' });
   const load = useCallback((a: KnowledgeAttempt) => a.searchKnowledge(search), [search]);
   const { state, current } = useKnowledgeRead(load);
   const page = state.status === 'ready' ? state.value : null;
@@ -362,7 +370,7 @@ function Shelf({ navigation }: Pick<RootScreen<'KnowledgeShelf'>, 'navigation'>)
     <Button label={state.status === 'failed' ? 'Retry' : 'Refresh'} kind="secondary" onPress={reset} />
     {page && !hasAgreedPostingRules(me) ? <Button label="Read and agree to the posting rules" kind="secondary" onPress={life.rules} /> : null}
     {page && hasAgreedPostingRules(me) ? <Button label="Share a tip or reference" onPress={() => {if(current())navigation.navigate('KnowledgeContribution');}} /> : null}
-    <Button label="Club documents" kind="quiet" onPress={() => {if(life.current())navigation.navigate('Documents');}} />
+    <Button label="Open the Club documents library" kind="quiet" onPress={() => {if(life.current())navigation.navigate('Documents');}} />
   </Screen>;
 }
 
@@ -383,6 +391,8 @@ function useHandoff(content:React.RefObject<React.ComponentRef<typeof View> | nu
   const life = useKnowledgeLifetime();
   const [state,setState] = useState<'source'|'away'|'failed'>('source');
   const active = useRef(false);
+  const presentation = useRef(state);
+  const replace = (next:'away'|'failed') => { presentation.current=next;setState(next); };
   const port = useRef<KnowledgeAttempt | null>(null);
   useLayoutEffect(() => () => { port.current?.discard(); }, []);
   async function open(current: () => boolean, resolve: (a: KnowledgeAttempt) => Promise<string | null>) {
@@ -397,18 +407,19 @@ function useHandoff(content:React.RefObject<React.ComponentRef<typeof View> | nu
       dispatchKnowledgeHandoff(url, {
         consume() { if (consumed || !current()) return false; consumed = true; return true; },
         clear: () => {
+          replace('away');
           content.current?.setNativeProps?.({style:{opacity:0}});
-          setState('away');
         }, current,
-        failed: () => setState('failed'), returned: life.refresh,
+        failed: () => replace('failed'), returned: life.refresh,
       });
     } catch {
-      if (current()) setState('failed');
+      if (current()) replace('failed');
     } finally {
       a.discard(); // Refresh or return creates a new source view and a new tap lifetime.
     }
   }
-  return { open, state };
+  const recover=()=>{if(life.current() && presentation.current==='failed')life.refresh();};
+  return { open, state, recover, showsSource:()=>presentation.current==='source' };
 }
 export function KnowledgeEntryScreen({ route, navigation }: RootScreen<'KnowledgeEntry'>) {
   const {entryId, expectedRevision} = route.params ?? {};
@@ -423,6 +434,7 @@ function Entry({ entryId, expectedRevision, navigation }: RootScreen<'KnowledgeE
   const {state,read,current,showDayChange} = useKnowledgeRead(load);
   const content=useRef<React.ComponentRef<typeof View>>(null);
   const write = useKnowledgeWrite(), handoff = useHandoff(content);
+  const entryCurrent=()=>current() && handoff.showsSource();
   const readLatest = async () => {
     if (!current()) return;
     const attempt = life.begin(current);
@@ -432,12 +444,12 @@ function Entry({ entryId, expectedRevision, navigation }: RootScreen<'KnowledgeE
       else if (current()) read();
     } catch {if (current()) read();} finally {attempt.discard();}
   };
-  if (handoff.state !== 'source') return <ReadStatus status={handoff.state==='away'?'checking':'failed'} retry={handoff.state==='away'?undefined:life.refresh} />;
+  if (handoff.state !== 'source') return <ReadStatus status={handoff.state==='away'?'checking':'failed'} retry={handoff.recover} />;
   if (state.status !== 'ready') return <ReadStatus status={state.status} retry={state.status==='checking'?undefined:read} currentEntry={readLatest} />;
   const entry = state.value;
   const verify = async (a:KnowledgeAttempt) => {
     const r = checkedDay(await a.openKnowledgeEntry(entryId, expectedRevision));
-    return current() && r.status === 'ready' && r.value.actions.canWithdraw;
+    return entryCurrent() && r.status === 'ready' && r.value.actions.canWithdraw;
   };
   return <View ref={content} style={{flex:1}}><Screen><EntryWords entry={entry} />
     {entry.kind === 'reference' ? <Button label="Open reference" onPress={() => handoff.open(current, async a => {
@@ -446,14 +458,14 @@ function Entry({ entryId, expectedRevision, navigation }: RootScreen<'KnowledgeE
       const latest = knowledgeDestination(result.value.url);
       return latest && latest.url === chosen?.url && latest.domain === chosen.domain ? latest.url : null;
     })} /> : null}
-    {entry.actions.canCorrect ? <Button label="Correct" kind="secondary" onPress={() => {if(current())navigation.navigate('KnowledgeContribution',{entryId,expectedRevision});}} /> : null}
-    {entry.actions.canWithdraw && !entry.actions.canCorrect ? <Button label="Read and agree to the posting rules" kind="quiet" onPress={life.rules} /> : null}
+    {entry.actions.canCorrect ? <Button label="Correct" kind="secondary" onPress={() => {if(entryCurrent())navigation.navigate('KnowledgeContribution',{entryId,expectedRevision});}} /> : null}
+    {entry.actions.canWithdraw && !entry.actions.canCorrect ? <Button label="Read and agree to the posting rules" kind="quiet" onPress={()=>{if(entryCurrent())life.rules();}} /> : null}
     {entry.actions.canWithdraw ? <ConfirmButton label="Withdraw" confirmLabel="Yes, withdraw" disabled={write.busy || write.retry}
-      onConfirm={() => {if(current())void write.submit({operation:'withdraw',requestId:newClientRef(),entryId,expectedRevision},verify);}} /> : null}
+      onConfirm={() => {if(entryCurrent())void write.submit({operation:'withdraw',requestId:newClientRef(),entryId,expectedRevision},verify,entryCurrent);}} /> : null}
     {entry.actions.canReport ? <Stack><Small>Report a concern</Small>{KNOWLEDGE_CONCERNS.map(concern => <Button key={concern} label={concern} kind="quiet" disabled={write.busy}
-      onPress={() => {if(current())void write.submit({operation:'report',entryId,expectedRevision,concern});}} />)}</Stack> : null}
+      onPress={() => {if(entryCurrent())void write.submit({operation:'report',entryId,expectedRevision,concern},undefined,entryCurrent);}} />)}</Stack> : null}
     {write.message ? <Notice title={write.message} /> : null}
-    {write.retry ? <Button label="Retry this withdrawal" onPress={() => {if(current())void write.submit();}} /> : null}
+    {write.retry ? <Button label="Retry this withdrawal" onPress={() => {if(entryCurrent())void write.submit();}} /> : null}
   </Screen></View>;
 }
 export function KnowledgeFileScreen({ route }: RootScreen<'KnowledgeFile'>) {
@@ -462,10 +474,10 @@ export function KnowledgeFileScreen({ route }: RootScreen<'KnowledgeFile'>) {
 }
 function File({ fileId }: { fileId:string }) {
   const content=useRef<React.ComponentRef<typeof View>>(null);
-  const life = useKnowledgeLifetime(), handoff = useHandoff(content);
+  const handoff = useHandoff(content);
   const load = useCallback((a: KnowledgeAttempt) => a.readFilePresentation(fileId), [fileId]);
   const {state,current,read} = useKnowledgeRead(load);
-  if (handoff.state !== 'source') return <ReadStatus status={handoff.state==='away'?'checking':'failed'} retry={handoff.state==='away'?undefined:life.refresh} />;
+  if (handoff.state !== 'source') return <ReadStatus status={handoff.state==='away'?'checking':'failed'} retry={handoff.recover} />;
   if (state.status !== 'ready') return <ReadStatus status={state.status} retry={state.status==='checking'?undefined:read} />;
   return <View ref={content} style={{flex:1}}><Screen><H1>{state.value.name}</H1><Small selectable>Board file · {state.value.folder}</Small>
     <Small>Added {atDate(state.value.addedAt)}</Small>

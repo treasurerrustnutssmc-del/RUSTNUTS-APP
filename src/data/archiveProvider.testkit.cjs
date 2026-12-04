@@ -395,6 +395,7 @@ function server() {
 function mount(mode, remote) {
   const demo = mode === 'demo',
     club = demo ? buildDemoData(now) : remote.club;
+  const knowledgeShelfSource = require('./knowledgeShelf/controller').createUnavailableKnowledgeSource();
   activeRemote = remote;
   if (demo) club.members = club.members.map(m => ({
     ...m,
@@ -524,6 +525,7 @@ function mount(mode, remote) {
     for (const [c, v] of [[GalleryRemovalHubContext, hub], [GalleryRegistryContext, registry], [demo ? DemoHomeSafeLifetime : LiveHomeSafeLifetime, lifetime], [ClubContext, {
       data: club,
       me,
+      knowledgeShelfSource,
       today: '2026-12-04'
     }], [DemoGuestPassSource, accepted], [AlbumExportLocalContent, album.capture]]) tree = el(c.Provider, {
       value: v

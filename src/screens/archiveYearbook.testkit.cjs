@@ -515,12 +515,13 @@ async function demoProviderCommit() {
     write,
     probeRead;
   const subs = [];
+  const knowledgeShelfSource = require('../data/knowledgeShelf/controller').createUnavailableKnowledgeSource();
   const Provider = evaluate('src/data/social/DemoSocialProvider.tsx', {
     '../archiveRepository': {
       ...repo,
       createArchiveLifetime: () => (lifetime = repo.createArchiveLifetime()),
     },
-    '../clubContext': { useClub: () => ({ data: club, me, today: day }) },
+    '../clubContext': { useClub: () => ({ data: club, me, today: day, knowledgeShelfSource }) },
     '../chat/ChatProvider': {
       useChat: () => ({ blocks: [], albumContentRevision: '1', beginArchivePhotos: () => ({ guard() {} }) }),
     },

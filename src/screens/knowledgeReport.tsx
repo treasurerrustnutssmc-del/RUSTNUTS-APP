@@ -4,6 +4,8 @@ import type { RootScreen } from '../navigation/types';
 import { Button, Notice, Screen, Small } from '../ui/primitives';
 import { EntryWords, KnowledgeGate, ReadStatus, useKnowledgeLifetime, useKnowledgeRead, useKnowledgeWrite } from './knowledgeShelf';
 
+const dismissalScope = 'Dismissing closes all open reports about this entry. The entry stays up.';
+
 export function KnowledgeReportScreen({ route }: RootScreen<'KnowledgeReport'>) {
   const reportId = route.params?.reportId;
   return <KnowledgeGate identity={JSON.stringify([route.key,reportId])}><Review reportId={reportId} /></KnowledgeGate>;
@@ -49,7 +51,8 @@ function Review({ reportId }: {reportId:string}) {
         <Button label="Cancel" kind="quiet" onPress={()=>{if(active.current===inspected){active.current=null;setInspected(null);}}} />
       </> : <Button label="Remove entry" kind="danger" disabled={write.busy} onPress={inspect} />}
     </> : <Notice title="Entry unavailable" />}
-    <Button label="Dismiss report" kind="secondary" disabled={write.busy} onPress={()=>{if(current())void write.submit({operation:'dismiss',reportId},
+    <Small>{dismissalScope}</Small>
+    <Button label="Dismiss report" accessibilityLabel={'Dismiss report. '+dismissalScope} kind="secondary" disabled={write.busy} onPress={()=>{if(current())void write.submit({operation:'dismiss',reportId},
       async a=>(await a.reviewKnowledgeReport(reportId)).status==='ready');}} />
     {write.message ? <Notice title={write.message} /> : null}
   </Screen>;

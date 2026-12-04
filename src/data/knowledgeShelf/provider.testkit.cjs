@@ -494,6 +494,25 @@ function caseSensitivePageFixture(){
 }
 module.exports.caseSensitivePageFixture=caseSensitivePageFixture;
 
+function publisherSignoffTotals(){
+  const {decodeDocument}=require('./api');
+  const id=newId(),version=newId();
+  function projection(status,asked,signed){
+    const detail=signable(id,version);
+    Object.assign(detail.value,{signStatus:status,signedAt:status==='signed'?at:null,canSign:status!=='none',publisher:{
+      currentVersionId:version,reviewDueOn:null,reviewStatus:null,asked,signed,canPublish:true,
+      canRecordApproval:false,canReview:false,canShowSignoffs:true}});
+    return detail;
+  }
+  for(const args of [['signed',3,0],['unsigned',0,0],['unsigned',3,3]]){
+    assert.throws(()=>decodeDocument(projection(...args),id,version),/incomplete knowledge result/);
+  }
+  for(const args of [['signed',1,1],['unsigned',3,2],['none',3,3],['none',3,0]]){
+    const detail=projection(...args);assert.deepEqual(decodeDocument(detail,id,version),detail);
+  }
+}
+module.exports.publisherSignoffTotals=publisherSignoffTotals;
+
 async function chapterReviewRefusal(){
   const documentId=newId(), versionId=newId();
   const reason='Only that chapter\u2019s board can do that.';

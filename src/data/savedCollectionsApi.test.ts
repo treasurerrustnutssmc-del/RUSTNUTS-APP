@@ -171,9 +171,9 @@ test('Saved binding pins wire authority for collection RPCs, cleanup and the exa
   let failMessage=false;
   t.mock.method(globalThis,'fetch',async(input: RequestInfo|URL,init?:RequestInit)=>{
     const url=new URL(String(input)),headers=new Headers(init?.headers),name=url.pathname.split('/').at(-1)!;
+    requests.push(name);
     assert.equal(url.origin,'https://fixture.invalid');assert.equal(headers.get('apikey'),key);
     assert.equal(headers.get('authorization'),'Bearer '+f.session.access_token);
-    requests.push(name);
     if(name==='messages'){
       assert.equal(url.pathname,'/project/rest/v1/messages');assert.equal(init?.method,'GET');
       assert.equal(headers.get('accept-profile'),'public');assert.equal(url.searchParams.get('select'),POLL_FIELDS.replace(/\s/g,''));
