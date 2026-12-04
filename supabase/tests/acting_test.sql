@@ -1001,7 +1001,7 @@ rollback;
 -- Each of these reads or writes the table itself, for the reason given; every other reader goes
 -- through private.held_positions, private.duty_positions or private.clubwide_positions. §8 checks
 -- that the list holds nothing stale or pending.
-create temp table positions_readers (name text primary key, why text not null);
+create temp table positions_readers (name text primary key, why text not null, exact_routine regprocedure);
 insert into positions_readers (name, why) values
   ('appoint_position', 'a writer'),
   ('end_position', 'a writer'),
@@ -1022,13 +1022,17 @@ insert into positions_readers (name, why) values
   ('acting_cap', 'a run''s start, from ended rows (Task 4)'),
   ('acting_needs_vote', 'when the President seat fell empty, from ended rows (Task 4)'),
   ('approval_conflict', 'rows held on an approval''s day (Task 7)');
+insert into positions_readers (name, why, exact_routine) values
+  ('club_asset_operator_on', 'uses the board helpers on the transaction day; a read or post-wait receipt on a later Melbourne day needs held chapter seats and uncovered national duties as of that day',
+   'private.club_asset_operator_on(uuid,date)'::regprocedure);
 do $$
 declare off text;
 begin
   select string_agg(n.nspname || '.' || p.proname, ', ' order by n.nspname, p.proname) into off
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'private') and p.prosrc ~ '(public\.|(from|join)\s+)positions\y'
-    and p.proname not in (select name from positions_readers);
+    and not exists (select from positions_readers r where r.name = p.proname
+      and (r.exact_routine is null or r.exact_routine = p.oid));
   assert off is null, 'these name public.positions: read one of the three views, or add them to the allow-list with a reason: ' || off;
   select string_agg(schemaname || '.' || tablename || ' ' || policyname, ', ') into off
   from pg_policies where coalesce(qual, '') ~ '\ypositions\y' or coalesce(with_check, '') ~ '\ypositions\y';
@@ -3363,7 +3367,8 @@ begin
   select string_agg(r.name, ', ' order by r.name) into off from positions_readers r
   where not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private') and p.proname = r.name and p.prosrc ~ '(public\.|(from|join)\s+)positions\y');
+    where n.nspname in ('public', 'private') and p.proname = r.name
+      and (r.exact_routine is null or r.exact_routine = p.oid) and p.prosrc ~ '(public\.|(from|join)\s+)positions\y');
   assert off is null, 'these allow-list entries no longer name public.positions, so drop them: ' || off;
 end $$;
 

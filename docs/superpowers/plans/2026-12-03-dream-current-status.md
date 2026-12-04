@@ -1,6 +1,6 @@
 # Dream build: current completion checklist
 
-Latest user direction, recorded 4 December 2026: get the agreed dream as far as possible using the available allowance, and do the actual release at the end. Stop at 10% weekly usage remaining; no resets or purchases. Latest account check: 69% used / 31% remaining. New suggestions do not silently become requirements. Every new work unit must point to an existing catalogue ID below or a direct user request.
+Latest user direction, recorded 4 December 2026: get the agreed dream as far as possible using the available allowance, and do the actual release at the end. Stop at 10% weekly usage remaining; no resets or purchases. Latest account check: 70% used / 30% remaining. New suggestions do not silently become requirements. Every new work unit must point to an existing catalogue ID below or a direct user request.
 
 The original ledger is a historical audit. Its broad headings stayed unchanged after several implementations, which made the remaining work look unchanged. This checklist records concrete deliverables rather than repeatedly calling an entire feature family unfinished. Built means source exists with recorded checks; it does not mean installed or live.
 
@@ -86,3 +86,7 @@ After the build allowance/checkpoint: reconcile Chris's current source and the h
 ## Reminder cleanup ordering follow-up
 
 U05 local synthetic qualification measured a pre-existing D09 ordering concern in both the accepted predecessor and candidate: auth deletion held the D09 authority row while waiting for a member lock. A NOWAIT authority probe returned55P03. Controlled release orders preserved atomic cleanup and unrelated peer/custody records; no PostgreSQL40P01 or deadlock-victim behaviour was claimed. The canonical source has a direct auth-to-authority cascade while membership eligibility updates take member then authority. Root retains a separately reviewed repair/qualification item before release. U05 does not silently change D09; exact harness evidence is to be attached with its Unit2 report. This is a correctness follow-up, not a new product feature.
+
+## G04 checkpoint correction update
+
+The additive equipment-work index is independently approved and pushed at5cfc2e8. Its AppCI passes7950/7958 with8skips. Database passed the index gate and then found the missing exact registration of private.club_asset_operator_on(uuid,date) in the acting-role catalogue. The two-file test integration is now independently approved, with48authority decisions, legal appointment probes, strict forward/reverse catalogue controls and complete local equipment/acting suites. The acting suite used a byte-verified one-expression Windows loopback transport substitution; exact tracked Linux validation remains pending. No runtime permission or migration change followed from this correction. Task5screen correction round3 is closing discarded paginated searches across access expiry; the prior15mounted cases pass, but the independent Important finding remains open. Browser/SQLbridge/device/hosted gates remain open.

@@ -313,6 +313,67 @@ do $$ declare r jsonb; bus uuid:='00000000-0000-4000-8000-000000000004'; begin
 end $$;
 reset role;
 
+-- A President keeps a chapter board seat while the stand-in takes its national duty.
+-- Both acting appointments run through day + 2. The acting Road Captain fills a vacancy.
+savepoint operator_days;
+update public.positions set ended_on=private.club_date()-1,ended_reason='stepped_down' where member_id=pg_temp.gid(1);
+insert into public.positions(id,member_id,chapter_id,role,started_on)
+values (pg_temp.gid(401),pg_temp.gid(3),(select id from public.chapters where slug='west'),'president',private.club_date()-5),
+       (pg_temp.gid(402),pg_temp.gid(2),null,'nec_secretary',private.club_date()-5),
+       (pg_temp.gid(404),pg_temp.gid(4),(select id from public.chapters where slug='west'),'vice_president',private.club_date()-5);
+insert into public.positions(id,member_id,chapter_id,role,started_on,acting_until,acting_why,covers)
+select pg_temp.gid(403),pg_temp.gid(4),chapter_id,role,private.club_date()-2,private.club_date()+2,'Presidential cover',id
+from public.positions where id=pg_temp.gid(401);
+insert into public.positions(id,member_id,chapter_id,role,started_on,acting_until,acting_why)
+values (pg_temp.gid(405),pg_temp.gid(5),(select id from public.chapters where slug='west'),'road_captain',private.club_date()-2,private.club_date()+2,'Vacancy'),
+       (pg_temp.gid(406),pg_temp.gid(10),(select id from public.chapters where slug='west'),'secretary',private.club_date()-3,private.club_date()-1,'Lapsed vacancy');
+-- A stored seat cannot give a pending member equipment authority.
+insert into public.positions(member_id,chapter_id,role,started_on)
+select pg_temp.gid(8),id,'sergeant_at_arms',private.club_date()-5 from public.chapters where slug='west';
+
+do $$
+declare seat record; viewer int; person uuid; today date:=private.club_date();
+begin
+  perform pg_temp.who(3);
+  assert private.is_any_board() and not private.is_national(), 'covered President keeps chapter membership';
+  perform pg_temp.who(4);
+  assert private.is_national(), 'acting President takes the national duty';
+
+  for seat in select * from (values
+    (1,false,false), -- ended Treasurer
+    (2,true,true),   -- National Secretary, no chapter seat
+    (3,true,true),   -- covered President, then restored President
+    (4,true,true),   -- acting President, then Vice President alone
+    (5,true,false),  -- acting Road Captain, then expired
+    (6,false,false), -- National Auditor
+    (8,false,false), -- pending Sergeant at Arms
+    (10,false,false) -- already lapsed Secretary
+  ) as seats(member_no,on_last_day,after_expiry) loop
+    person:=pg_temp.gid(seat.member_no);
+    foreach viewer in array array[seat.member_no,case when seat.member_no=1 then 5 else 1 end] loop
+      perform pg_temp.who(viewer);
+      assert private.club_asset_operator_on(person,today)=seat.on_last_day,
+        format('transaction day: subject %s, viewer %s',seat.member_no,viewer);
+      assert private.club_asset_operator_on(person,today+2)=seat.on_last_day,
+        format('last acting day: subject %s, viewer %s',seat.member_no,viewer);
+      assert private.club_asset_operator_on(person,today+3)=seat.after_expiry,
+        format('day after expiry: subject %s, viewer %s',seat.member_no,viewer);
+    end loop;
+  end loop;
+end $$;
+
+-- Put the same stints on the expired side of the transaction-day views.
+update public.positions set acting_until=private.club_date()-1 where id in (pg_temp.gid(403),pg_temp.gid(405));
+do $$ begin
+  perform pg_temp.who(3);
+  assert private.is_national(), 'the President has the national duty again';
+  perform pg_temp.who(4);
+  assert private.is_any_board() and not private.is_national(), 'the stand-in returns to the Vice President seat alone';
+  perform pg_temp.who(5);
+  assert not private.is_any_board(), 'the expired Road Captain has no seat';
+end $$;
+rollback to operator_days;
+
 -- Covered and acting members remain operators; a lapsed stint and the Auditor do not.
 insert into public.positions(id,member_id,chapter_id,role,started_on,acting_until,acting_why,covers)
 select pg_temp.gid(400),pg_temp.gid(4),chapter_id,role,private.club_date()-2,private.club_date()+2,'Training cover',id
