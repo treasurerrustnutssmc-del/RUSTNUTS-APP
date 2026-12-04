@@ -13,7 +13,7 @@ export interface BookmarkRef { kind: BookmarkKind; targetId: string }
 export interface BookmarkRecord extends BookmarkRef { memberId: string; savedAt: string }
 export interface BookmarkTarget extends BookmarkRef { title: string; excerpt: string | null; conversationId: string | null; archived: boolean;
   versionId?: string | null; status?: 'Sold' | 'Found' | null; mediaKind?: 'photo' | 'video'; messageId?: string }
-export interface BookmarkEntry extends BookmarkRef { savedAt: string; target: BookmarkTarget | null }
+export interface BookmarkEntry extends BookmarkRef { instanceId?: string; savedAt: string; target: BookmarkTarget | null }
 export interface BookmarkSources { club: ClubData; conversations: Conversation[]; messages: Message[]; blocks: Block[]; reportedMessageIds: string[];
   gallery?: GalleryItem[]; reportedGalleryIds?: string[]; listings?: Listing[]; reportedListingIds?: string[]; today?: string }
 export const BOOKMARK_UNAVAILABLE = 'That item is unavailable.';

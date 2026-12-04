@@ -138,6 +138,10 @@ function toMedia(r: MediaRow): MessageMedia {
   };
 }
 
+export const MESSAGE_FIELDS = '*, message_media(*), message_reactions(*)';
+// From the chat polls paste on, each message also brings its poll (one to one).
+export const POLL_FIELDS = `${MESSAGE_FIELDS}, message_polls(message_id, question, multi, closed_at, closed_by, message_poll_options(id, position, label), message_poll_votes(option_id, member_id))`;
+
 export function toMessage(r: MessageRow): Message {
   const removed = !!r.removed_at;
   return {

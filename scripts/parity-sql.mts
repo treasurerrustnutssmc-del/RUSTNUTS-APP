@@ -16,6 +16,7 @@ import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } fr
 import { availabilityCaseSetup, availabilityCaseCall, availabilityParityFunctions } from '../src/data/availabilityParity.testkit';
 import { rideJobsCaseSetup, rideJobsCaseCall } from '../src/data/rideJobsParity.testkit';
 import { quietChatHoursCaseSetup, quietChatHoursCaseCall } from '../src/data/quietChatHoursParity.testkit';
+import { savedCollectionCaseSetup, savedCollectionCaseCall } from '../src/data/savedCollectionsParity.testkit';
 import { charityPlaceWaitCaseSetup, charityPlaceWaitCaseCall, charityParityFunctions } from '../src/data/charityPlaceWaitSqlParity.testkit';
 import { hubBedWaitlistCaseSetup, hubBedWaitlistSql, hubBedWaitlistParityFunctions } from '../src/data/hubBedWaitlistSqlParity.testkit';
 import { addDays } from '../src/domain/dates';
@@ -664,6 +665,7 @@ const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
+  if (String(c.action).startsWith('savedCollection')) return savedCollectionCaseCall(c, { q });
   if (String(c.action).startsWith('myRideJobs')) return myRideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('lostProperty')) return lostPropertyCaseCall(c, { id, q });
   if (String(c.action).startsWith('galleryRemoval')) return galleryRemovalCaseCall(c, { id, q });
@@ -1516,6 +1518,7 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('savedCollection')) savedCollectionCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('myRideJobs')) myRideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('lostProperty')) lostPropertyCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('galleryRemoval')) galleryRemovalCaseSetup(c, { id, q }).forEach(sql);

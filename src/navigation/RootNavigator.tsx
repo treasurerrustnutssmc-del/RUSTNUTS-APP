@@ -26,6 +26,7 @@ import { MediaViewerScreen, PhotosScreen, RideWallScreen } from '../screens/phot
 import { MyGalleryRemovalRequestsScreen, RequestGalleryRemovalScreen, ReviewGalleryRemovalScreen } from '../screens/galleryRemoval';
 import { PickWebsitePhotoScreen, WebsitePhotosScreen } from '../screens/sitePhotos'; // club photos on the website
 import { EditBikeScreen, EditContactScreen, EditProfileScreen, MeScreen } from '../screens/me';
+import { SavedCollectionsScreen, SavedCollectionScreen } from '../screens/savedCollections';
 import { SavedItemsScreen, SavedMessageScreen } from '../screens/savedItems';
 import { MyPlansScreen } from '../screens/myPlans';
 import { MyRideJobsScreen } from '../screens/myRideJobsScreen';
@@ -467,6 +468,8 @@ export function RootNavigator() {
             {/* Family view: its own small set of screens, like Pending */}
             <Stack.Screen name="Tabs" component={FamilyTabs} options={{ headerShown: false }} />
             <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
+            <Stack.Screen name="SavedCollections" component={SavedCollectionsScreen} options={{ title: 'Collections' }} />
+            <Stack.Screen name="SavedCollection" component={SavedCollectionScreen} options={{ title: 'Saved collection' }} />
             <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="RideDetail" component={FamilyRideScreen} options={{ title: 'Ride' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
@@ -513,6 +516,8 @@ export function RootNavigator() {
             <Stack.Screen name="MyRideJobs" component={MyRideJobsRoute} options={{ title: 'My ride jobs' }} />
             <Stack.Screen name="Availability" component={AvailabilityRoute} options={{ title: "Who's free?" }} />
             <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
+            <Stack.Screen name="SavedCollections" component={SavedCollectionsScreen} options={{ title: 'Collections' }} />
+            <Stack.Screen name="SavedCollection" component={SavedCollectionScreen} options={{ title: 'Saved collection' }} />
             <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
             <Stack.Screen name="Chapters" component={ChaptersScreen} options={{ title: 'Chapters' }} />

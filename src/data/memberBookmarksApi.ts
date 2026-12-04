@@ -1,4 +1,5 @@
 import { isBookmarkKind, type BookmarkEntry, type BookmarkRef, type BookmarkTarget } from '../domain/memberBookmarks';
+import { isSavedCollectionUuid } from '../domain/savedCollections';
 import { contentMatches, type BookmarkContent } from './memberBookmarksContent';
 import { toDocuments, type DocumentsJson } from './documentsLive';
 import { toListings, type ListingRow } from './social/liveSocial';
@@ -44,7 +45,9 @@ export function createBookmarksApi(rpc: BookmarksRpc): BookmarksApi {
         if (!isBookmarkKind(row.kind) || typeof row.target_id !== 'string' || !row.target_id ||
           typeof row.saved_at !== 'string' || !Number.isFinite(Date.parse(row.saved_at))) throw invalid();
         const ref = { kind: row.kind, targetId: row.target_id };
-        return { ...ref, savedAt: row.saved_at, target: target(row.target, ref) };
+        if ('instance_id' in row && !isSavedCollectionUuid(row.instance_id)) throw invalid();
+        return { ...ref, savedAt: row.saved_at, target: target(row.target, ref),
+          ...('instance_id' in row ? { instanceId: row.instance_id as string } : {}) };
       });
     },
     set: async (ref, saved) => { await ask('set_member_bookmark', { p_kind: ref.kind, p_target: ref.targetId, p_saved: saved }); },

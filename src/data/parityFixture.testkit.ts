@@ -52,6 +52,7 @@ import { homeSafeParityAnswer } from './homeSafeParity.testkit';
 import { availabilityParityAnswer } from './availabilityParity.testkit';
 import { rideJobsParityAnswer } from './rideJobsParity.testkit';
 import { quietChatHoursParityAnswer } from './quietChatHoursParity.testkit';
+import { savedCollectionAnswer } from './savedCollectionsParity.testkit';
 import { charityPlaceWaitAnswer } from './charityPlaceWaitParity.testkit';
 import { hubBedWaitlistAnswer } from './hubBedWaitlistParity.testkit';
 import type { ListingKind } from '../domain/social/swap'; // Stage 7: social extras
@@ -791,6 +792,7 @@ export async function demoAnswerAsync(c: ParityCase): Promise<string | null> {
     { prefix: 'availability', answer: availabilityParityAnswer },
     { prefix: 'rideJobs', answer: rideJobsParityAnswer },
     { prefix: 'quietHours', answer: quietChatHoursParityAnswer },
+    { prefix: 'savedCollection', answer: savedCollectionAnswer },
   ].find(({ prefix }) => action.startsWith(prefix));
   if (!adapter) return demoAnswer(c);
   const today = parityToday();

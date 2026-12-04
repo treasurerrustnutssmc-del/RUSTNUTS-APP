@@ -2,7 +2,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { FeedItem } from '../data/chat/chatContext';
-import type { BookmarkMediaRef } from '../domain/memberBookmarks';
+import type { BookmarkMediaRef, BookmarkRef } from '../domain/memberBookmarks';
 import type { PickedMedia } from '../domain/chat';
 import type { CrewRole, PositionRole } from '../domain/types';
 import type { NeedsYouKind } from '../domain/boardLayout';
@@ -40,6 +40,8 @@ export type RootParams = {
   RideInTogether: { rideId: string };
   EditProfile: undefined;
   Saved: undefined;
+  SavedCollections: undefined | { organize: BookmarkRef & { instanceId: string } } | { chooseFor: string };
+  SavedCollection: { collectionId: string };
   MyPlans: undefined;
   MyRideJobs: undefined;
   Availability: undefined;

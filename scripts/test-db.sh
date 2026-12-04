@@ -888,7 +888,7 @@ done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
 
 # New reader/writer lifecycles use separate fixtures on the full current schema.
-for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist charity_place_wait lending_reservations; do
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist charity_place_wait lending_reservations saved_collections; do
   database="rustnuts_${feature}"
   if [[ "$feature" == home_safe ]]; then
     database=home_safe_runner
@@ -925,6 +925,9 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/charity_place_wait.sql"
   else
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
+  fi
+  if [[ "$feature" == saved_collections ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-saved-collections-concurrency.mjs" "$database"
   fi
   if [[ "$feature" == guest_host_recognition ]]; then
     "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_host_recognition_concurrency_test.sql"
@@ -977,6 +980,20 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
     PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/lostPropertyConcurrency.testkit.ts" "$database"
   fi
 done
+
+# Seed actual pre-collection saves and an erased auth account, then apply precisely the collection migration.
+collection_migration=20271101350000_saved_collections.sql
+database=rustnuts_saved_collections_upgrade
+"${PSQL[@]}" -c "create database $database" >/dev/null
+"${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  [[ "$(basename "$f")" < "$collection_migration" ]] || break
+  "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d "$database" -v upgrade_seed=1 -f "$ROOT/supabase/tests/saved_collections_test.sql" >/dev/null
+"${PSQL[@]}" -d "$database" --single-transaction -f "$ROOT/supabase/migrations/$collection_migration" >/dev/null
+"${PSQL[@]}" -d "$database" -v upgrade_check=1 -f "$ROOT/supabase/tests/saved_collections_test.sql"
 
 # Archive Task 1 checks a complete current replay and the exact populated schema predecessor.
 for branch in fresh upgrade; do

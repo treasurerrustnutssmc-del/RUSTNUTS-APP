@@ -1,83 +1,74 @@
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
 import { useMemberBookmarks } from '../data/MemberBookmarksProvider';
-import { bookmarkKey, type BookmarkEntry, type BookmarkKind } from '../domain/memberBookmarks';
+import { bookmarkKey, type BookmarkKind } from '../domain/memberBookmarks';
 import { chatMemberName } from '../domain/chatMemberIdentity';
 import { formatAuDate } from '../domain/dates';
 import { melbourneDate, melbourneTime } from '../domain/rides';
 import type { RootScreen } from '../navigation/types';
-import { colors, MAX_CONTENT_WIDTH, space } from '../theme';
+import { MAX_CONTENT_WIDTH, space } from '../theme';
 import { feedItemsOf, MediaGrid, MessageText } from '../ui/ChatBits';
+import { SavedItemRow, SavedStatus, savedRowLabel, savedStyles, useSavedView } from '../ui/SavedItemRow';
 import { SaveItemButton } from '../ui/SaveItemButton';
 import { VoiceNote } from '../ui/VoiceBits';
-import { Body, Button, Card, Choices, H2, Notice, Row, Screen, Small, Stack } from '../ui/primitives';
+import { Body, Button, Card, Choices, H2, ListRow, Notice, Screen, Small, Stack } from '../ui/primitives';
 
 export function SavedItemsScreen({ navigation }: RootScreen<'Saved'>) {
   const saved = useMemberBookmarks();
-  const refresh = saved.refresh;
-  const { me } = useClub();
-  const insets = useSafeAreaInsets();
-  const [filter, setFilter] = useState<'all' | BookmarkKind | 'pictures'>('all');
-  const [opening, setOpening] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const active = useRef(false);
-  useFocusEffect(useCallback(() => {
-    active.current = true; setError(null); setOpening(null); void refresh();
-    return () => { active.current = false; };
-  }, [refresh]));
-  const open = async (entry: BookmarkEntry) => {
-    if (opening) return;
-    setOpening(bookmarkKey(entry)); setError(null);
-    try {
-      const target = await saved.resolve(entry);
-      if (!active.current) return;
-      if (!target) { setError('That item is no longer available. You can remove it from Saved.'); await saved.refresh(); return; }
-      if (target.kind === 'route') navigation.navigate('Route', { routeId: target.targetId });
-      else if (target.kind === 'message') navigation.navigate('SavedMessage', { messageId: target.targetId });
-      else if (target.kind === 'document') navigation.navigate('Document', { id: target.targetId, saved: true });
-      else if (target.kind === 'listing') navigation.navigate('Listing', { listingId: target.targetId, saved: true });
-      else if (target.kind === 'gallery_media' || target.kind === 'chat_media') navigation.navigate('MediaViewer', { saved: { kind: target.kind, targetId: target.targetId } });
-    } catch (cause) {
-      if (active.current) { setError((cause as Error).message); await saved.refresh(); }
-    } finally { if (active.current) setOpening(null); }
+  const view = useSavedView(navigation, saved.refresh);
+  const { me } = useClub(), insets = useSafeAreaInsets();
+  type Filter = 'all' | BookmarkKind | 'pictures';
+  const [selection, setSelection] = useState<{ value: Filter }>({ value: 'all' });
+  const filter = selection.value;
+  const activeFilter = useRef(selection);
+  const chooseFilter = (value: Filter) => {
+    if (!view.current() || activeFilter.current !== selection || value === filter) return;
+    const next = { value };
+    activeFilter.current = next;
+    setSelection(next);
   };
-  const entries = !saved.loading && saved.entries ? saved.entries.filter(entry => filter === 'all' || entry.kind === filter ||
-    (filter === 'pictures' && (entry.kind === 'gallery_media' || entry.kind === 'chat_media'))) : [];
-  return <View style={styles.screen}>
-    <FlatList data={entries} keyExtractor={bookmarkKey} refreshing={saved.loading} onRefresh={saved.refresh}
-      contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.xxl }]}
-      ListHeaderComponent={<Stack>
+  const reload = () => { if (view.current()) { view.clearError(); void saved.refresh(); } };
+  const shown = view.current();
+  const rows = shown && !saved.loading && !saved.error ? saved.entries : null;
+  const entries = rows?.filter(entry => filter === 'all' || entry.kind === filter ||
+    (filter === 'pictures' && (entry.kind === 'gallery_media' || entry.kind === 'chat_media'))) ?? [];
+  const failure = shown && (saved.error || view.error);
+  return <View style={savedStyles.screen}>
+    <FlatList data={entries} keyExtractor={bookmarkKey} refreshing={saved.loading} onRefresh={reload}
+      contentContainerStyle={[savedStyles.list, { paddingBottom: insets.bottom + space.xxl }]}
+      ListHeaderComponent={shown ? <Stack>
         <Body>Only you see your Saved items.</Body>
-        <Choices value={filter} onChange={setFilter} options={me?.status === 'family' ?
+        <ListRow title="Collections" onPress={() => { if (view.current()) navigation.push('SavedCollections'); }} />
+        <Choices value={filter} onChange={chooseFilter} minChoiceHeight={48} options={me?.status === 'family' ?
           [{ value: 'all', label: 'All' }, { value: 'message', label: 'Messages' }, { value: 'pictures', label: 'Pictures' }] :
           [{ value: 'all', label: 'All' }, { value: 'route', label: 'Routes' }, { value: 'message', label: 'Messages' },
             { value: 'document', label: 'Documents' }, { value: 'pictures', label: 'Pictures' }, { value: 'listing', label: 'Swap' }]} />
-        {saved.error || error ? <Notice tone="warn" title="Couldn’t open Saved">{error ?? saved.error}</Notice> : null}
-        {saved.error || error ? <Button label="Try again" kind="secondary" onPress={() => { setError(null); void saved.refresh(); }} /> : null}
-      </Stack>}
-      ListEmptyComponent={saved.loading ? <Small>Checking your Saved items…</Small> : saved.error ? undefined :
-        <Notice title={saved.entries?.length ? 'Nothing in this filter' : 'Keep it for later'}>
-          {saved.entries?.length ? 'Choose another filter to see your other Saved items.' :
+        {failure ? <><SavedStatus>{failure}</SavedStatus>
+          <Button label="Try again" kind="secondary" onPress={reload} /></> : null}
+      </Stack> : undefined}
+      ListEmptyComponent={!shown ? undefined : !rows ? saved.error ? undefined : <SavedStatus>Checking your Saved items…</SavedStatus> :
+        <View accessibilityLiveRegion="polite" aria-live="polite"><Notice title={rows.length ? 'Nothing in this filter' : 'Keep it for later'}>
+          {rows.length ? 'Choose another filter to see your other Saved items.' :
             me?.status === 'family' ? 'Choose Save for later on a Family chat message, photo or video.' : 'Choose Save for later on a route, message, document, picture or Swap listing.'}
-        </Notice>}
-      renderItem={({ item }) => <View style={styles.item}>
-        <Small>{item.kind === 'route' ? 'Route' : item.kind === 'message' ? 'Message' : item.kind === 'document' ? 'Document' :
-          item.kind === 'listing' ? 'Swap listing' : item.target?.mediaKind === 'video' ? 'Video' : 'Picture'}
-          {item.target?.archived ? ' · Archived' : item.target?.status ? ` · ${item.target.status}` : ''}</Small>
-        <H2>{item.target?.title ?? 'Item unavailable'}</H2>
-        {item.target?.excerpt ? <Body>{item.target.excerpt}</Body> : !item.target ?
-          <Small>It was removed or you can no longer access it.</Small> : null}
-        <Row style={{ gap: space.sm, flexWrap: 'wrap' }}>
-          {item.target ? <Button label={item.kind === 'route' ? 'Open route' : item.kind === 'message' ? 'Read message' :
-            item.kind === 'document' ? 'Read document' : item.kind === 'listing' ? 'Open listing' : item.target.mediaKind === 'video' ? 'Open video' : 'Open picture'} icon="open-outline" kind="secondary" size="small"
-            busy={opening === bookmarkKey(item)} disabled={opening !== null} onPress={() => void open(item)} /> : null}
-          <Button label="Remove from Saved" icon="bookmark-outline" kind="quiet" size="small"
-            busy={saved.pending.includes(bookmarkKey(item))} onPress={() => void saved.set(item, false)} />
-        </Row>
-      </View>} />
+        </Notice></View>}
+      renderItem={({ item, index }) => {
+        const stillShown = (s: typeof saved) => activeFilter.current === selection && !!rows && s.entries === rows && !s.loading && !s.error && !s.pending.includes(bookmarkKey(item));
+        const current = () => view.current() && stillShown(view.latest.current);
+        const { kind, targetId, instanceId } = item;
+        const label = savedRowLabel(item, index);
+        return <SavedItemRow row={item} index={index} opening={view.opening} open={() => void view.open(item, stillShown)}>
+          {item.target && instanceId ? <Button label="Organise" accessibilityLabel={'Organise ' + label} kind="secondary"
+            onPress={() => { if (current()) navigation.push('SavedCollections', { organize: { kind, targetId, instanceId } }); }} /> : null}
+          <Stack gap={space.xs}>
+            <Small>Removing this item from Saved also removes it from all its collections.</Small>
+            <Button label="Remove from Saved" accessibilityLabel={'Remove from Saved, ' + label} icon="bookmark-outline" kind="quiet"
+              busy={saved.pending.includes(bookmarkKey(item))} onPress={() => { if (current()) void saved.set({ kind, targetId }, false); }} />
+          </Stack>
+        </SavedItemRow>;
+      }} />
   </View>;
 }
 
@@ -131,9 +122,3 @@ export function SavedMessageScreen({ route, navigation }: RootScreen<'SavedMessa
     <SaveItemButton item={{ kind: 'message', targetId: messageId }} />
   </Screen>;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ink },
-  list: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', padding: space.lg, gap: space.lg },
-  item: { gap: space.sm, paddingVertical: space.lg, borderBottomWidth: 1, borderBottomColor: colors.line },
-});
