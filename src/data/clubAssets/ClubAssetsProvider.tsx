@@ -14,7 +14,7 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
 import { assetAuthorityKey, ClubAssetSource, useClubAssetsHub } from './ClubAssetsHub';
 import { createClubAssetLive, createClubAssetReads, createReadGroup } from './clubAssetLive';
 import {
-  assetTargetSubject, createAssetSession, createTraversal, current, recordAssetReadPermissions, unavailable, type RefreshTarget, type ScreenBinding,
+  assetTargetKey, assetTargetSubject, createAssetSession, createTraversal, current, recordAssetReadPermissions, releaseAssetBinding, unavailable, type RefreshTarget, type ScreenBinding,
 } from './clubAssetSession';
 import type { AssetCommand, AssetDraft, Guard } from './clubAssetContract';
 
@@ -75,9 +75,11 @@ function useAssetValue() {
   const data = rawAssetSource(inputs);
   const authority = (club.isDemo ? isApprovedMember(demoLife?.currentMember(club.me) ?? null) : isApprovedMember(club.me)) &&
     isApprovedMember(data.data.members.find(m => m.id === actor) ?? null);
+  const directoryReady = source?.trusted() && !club.loading && !club.savedAt && !club.loadError &&
+    !club.refreshError && day === melbourneDate(hub.clock.at());
   const problem = !actor || !authority ? 'Only approved club members can open the equipment register.' :
-    !frame.foreground || frame.ended || !source?.trusted() || !sourceGuard?.() || !sessionGuard?.() || hub.erased(mode,actor) ||
-    !chat.ready || !blockGuard?.() || club.loading || club.savedAt || club.loadError || club.refreshError || day !== melbourneDate(hub.clock.at())
+    !frame.foreground || frame.ended || !directoryReady || !sourceGuard?.() || !sessionGuard?.() || hub.erased(mode,actor) ||
+    !chat.ready || !blockGuard?.()
       ? 'Reconnect and refresh the club to open the equipment register.' : null;
   const allowed = !problem;
   const key = fingerprint(inputs), signature = JSON.stringify([identity,erasedAt,allowed,key]);
@@ -92,7 +94,7 @@ function useAssetValue() {
   const [inactive] = useState(() => createAssetSession('demo', hub.newId));
   const session = actor && !hub.erased(mode,actor) ? hub.session(mode,actor) : inactive;
   const sessionRevision = useSyncExternalStore(session.subscribe, session.snapshot);
-  const status = allowed ? session.state(operator) : { phase: 'idle' as const, pending: null, problem };
+  const status = allowed ? session.state(operator) : { phase: 'idle' as const, pending: null, problem, savedOnRegister: false };
   useLayoutEffect(() => {
     if (allowed && !operator) session.withdrawPrivateOutcome();
   }, [allowed,operator,session,sessionRevision]);
@@ -161,12 +163,33 @@ function useAssetValue() {
   }
   const stillOperator = () => frame.latest().club.me?.id === actor && frame.latest().club.isDemo === (mode === 'demo') &&
     !!actor && !hub.erased(mode,actor) && isAnyBoard(raw().data.members.find(m => m.id === actor) ?? null, settleActing(raw().data, melbourneDate(hub.clock.at())).positions);
-  return { port, scope: JSON.stringify([instance,mode,actor,generation]), actor, allowed, ...status, capture,
+  const accountCurrent = () => !!actor && authority && frame.mounted && !frame.ended && frame.foreground && AppState.currentState === 'active' &&
+    frame.latest().club.me?.id === actor && frame.latest().club.isDemo === (mode === 'demo') &&
+    !!sourceGuard?.() && !!sessionGuard?.() && (!persona || persona()) && !hub.erased(mode,actor);
+  return { port, scope: JSON.stringify([instance,mode,actor,generation]), actor, allowed, ...status, capture, accountCurrent,
+    async refreshSources() {
+      if (!accountCurrent() || frame.generation !== generation) return;
+      const needBlocks = mode === 'live' && !chat.captureAssetBlockEvidence?.()();
+      await Promise.all([!directoryReady && club.refresh(), needBlocks && chat.refreshAssetBlockEvidence?.()]);
+    },
     async apply(draft: AssetDraft, b: ScreenBinding) {
       const evidence = owned(b).captureEvidence();
       return session.apply(draft,b,(c,g,sent) => deliver(c, () => { g(); evidence(); }, sent),refreshRead,stillOperator);
     },
     async check(b: ScreenBinding) { owned(b); return session.check(b,deliver,refreshRead,stillOperator); },
+    async checkFromRegister(register: ScreenBinding, subject: string) {
+      owned(register);
+      if (assetTargetSubject(register.target) !== null || status.pending?.assetId !== subject) return unavailable();
+      const binding = capture(register.guard, {
+        key: assetTargetKey(subject, hub.newId()),
+        async reread(read, check) {
+          await port.detail(subject, read, check);
+          return 'published';
+        },
+      });
+      try { await session.check(binding,deliver,refreshRead,stillOperator,register); }
+      finally { releaseAssetBinding(binding); }
+    },
     async refresh(b: ScreenBinding) { owned(b); await session.refresh(b,refreshRead,stillOperator); },
   };
 }

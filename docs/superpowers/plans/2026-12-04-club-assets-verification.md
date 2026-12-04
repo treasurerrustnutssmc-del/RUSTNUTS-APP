@@ -1,21 +1,23 @@
 # Club equipment: build evidence
 
-4 December 2026. **All five source units are independently accepted. The combined candidate passes local checks; the final whole-feature review is pending.** The code is on the existing draft branch. There is no hosted migration, real inventory creation or member release in this checkpoint.
+4 December 2026. **The equipment source implementation and final corrections are independently accepted. The corrected combined app, types, lint and build-only checks pass.** The checkpoint stays on the existing draft branch. No hosted migration, real inventory or member release occurred.
 
 ## Current candidate
 
-The saved backend/provider and database-integration checkpoint is `46f216077ca3d1a689d780a2fa78c8f2e2a816e4`. It passes both canonical jobs in [run47324054424](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47324054424), with CI merge `37a2c14fdb4d0c3410be668238e1ead16c3203e5`. The approved Task5 screens have now been copied onto that exact base. G04 spans46source paths across its units and integration corrections. The repository contains166migrations, which is not the hosted migration count. The incomplete U05database source is excluded; four separately accepted G06pure paths remain unchanged in the ancestry.
+The corrected source builds on `ebf3e782a1a37fc4585131acc88f3d4e68bf7bad`, whose two canonical jobs pass in [run47326639622](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47326639622), CI merge6e7177f intoa9bea3a. The correction adds the import-safe qualifier helper, bringing G04 to47source paths. The separately reviewed receipt fixture makes48verified checkpoint paths. All166source migrations remain unchanged; this is not the hosted migration count. No incomplete U05source is included, and the four accepted G06pure paths remain unchanged. The corrected checkpoint requires its own canonical run after saving.
 
 | Check | Observed result |
 | --- | --- |
-| Combined `npm test` with approved screens | 7,971pass,0fail,4skips;7,975total |
+| Corrected combined `npm test` | 7,987pass,0fail,4skips;7,991total |
 | Combined typecheck and Expo lint | Both exit0; lint has no diagnostics |
 | Configured demo preview | Build passes; local HTML generated |
 | Synthetic configured-live web export | Build passes with a non-routable fixture URL; no hosted request |
 | Prepared equipment qualification bundle | Build-only passes; no browser or SQL bridge executed |
-| Task5 mounted component journeys | 17pass,0fail; production screens/providers/navigation with synthetic host and HTTP fixtures |
+| Final affected screen/provider journeys | 80pass,0fail,0skips; production screens/providers/navigation with synthetic host and HTTP fixtures |
 | Saved parent canonical App | 7,950pass,0fail,8skips;7,958total |
 | Saved parent canonical Database | ALL DATABASE CHECKS PASSED at11:29:54UTC |
+| Complete-source canonical App | 7,967pass,0fail,8skips;7,975total |
+| Complete-source canonical Database | ALL DATABASE CHECKS PASSED at11:50:09UTC |
 | Canonical SQL/demo comparison | 2,165cases agree, including refusal messages |
 | Canonical G04 database checks | Populated predecessor upgrade, legacy behavior, custody/privacy/replay, cold role projections and46observed pg_blocking_pids waits pass |
 
@@ -39,6 +41,12 @@ Run47319106128 at5cfc2e8 passed performance, then exposed the missing acting-cat
 
 ## Final review and remaining qualification
 
-The fresh whole-feature review must see all46G04source paths and the unit evidence. Carry forward the optional fixture-typing observation and Task5's two Minors: stale Rides/Bus entry callbacks and Chromium startup-error cleanup. Task2's attribution indexes and Task3's U+0000 concern were resolved in later accepted units. Do not reopen complete task reviews without a concrete integration concern.
+The whole-feature review7c632b93 covered the original46G04source paths and six documents. The combined correction closes all three Important and six Minor findings: unreachable recovery, lost authorized drafts, failed block-evidence retry, role/status labels, appointment/accounting copy, four-digit dates, stale navigation and synthetic spawn-error cleanup. Scoped reviewdbc5924b accepted all nine original findings but found a successful-replay acknowledgement regression. Root recorded a bounded follow-up under Jeff's autonomous blocker-fix instruction rather than carrying that confirmed defect into release. Targeted review84e3a580 independently accepts its four-path repair with no new findings. Confirmed success now refreshes the actual register and keeps saved guidance through read failure; retries send no extra write. Private, refused, opaque and replacement-account outcomes remain distinct. No material equipment source finding remains open.
 
 Browser/GUI/CDP control remains stopped after the earlier automatic URL review. The prepared full demo/live mounted qualifier is compiled but unexecuted; its running SQL bridge has not been qualified. Actual390×844/320px layout, keyboard/large-text/outdoor checks, VoiceOver/TalkBack, installed iOS/Android, hosted reconciliation, verified recovery and store/member delivery remain release gates. A merged PR, successful compile or tester sync cannot substitute for them.
+
+## Corrected combined checkpoint
+
+Root integrated the exact13reviewed correction paths, preserving the separately accepted receipt fixture and all migrations. The final combined run passes7,987of7,991 with4explained skips; types, uncached lint, demo preview, explicitly configured synthetic-live export and qualifier bundle-only allpass. Root reverified48source hashes after checking. Two test files then lost only a terminal CRLF; every preceding byte was independently compared and preserved, so no behavior changed. The earlier export using an unused ANON_KEY variable is not credited as configured-live evidence; the qualified export explicitly set PUBLISHABLE_KEY and its synthetic URL/key were confirmed in the bundle. No real endpoint was contacted.
+
+The first isolated full correction run had one failing receipt Edge-SDK wrapper: its fixed pending fixture expired at12:00UTC,53seconds before the run. The identical failure reproduced on unchangedebf3. Independent review7f34c549 accepts the one-file test-clock repair, with13SDKcases and the wrapper passing. It retains actual production-entrypoint/installed-SDK behavior and proves success one millisecond before expiry and409at expiry before upload/finalization. Production receipt behavior did not change. The corrected combined pass above supersedes that failed qualification.

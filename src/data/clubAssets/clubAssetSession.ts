@@ -29,22 +29,31 @@ export function recordAssetReadPermissions(binding: ScreenBinding, generation: s
 export function assetEvidenceCurrent(binding: ScreenBinding, generation: string) {
   return readers.get(binding)?.visible(generation) ?? false;
 }
+export function assetDraftCurrent(binding: ScreenBinding, generation: string) {
+  return readers.get(binding)?.retainsDraft(generation) ?? false;
+}
 export function releaseAssetBinding(binding: ScreenBinding) { readers.get(binding)?.dispose(); }
 
 /** One timer owns both hard deadlines and the periodic poll for a visible traversal. */
 export function createTraversal(binding: ScreenBinding, clock: AssetClock, newId: () => string,
   changed: () => void, published: (generation: string) => void, released: () => void) {
   let flight: (Group & { retire(): void }) | null = null, display: Group | null = null, disposed = false;
+  // A superseding read masks the projection immediately. Its editor may retain unpublished
+  // input only until the original deadline, a failed read, or a fresh authority decision.
+  let draftGrant: Group | null = null;
   // A failed detail read clears the display but cannot extend its last confirmed operator permission.
   let operatorGrant: { deadline: number; current(): boolean } | null = null;
   let nextTick = Infinity, cancel = () => {};
   const valid = () => !disposed && current(binding.guard);
   function dispose() {
     if (disposed) return;
-    disposed = true; flight?.retire(); flight = display = operatorGrant = null; cancel(); released();
+    disposed = true; flight?.retire(); flight = display = draftGrant = operatorGrant = null; cancel(); released();
   }
   function visible(generation: string) {
     return valid() && display?.generation === generation && clock.now() < display.deadline;
+  }
+  function retainsDraft(generation: string) {
+    return valid() && draftGrant?.generation === generation && clock.now() < draftGrant.deadline;
   }
   function operatorProof() { return operatorGrant?.current() ? operatorGrant.current : null; }
   function publishOperatorGrant(group: Group) {
@@ -61,7 +70,7 @@ export function createTraversal(binding: ScreenBinding, clock: AssetClock, newId
   function arm() {
     cancel();
     if (disposed) return;
-    const when = Math.min(nextTick, display?.deadline ?? Infinity, flight?.deadline ?? Infinity, operatorGrant?.deadline ?? Infinity);
+    const when = Math.min(nextTick, draftGrant?.deadline ?? Infinity, flight?.deadline ?? Infinity, operatorGrant?.deadline ?? Infinity);
     if (Number.isFinite(when)) cancel = clock.schedule(wake, Math.max(0, when - clock.now()));
   }
   function wake() {
@@ -70,10 +79,12 @@ export function createTraversal(binding: ScreenBinding, clock: AssetClock, newId
     const expired = !!flight && now >= flight.deadline, tick = now >= nextTick;
     if (tick) nextTick = now + 20000;
     const displayExpired = display && now >= display.deadline;
+    const draftExpired = draftGrant && now >= draftGrant.deadline;
     const operatorExpired = operatorGrant && now >= operatorGrant.deadline;
     if (displayExpired) display = null;
+    if (draftExpired) draftGrant = null;
     if (operatorExpired) operatorGrant = null;
-    if (displayExpired || operatorExpired) changed();
+    if (displayExpired || draftExpired || operatorExpired) changed();
     if (expired || (tick && !flight)) void start(false).catch(() => {});
     else arm();
   }
@@ -95,15 +106,18 @@ export function createTraversal(binding: ScreenBinding, clock: AssetClock, newId
       const result = await Promise.race([retired, binding.target.reread(group.generation, guard)]);
       guard();
       if (result !== 'published') return unavailable();
-      display = group;
+      display = draftGrant = group;
       publishOperatorGrant(group);
       published(group.generation);
       changed();
       return group.generation;
     } catch (error) {
       if (flight === group) {
-        display = null; changed();
-        if (retryView && valid() && error instanceof Error && error.message === 'VIEW_CHANGED') {
+        const restart = retryView && valid() && error instanceof Error && error.message === 'VIEW_CHANGED';
+        display = null;
+        if (!restart) draftGrant = null;
+        changed();
+        if (restart) {
           flight = null; return start(false,false);
         }
       }
@@ -121,7 +135,7 @@ export function createTraversal(binding: ScreenBinding, clock: AssetClock, newId
     if (!id || !visible(id)) return unavailable();
     return () => { if (!visible(id)) unavailable(); };
   }
-  const traversal = { start, visible, dispose, invalidate, captureEvidence, operatorProof };
+  const traversal = { start, visible, retainsDraft, dispose, invalidate, captureEvidence, operatorProof };
   readers.set(binding, traversal);
   return traversal;
 }
@@ -154,10 +168,18 @@ export function createAssetSession(mode: Mode, newId: () => string) {
   const matches = (asset: string, register: boolean, b: ScreenBinding) => {
     const id = assetTargetSubject(b.target); if (id !== asset && !(register && id === null)) unavailable();
   };
-  async function reconcile(b: ScreenBinding, refresh: Refresh) {
+  async function reconcile(subject: ScreenBinding, refresh: Refresh, registerView?: ScreenBinding) {
     if (!saved || disposed) return null;
     const receipt = saved;
-    matches(receipt.asset, receipt.register, b);
+    matches(receipt.asset, receipt.register, subject);
+    // The subject binding authorizes the exact check. An ordinary positive acknowledgement
+    // belongs to the register the member is looking at, including any read-only retry.
+    const b = registerView && receipt.outcome.ok && !privateAttempt ? registerView : subject;
+    if (b !== subject) {
+      subject.guard();
+      if (assetTargetSubject(b.target) !== null) return unavailable();
+      receipt.register = true;
+    }
     const n = ++reading;
     if (!current(b.guard)) return null;
     if (privateAttempt && receipt.operatorProof !== readers.get(b)?.operatorProof()) receipt.operatorProof = null;
@@ -181,7 +203,7 @@ export function createAssetSession(mode: Mode, newId: () => string) {
       return null;
     }
   }
-  async function send(b: ScreenBinding, deliver: Send, refresh: Refresh, operator: () => boolean, retry: boolean) {
+  async function send(b: ScreenBinding, deliver: Send, refresh: Refresh, operator: () => boolean, retry: boolean, registerView?: ScreenBinding) {
     const attempt = command!;
     const n = ++serial; let handed = false;
     const guard = () => { b.guard(); if (disposed || n !== serial || command !== attempt) unavailable(); };
@@ -218,7 +240,7 @@ export function createAssetSession(mode: Mode, newId: () => string) {
       refusal = outcome.code; change('refused'); return onScreen ? outcome : null;
     }
     if (!onScreen) { change('saved_refresh_failed'); return null; }
-    return reconcile(b, refresh);
+    return reconcile(b, refresh, registerView);
   }
   return {
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }, snapshot: () => rev,
@@ -235,7 +257,8 @@ export function createAssetSession(mode: Mode, newId: () => string) {
         visiblePhase === 'refused' && refusalCode ? refusalText[refusalCode] : null;
       const pending = command ? { assetId: command.assetId, op: command.op } :
         saved && (visiblePhase === 'saved_refreshing' || visiblePhase === 'saved_refresh_failed') ? { assetId: saved.asset, op: saved.outcome.op } : null;
-      return { phase: visiblePhase as AssetPhase, pending, problem };
+      const savedOnRegister = !!saved?.register && saved.outcome.ok && saved.outcome.op !== 'register';
+      return { phase: visiblePhase as AssetPhase, pending, problem, savedOnRegister };
     },
     async apply(draft: AssetDraft, b: ScreenBinding, deliver: Send, refresh: Refresh, operator: () => boolean) {
       b.guard(); if (disposed || command || phase === 'saved_refreshing' || (saved && phase === 'saved_refresh_failed')) return null;
@@ -245,15 +268,15 @@ export function createAssetSession(mode: Mode, newId: () => string) {
       saved = presented = null; privateAttempt = command.op === 'set_work_cost';
       return send(b, deliver, refresh, operator, false);
     },
-    async check(b: ScreenBinding, deliver: Send, refresh: Refresh, operator: () => boolean) {
+    async check(b: ScreenBinding, deliver: Send, refresh: Refresh, operator: () => boolean, registerView?: ScreenBinding) {
       b.guard(); if (disposed) return null;
       if (saved) {
         if (privateAttempt && !operator()) { withdrawPrivateOutcome(); return null; }
-        return reconcile(b, refresh);
+        return reconcile(b, refresh, registerView);
       }
       if (!command || phase !== 'uncertain') return null;
       matches(command.assetId, command.op === 'register', b);
-      return send(b, deliver, refresh, operator, true);
+      return send(b, deliver, refresh, operator, true, registerView);
     },
     async refresh(b: ScreenBinding, read: Refresh, operator: () => boolean) {
       const id = assetTargetSubject(b.target);

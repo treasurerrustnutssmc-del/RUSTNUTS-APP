@@ -1,11 +1,11 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Text, View } from 'react-native';
-import { useClub } from '../data/clubContext';
 import { type as typography } from '../theme';
 import { useClubAssets } from '../data/clubAssets/ClubAssetsProvider';
 import {
   assetEvidenceCurrent,
+  assetDraftCurrent,
   assetTargetKey,
   current,
   releaseAssetBinding,
@@ -15,6 +15,7 @@ import {
 import {
   BUS_ID,
   uuid,
+  validDay,
   type AssetDraft,
   type AssetFilter,
   type AssetStream,
@@ -24,7 +25,7 @@ import {
   type Paging,
 } from '../data/clubAssets/clubAssetContract';
 import type { ReadPort } from '../data/clubAssets/clubAssetLive';
-import { formatAuDate } from '../domain/dates';
+import { formatAuDate, parseAuDate } from '../domain/dates';
 import type { RootScreen } from '../navigation/types';
 import {
   Body,
@@ -41,6 +42,15 @@ import {
 } from '../ui/primitives';
 
 type ViewReader<T> = (port: ReadPort, generation: string, guard: Guard) => Promise<T>;
+export function parseEquipmentDate(input: string) {
+  const day = parseAuDate(input)?.padStart(10, '0');
+  return validDay(day) ? day : null;
+}
+export function useEquipmentEntry() {
+  const { accountCurrent } = useClubAssets();
+  const navigation = useNavigation();
+  return () => navigation.isFocused() && accountCurrent();
+}
 export const cueLabels: Record<Cue, string> = {
   flag: 'Flagged for attention',
   hold: 'On hold',
@@ -99,8 +109,11 @@ export function useAssetView<T>(
   subject: string | null,
   view: string,
   read: ViewReader<T>,
-  valid = true,
-  captureReadGuard?: (guard: Guard) => Guard,
+  { valid = true, captureReadGuard, recoverFromRegister = false }: {
+    valid?: boolean;
+    captureReadGuard?: (guard: Guard) => Guard;
+    recoverFromRegister?: boolean;
+  } = {},
 ) {
   const api = useClubAssets(),
     focused = useIsFocused(),
@@ -206,6 +219,9 @@ export function useAssetView<T>(
     assetEvidenceCurrent(projection.binding, projection.generation)
       ? projection
       : null;
+  // The form can keep its local keystrokes during a replacement read, without displaying old data.
+  const draftData = focused && valid && api.allowed && projection?.owner === owner &&
+    assetDraftCurrent(projection.binding, projection.generation) ? projection.value : undefined;
   const usable = () =>
     !!shown &&
     committedOwner.current === owner &&
@@ -247,7 +263,8 @@ export function useAssetView<T>(
     });
   };
   const busy = api.pending !== null || api.phase === 'sending' || api.phase === 'saved_refreshing';
-  const matches = api.pending && (api.pending.assetId === subject || (subject === null && api.pending.op === 'register'));
+  const matches = api.pending && (api.pending.assetId === subject ||
+    (subject === null && (api.pending.op === 'register' || recoverFromRegister)));
   async function submit(draft: AssetDraft, done?: (id: string) => void) {
     if (!shown || !usable() || busy) return;
     const b = shown.binding;
@@ -272,6 +289,7 @@ export function useAssetView<T>(
   const recovery =
     matches &&
     api.pending &&
+    !(recoverFromRegister && api.savedOnRegister) &&
     captured?.owner === owner &&
     focused &&
     (api.phase === 'uncertain' || api.phase === 'saved_refresh_failed')
@@ -295,6 +313,10 @@ export function useAssetView<T>(
     publishedRecovery.current = null;
     const { binding: b, pending } = recovery;
     try {
+      if (subject === null && pending.op !== 'register') {
+        await api.checkFromRegister(b, pending.assetId);
+        return;
+      }
       const result = await api.check(b);
       const evidence = latest.current;
       if (
@@ -313,6 +335,7 @@ export function useAssetView<T>(
   }
   return {
     data: shown?.value,
+    draftData,
     continuingInput,
     continueInput,
     usable,
@@ -321,6 +344,9 @@ export function useAssetView<T>(
     owner,
     check,
     refresh,
+    refreshSources: () => {
+      if (navigation.isFocused() && committedOwner.current === owner) void api.refreshSources().catch(() => {});
+    },
     phase: api.phase,
     recover: !!recovery,
     message: !valid
@@ -345,11 +371,10 @@ export function AssetStatus({
 }: {
   view: Pick<
     ReturnType<typeof useAssetView>,
-    'message' | 'recover' | 'check' | 'refresh' | 'canRefresh' | 'needsClubRefresh'
+    'message' | 'recover' | 'check' | 'refresh' | 'refreshSources' | 'canRefresh' | 'needsClubRefresh'
   >;
   done?: (id: string) => void;
 }) {
-  const club = useClub();
   return (
     <Stack>
       <View accessibilityLiveRegion="polite" aria-live="polite">
@@ -357,7 +382,7 @@ export function AssetStatus({
       </View>
       {view.recover && <Button label="Check original action" onPress={() => void view.check(done)} />}
       {view.needsClubRefresh && (
-        <Button label="Refresh club" kind="secondary" onPress={() => void club.refresh().catch(() => {})} />
+        <Button label="Refresh club" kind="secondary" onPress={view.refreshSources} />
       )}
       {view.canRefresh && <Button label="Refresh equipment" kind="quiet" onPress={view.refresh} />}
     </Stack>
@@ -382,6 +407,7 @@ function Register({ route, navigation }: RootScreen<'ClubAssets'>) {
     [pages, setPages] = useState(1);
   const v = useAssetView(route.key, null, JSON.stringify([filter, pages]), async (port, read, g) =>
     readPageSet(pages, read, g, (q) => port.page(filter, q, g)),
+    { recoverFromRegister: true },
   );
   const page = v.data;
   return (
@@ -407,7 +433,11 @@ function Register({ route, navigation }: RootScreen<'ClubAssets'>) {
                   title={a.label}
                   lines="all"
                   subtitle={[
-                    a.source === 'rusty_bus' ? 'Bookings, keys and service' : (a.holderLabel ?? 'Physical location unknown'),
+                    ...(a.source === 'rusty_bus' ? ['Bookings, keys and service'] : [
+                      a.status === 'active' ? 'Status: Active' : 'Status: Retired',
+                      'Custodian: ' + (a.custodianLabel ?? 'Unassigned'),
+                      'Physical holder: ' + (a.holderLabel ?? 'Unknown'),
+                    ]),
                     a.leadCue && cueLabels[a.leadCue],
                   ]
                     .filter(Boolean)
@@ -449,7 +479,7 @@ function Register({ route, navigation }: RootScreen<'ClubAssets'>) {
 }
 export function ClubAssetScreen({ route, navigation }: RootScreen<'ClubAsset'>) {
   const id = route.params?.id;
-  const v = useAssetView(route.key, id, 'detail', (p, r, g) => p.detail(id, r, g), uuid(id) && id !== BUS_ID);
+  const v = useAssetView(route.key, id, 'detail', (p, r, g) => p.detail(id, r, g), { valid: uuid(id) && id !== BUS_ID });
   const a = v.data?.asset;
   return (
     <Screen>

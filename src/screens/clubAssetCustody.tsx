@@ -10,10 +10,9 @@ import {
   type AssetKind,
   type Person,
 } from '../data/clubAssets/clubAssetContract';
-import { parseAuDate } from '../domain/dates';
 import type { RootScreen } from '../navigation/types';
 import { Body, Button, Card, Choices, ConfirmButton, Field, H1, Screen, Small, Stack } from '../ui/primitives';
-import { AssetStatus, custodyLabels, custodyOps, readPageSet, useAssetView, type CustodyAction } from './clubAssets';
+import { AssetStatus, custodyLabels, custodyOps, parseEquipmentDate, readPageSet, useAssetView, type CustodyAction } from './clubAssets';
 
 export function ClubAssetCustodyScreen(props: RootScreen<'ClubAssetCustody'>) {
   const api = useClubAssets(),
@@ -49,8 +48,7 @@ function Custody({ route, navigation }: RootScreen<'ClubAssetCustody'>) {
           : null;
       return { allowed, asset: a, people, day: detail.day };
     },
-    valid,
-    picker
+    { valid, captureReadGuard: picker
       ? (bindingGuard) => {
           const search = committedSearch.current;
           return () => {
@@ -58,19 +56,20 @@ function Custody({ route, navigation }: RootScreen<'ClubAssetCustody'>) {
             if (committedSearch.current !== search) throw new Error('VIEW_CHANGED');
           };
         }
-      : undefined,
+      : undefined },
   );
   const done = (assetId: string) => {
     if (action === 'register') navigation.replace('ClubAsset', { id: assetId });
     else navigation.popTo('ClubAsset', { id: assetId });
   };
   const pickerAllowed = picker && !!(v.data?.allowed || v.continuingInput);
+  const retainPicker = picker && !!(v.draftData?.allowed || v.continuingInput);
   useLayoutEffect(() => {
     // Each committed search and permission lifetime owns its pages, even when a
     // later search has the same text. The handover command keeps its own binding.
     committedSearch.current = { ...searchState };
-  }, [searchState, pickerAllowed]);
-  if (picker && !pickerAllowed) {
+  }, [searchState, retainPicker]);
+  if (picker && !retainPicker) {
     if (due) setDue('');
     if (searchState.query || searchState.count !== 1) setSearchState({ ...searchState, query: '', count: 1 });
   }
@@ -90,17 +89,18 @@ function Custody({ route, navigation }: RootScreen<'ClubAssetCustody'>) {
           }}
         />
       )}
-      {v.data?.allowed && (
+      {v.draftData?.allowed && (
         <Editor
-          key={JSON.stringify([v.owner, v.data.asset?.revision])}
+          key={v.owner}
+          visible={!!v.data?.allowed}
           action={action}
           due={due}
           setDue={(value) => {
             if (v.usable()) setDue(value);
           }}
-          asset={v.data.asset}
-          day={v.data.day}
-          people={v.data.people?.items ?? []}
+          asset={v.draftData.asset}
+          day={v.draftData.day}
+          people={v.draftData.people?.items ?? []}
           busy={v.busy}
           submit={async (draft) => {
             setFinishing(true);
@@ -134,6 +134,7 @@ function Custody({ route, navigation }: RootScreen<'ClubAssetCustody'>) {
   );
 }
 function Editor({
+  visible,
   action,
   due,
   setDue,
@@ -143,6 +144,7 @@ function Editor({
   busy,
   submit,
 }: {
+  visible: boolean;
   action: CustodyAction;
   due: string;
   setDue: (value: string) => void;
@@ -157,8 +159,9 @@ function Editor({
   const [selected, setSelected] = useState<string | null>();
   const [newId] = useState(randomUUID);
   const name = label ?? asset?.label ?? '',
-    date = due.trim() ? parseAuDate(due) : null;
+    date = due.trim() ? parseEquipmentDate(due) : null;
   const person = people.find((p) => p.id === selected);
+  if (visible && selected && !person) setSelected(undefined);
   const problem =
     (action === 'register' || action === 'rename') && (!name.trim() || [...name.trim()].length > 80)
       ? 'Enter an equipment label of 1 to 80 characters.'
@@ -169,7 +172,7 @@ function Editor({
   const confirm = {
     register: 'Add to register',
     rename: 'Save equipment name',
-    appoint: selected === null ? 'Remove custodian' : 'Appoint custodian',
+    appoint: selected === null ? 'Remove custodian' : 'I’ve checked this person will look after it',
     offer: 'Send handover offer',
     receive: 'Yes, it is in storage',
     hold: asset?.held ? 'Release hold' : 'Place on hold',
@@ -204,6 +207,7 @@ function Editor({
         break;
     }
   }
+  if (!visible) return null;
   return (
     <Stack>
       {(action === 'register' || action === 'rename') && (
@@ -255,6 +259,7 @@ function Editor({
       {action === 'retire' && <Body>The item leaves the active register. Operators can still open its history.</Body>}
       {problem && <Small aria-live="polite">{problem}</Small>}
       <ConfirmButton
+        key={JSON.stringify([asset?.revision, selected])}
         label={custodyLabels[action]}
         confirmLabel={confirm}
         kind={action === 'retire' ? 'danger' : 'primary'}

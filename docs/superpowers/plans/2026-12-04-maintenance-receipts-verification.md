@@ -46,3 +46,7 @@ The rebuilt full demo repeated that journey with the generated `receipt-table.pd
 ## Final release gates
 
 Deploy the reviewed private bucket/manifest migration, authenticated `maintenance-attachment` endpoint and updated shared purge sweep together only in the final release phase, after the already required source reconciliation and recovery verification. No hosted database, bucket or endpoint has changed for this checkpoint. Native iPhone/Android picker, camera, share, readable receipt text, temporary-file cleanup and background/account journeys remain final release proof. Expo can create temporary picker files before returning their path; interruption in that window is a platform limitation, not a claimed cleanup guarantee. There is no new dependency or scheduler.
+
+## 4 December test-clock maintenance
+
+The actual Edge/installed-SDK fixture used a fixed pending-row clock with the real Edge wall clock. At12:00UTC on4December its row expired, causing the same seven nested failures on the unchanged saved source and an unrelated equipment candidate. A one-file harness correction now gives both sides one isolated, restored synthetic clock. Independent SPEC/QUALITY review7f34c549 has no findings;13SDKcases, the normal wrapper, types and lint pass. Boundary evidence verifies a save1ms before expiry and409at expiry with no upload/finalization. Production receipt code and schema are unchanged. The combined corrected equipment/fixture checkpoint passes7,987of7,991 app tests,0fail,4explained skips.

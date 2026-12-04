@@ -84,6 +84,11 @@ Module._load = function (name, ...args) { return name === 'npm:@supabase/supabas
 require(path.resolve(__dirname, '../../supabase/functions/maintenance-attachment/index.ts'));
 Module._load = oldLoad;
 
+test.before(() => {
+  // The real Edge entrypoint shares the synthetic RPC clock in this child process.
+  test.mock.method(Date, 'now', () => h?.state.now ?? kit.NOW);
+});
+
 for (const mime of ['application/pdf', 'image/jpeg']) test(`actual SDK ${mime} upload pins credentials, opaque filters and immutable raw bytes`, async () => {
   reset(mime);
   const response = await handler(kit.uploadRequest(h.intent, h.bytes));
@@ -91,6 +96,40 @@ for (const mime of ['application/pdf', 'image/jpeg']) test(`actual SDK ${mime} u
   assert.equal(api.maintenanceAttachmentUploadResultFromJson(await response.json(), { ownerId: kit.OWNER, bookId: kit.BOOK, entryId: kit.ENTRY }, api.maintenanceAttachmentIntentFromJson(h.intent)).state, 'saved');
   assert.deepEqual(boundaryProblems, []); assert.equal(h.state.finalizations, 1); assert.equal(h.state.uploads, 1);
   assert.equal(calls.at(-1).path, '/rest/v1/rpc/finalize_bike_maintenance_attachment');
+});
+
+test('actual SDK pending intent saves one millisecond before expiry', async () => {
+  reset();
+  h.reserve();
+  h.state.now = Date.parse(h.state.row.expires_at) - 1;
+  const response = await handler(kit.uploadRequest(h.intent, h.bytes));
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal((await response.json()).state, 'saved');
+  assert.equal(h.state.uploads, 1);
+  assert.equal(h.state.finalizations, 1);
+  assert.deepEqual(boundaryProblems, []);
+});
+
+test('actual SDK pending intent refuses upload at expiry', async () => {
+  reset();
+  h.reserve();
+  const deadline = Date.parse(h.state.row.expires_at);
+  h.state.now = deadline - 1;
+  const rpc = h.ports.rpc;
+  h.ports.rpc = async (name, args) => {
+    const result = await rpc(name, args);
+    // The database observes a pending intent just before the deadline. The Edge receives it at expiry.
+    if (name === 'bike_maintenance_attachment_request') h.state.now = deadline;
+    return result;
+  };
+  const response = await handler(kit.uploadRequest(h.intent, h.bytes));
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: 'changed' });
+  assert.equal(calls.at(-1).path, '/rest/v1/rpc/bike_maintenance_attachment_request');
+  assert.equal(h.state.request, 'pending');
+  assert.equal(h.state.uploads, 0);
+  assert.equal(h.state.finalizations, 0);
+  assert.deepEqual(boundaryProblems, []);
 });
 
 test('actual SDK ambiguous upload obtains a stream and proves exact bytes before finalize', async () => {
@@ -159,4 +198,8 @@ test('concurrent same-owner requests retain their initiating token across a real
   assert.equal(h.state.uploads, 1); assert.equal(h.state.finalizations, 1); assert.deepEqual(boundaryProblems, []);
 });
 
-test.after(() => { global.fetch = realFetch; delete global.Deno; });
+test.after(() => {
+  test.mock.restoreAll();
+  global.fetch = realFetch;
+  delete global.Deno;
+});

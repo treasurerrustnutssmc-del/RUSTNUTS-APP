@@ -34,13 +34,14 @@ substitute('react-native', { AppState: app, Platform: { OS: 'web', select: (v: {
 substitute('../chat/media', {}); substitute('../clearChatNotifications', {});
 substitute('@react-native-async-storage/async-storage', { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} });
 substitute('../config', { SUPABASE_URL: 'https://fictional.invalid', SUPABASE_PUBLISHABLE_KEY: 'test-only' });
-const blockReads: ReturnType<typeof deferred<{ data: { blocker_id: string; blocked_id: string }[]; error: null }>>[] = [];
+type BlockReply = { data: { blocker_id: string; blocked_id: string }[]; error: null } | { data: null; error: Error };
+const blockReads: ReturnType<typeof deferred<BlockReply>>[] = [];
 const authListeners = new Set<(event: string, session: { user: { id: string }; access_token: string }) => void>();
 const client = { auth: { getSession: () => credentials(), onAuthStateChange(fn: (event: string, session: { user: { id: string }; access_token: string }) => void) {
   authListeners.add(fn); return { data: { subscription: { unsubscribe: () => authListeners.delete(fn) } } };
 } }, rpc: async () => ({ data: [], error: null }),
   from: (name: string) => ({ select: () => { if (name !== 'member_blocks') return Promise.resolve({ data: [], error: null });
-    const wait = deferred<{ data: { blocker_id: string; blocked_id: string }[]; error: null }>(); blockReads.push(wait); return wait.promise; } }),
+    const wait = deferred<BlockReply>(); blockReads.push(wait); return wait.promise; } }),
   channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} };
 const storage = { sessionIdentity: identity, capture: () => noop, observeAuthSession: noop, markErased: noop, captureActor: async () => null,
   trackAuthCleanup: (_id: string, run: () => Promise<unknown>) => run(), trackCacheCleanup: (_id: string, run: () => Promise<boolean>) => run() };
@@ -56,7 +57,7 @@ const { ClubAssetsProvider, useClubAssets } = req('./ClubAssetsProvider') as typ
 const { assetTargetKey, assetEvidenceCurrent, releaseAssetBinding } = req('./clubAssetSession') as typeof import('./clubAssetSession');
 const turn = async () => { await new Promise(resolve => setImmediate(resolve)); flushSync(noop); };
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
-function fixture(mode: 'demo' | 'live' = 'live', actualChat = false) {
+function fixture(mode: 'demo' | 'live' = 'live', actualChat = false, screen?: React.ReactNode) {
   const root = createRoot(container());
   let t = 0, wall = Date.parse(day + 'T02:00:00Z'), timer = 0;
   const timers = new Map<number, { at: number; fn: () => void }>();
@@ -73,14 +74,14 @@ function fixture(mode: 'demo' | 'live' = 'live', actualChat = false) {
   let api!: ReturnType<typeof useClubAssets>;
   const source = { read: () => data, trusted: () => trusted };
   let chat!: ChatContextValue;
-  function Probe() { api = useClubAssets(); chat = useChat(); return null; }
+  function Probe() { api = useClubAssets(); chat = useChat(); return screen ?? null; }
   const { GalleryRemovalHubContext, createGalleryRemovalHub } = req('../galleryRemovalContext');
   const { GalleryRegistryContext } = req('../chat/useGallerySessions');
   const gallery = req('../../domain/gallerySubmission').createGalleryRegistryHub(), removal = createGalleryRemovalHub();
   const Chat = actualChat ? ({ children }: React.PropsWithChildren) => el(GalleryRegistryContext.Provider, { value: gallery },
     el(GalleryRemovalHubContext.Provider, { value: removal }, el(req('../chat/LiveChatProvider').LiveChatProvider, null, children))) : ChatContext.Provider;
   function render(show = true) {
-    const club = { data, me: data.members.find(m => m.id === owner), today, isDemo: mode === 'demo', loading: false, refreshError: trusted ? null : 'offline' } as ClubContextValue;
+    const club = { data, me: data.members.find(m => m.id === owner), today, isDemo: mode === 'demo', loading: false, refreshError: trusted ? null : 'offline', refresh: async () => {} } as ClubContextValue;
     flushSync(() => root.render(el(ClubAssetsHubProvider, { hub }, el(ClubAssetSource.Provider, { value: source },
       el(mode === 'live' ? LiveHomeSafeLifetime.Provider as React.Provider<unknown> : DemoHomeSafeLifetime.Provider as React.Provider<unknown>, { value: mode === 'live' ? live : demo },
       el(ClubContext.Provider, { value: club }, el(Chat as React.ComponentType<React.PropsWithChildren<{ value: ChatContextValue }>>, { value: { ready: true, blocks,
@@ -789,5 +790,57 @@ test('lost reply reuses immutable input and key only on deliberate same-subject 
     assert.equal(h.sent[1].args.p_input.label,'Fictional original'); h.sent[1].reply(Response.json({ v:1,settled:true }));
     await retry; await turn(); assert.equal(h.api().phase,'check_history'); assert.equal(h.api().pending,null);
     assert.match(h.api().problem ?? '',/current register/i);
+  } finally { h.end(); }
+});
+
+test('final equipment Refresh club reacquires failed live block evidence and fences an account change during retry', async () => {
+  blockReads.length = 0;
+  const controls = new Map<string, () => void>(), labels = new Set<string>();
+  const navigation = { isFocused: () => true };
+  substitute('@react-navigation/native', { useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]),
+    useIsFocused: () => true, useNavigation: () => navigation });
+  const Wrap = ({ children }: React.PropsWithChildren) => React.Children.toArray(children).filter(React.isValidElement);
+  function Button({ label, onPress }: {label: string; onPress: () => void}) {
+    React.useLayoutEffect(() => { controls.set(label, onPress); return () => { controls.delete(label); }; }, [label, onPress]);
+    return null;
+  }
+  function ListRow({ title }: {title: string}) {
+    React.useLayoutEffect(() => { labels.add(title); return () => { labels.delete(title); }; }, [title]);
+    return null;
+  }
+  substitute('../../ui/primitives', { Screen: Wrap, Stack: Wrap, Card: Wrap, Small: Wrap, H1: Wrap, Body: Wrap, Choices: () => null, Button, ListRow });
+  Object.assign(req('react-native'), { View: Wrap, Text: Wrap });
+  const Register = req('../../screens/clubAssets').ClubAssetsScreen;
+  const h = fixture('live', true, el(Register, { route: { key: 'register' }, navigation }));
+  try {
+    await turn();
+    blockReads[0].resolve({ data: null, error: Error('transient fixture outage') });
+    await turn(); h.render();
+    assert.equal(h.api().allowed, false); assert.equal(h.sent.length, 0);
+    const retry = controls.get('Refresh club');
+    assert.ok(retry); retry(); await turn();
+    assert.equal(blockReads.length, 2, 'equipment must retry the failed live outgoing block query');
+    assert.equal(h.sent.length, 0);
+    blockReads[1].resolve({ data: [], error: null });
+    await turn(); h.render(); await turn();
+    assert.equal(h.api().allowed, true);
+    assert.equal(h.sent.length, 1);
+    replyRegister(h, 0, A, 'Current custodian'); await turn(); h.render();
+    assert.ok(labels.has('Practice stand'));
+    const loss = h.chat().refresh().catch(noop); await turn();
+    blockReads[2].resolve({ data: null, error: Error('second fixture outage') }); await loss; await turn(); h.render();
+    assert.equal(labels.size, 0);
+    const oldRetry = controls.get('Refresh club'); assert.ok(oldRetry);
+    oldRetry(); await turn();
+    assert.equal(blockReads.length, 4);
+    h.login(B); await turn();
+    const afterLogin = blockReads.length;
+    oldRetry(); await turn(); assert.equal(blockReads.length, afterLogin, 'stale control retried for replacement account');
+    blockReads[3].resolve({ data: [{ blocker_id: A, blocked_id: B }], error: null });
+    await turn(); h.render();
+    assert.equal(h.api().allowed, false); assert.equal(labels.size, 0); assert.equal(h.sent.length, 1);
+    blockReads.at(-1)!.resolve({ data: [], error: null }); await turn(); h.render(); await turn();
+    assert.equal(h.api().allowed, true); assert.equal(h.sent.length, 2);
+    assert.equal(h.sent[1].bearer, 'Bearer ' + token(B));
   } finally { h.end(); }
 });

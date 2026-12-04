@@ -387,7 +387,7 @@ test('mounted register, appointment, handover receipt, storage and retirement us
     await h.press('Change custodian');
     await h.press('Fixture Custodian');
     await h.press('Change custodian');
-    await h.press('Appoint custodian');
+    await h.press('I’ve checked this person will look after it');
     await h.press('Confirm club storage');
     await h.press('Confirm club storage');
     await h.press('Yes, it is in storage');
@@ -533,7 +533,7 @@ test('blocked offers, declines, holds and revoked membership on a mounted route 
     await h.press('Change custodian');
     await h.press('Fixture Custodian');
     await h.press('Change custodian');
-    await h.press('Appoint custodian');
+    await h.press('I’ve checked this person will look after it');
     await h.login(1);
     const old = h.button('Confirm club storage');
     await h.update(people.map((p, i) => (i === 1 ? { ...p, approval: 'pending' } : p)));
@@ -729,7 +729,7 @@ test('operator can correct a meter, edit service, resolve and reopen flags; a cu
     await h.press('Change custodian');
     await h.press('Fixture Custodian');
     await h.press('Change custodian');
-    await h.press('Appoint custodian');
+    await h.press('I’ve checked this person will look after it');
     await h.press('Service and attention');
     await h.press('Record odometer');
     await h.field('Odometer km', '900');
@@ -1151,3 +1151,271 @@ test('paginated uncertain handover drops a delayed first people page before requ
   handoverLiveCase('uncertain-first-people'));
 test('paginated uncertain handover drops a delayed final people page before publishing its old rows', () =>
   handoverLiveCase('uncertain-last-people'));
+
+async function registerRecovery(scenario: 'retired' | 'confirmed' | 'failed-refresh' | 'account-switch' | 'refused' | 'unavailable') {
+  const h = mount(), original = globalThis.fetch, writes: string[] = [];
+  const { pageOf } = req('../data/clubAssets/clubAssetContract') as typeof import('../data/clubAssets/clubAssetContract');
+  const ids = [randomUUID(), randomUUID()];
+  const cards: import('../data/clubAssets/clubAssetContract').AssetCard[] = ids.map((id, i) => ({ id, source: 'managed' as const, kind: 'equipment' as const,
+    label: i ? 'Spare training kit' : 'Retiring training kit', revision: 1, status: 'active' as const,
+    custodianLabel: 'Custodian', holderLabel: 'Club storage', mine: false, canReadHeldReturn: false, attention: false, leadCue: null }));
+  let retired = false, confirmed = false, catalogueReads = 0;
+  let respond: ((reply: Response) => void) | undefined;
+  globalThis.fetch = async (url, init) => {
+    const p = JSON.parse(String(init?.body));
+    const q = { mode: 'live' as const, actorId: authActor, read: p.p_read, cursor: p.p_cursor, limit: p.p_limit, day };
+    switch (String(url).split('/').at(-1)) {
+      case 'club_assets_page_v1': {
+        if (confirmed && authActor === people[2].id && ++catalogueReads === 1 && scenario !== 'confirmed') {
+          return new Promise<Response>(resolve => { respond = resolve; });
+        }
+        return Response.json(pageOf({ ...q, kind: 'assets', canAdd: false, canReadRetired: false, filter: p.p_filter }, retired ? cards.slice(1) : cards));
+      }
+      case 'club_asset_detail_v1': return Response.json({ v: 1, assetId: p.p_asset, read: q.read, day, asset:
+        retired && p.p_asset === ids[0] ? null : { ...cards.find(c => c.id === p.p_asset), place: 'store', held: false, returnOn: null, meter: null, pending: null,
+          actions: ['flag'], streams: ['open'], openFlags: confirmed && p.p_asset === ids[0] ? 1 : 0, dueServices: 0, needsReading: 0, viewer: { operator: false, staff: false, holder: false, pendingRole: 'none' } } });
+      case 'club_asset_records_v1': return Response.json(pageOf({ ...q, kind: 'records', assetId: p.p_asset, assetRevision: 1, stream: p.p_stream }, []));
+      case 'club_asset_apply_v1':
+        writes.push(String(init?.body));
+        if (writes.length === 1) return new Response(null, { status: 503 });
+        if (p.p_asset === ids[0]) {
+          if (retired) return Response.json({ v: 1, settled: true });
+          if (scenario === 'refused' || scenario === 'unavailable') return Response.json({
+            v: 1, requestId: p.p_request, op: p.p_op, ok: false, code: scenario === 'refused' ? 'STALE' : 'UNAVAILABLE',
+          });
+          confirmed = true;
+          cards[0] = { ...cards[0], revision: 2, leadCue: 'flag', attention: true };
+        }
+        return Response.json({ v: 1, requestId: p.p_request, op: p.p_op, ok: true, assetId: p.p_asset, revision: 2 });
+      default: throw Error(String(url));
+    }
+  };
+  async function flag(label: string) {
+    await h.press(label);
+    await h.press('Service and attention');
+    await h.press('Flag a problem');
+    await h.press('Flag a problem');
+    await h.press('Confirm flag a problem');
+  }
+  try {
+    await h.mode('live');
+    await h.login(2);
+    await h.press('Club equipment');
+    await flag(cards[0].label);
+    assert.match(h.visible(), /outcome is still unknown/);
+    retired = scenario === 'retired';
+    await h.back();
+    await h.back();
+    if (!retired) {
+      assert.doesNotMatch(h.visible(), /Flagged for attention/);
+      await h.press('Check original action');
+      assert.deepEqual(writes, [writes[0], writes[0]]);
+      if (scenario === 'refused' || scenario === 'unavailable') {
+        assert.match(h.visible(), scenario === 'refused' ? /equipment record has changed/i : /action is unavailable/i);
+        assert.doesNotMatch(h.visible(), /action was saved|Action saved\.|Flagged for attention|Check original action/i);
+        return;
+      }
+      assert.equal(catalogueReads, 1, 'a confirmed replay must refresh the visible catalogue');
+      if (scenario !== 'confirmed') {
+        assert.ok(respond);
+        assert.match(h.visible(), /Checking the saved record/);
+        assert.doesNotMatch(h.visible(), /Action saved\.|Check original action/);
+        if (scenario === 'account-switch') await h.login(1);
+        respond(new Response(null, { status: 503 }));
+        await settle();
+        if (scenario === 'account-switch') {
+          assert.doesNotMatch(h.visible(), /action was saved|Action saved\.|Refresh failed|Check original action/i);
+          assert.equal(writes.length, 2);
+          return;
+        }
+        assert.match(h.visible(), /action was saved.*Refresh the register/i);
+        assert.doesNotMatch(h.visible(), /Flagged for attention|Action saved\.|Check original action|outcome is still unknown/);
+        await h.press('Refresh equipment');
+        assert.equal(catalogueReads, 2);
+      }
+      assert.deepEqual(writes, [writes[0], writes[0]], 'catalogue refresh must never resend the write');
+      assert.equal(h.nav.getCurrentRoute().name, 'ClubAssets');
+      assert.match(h.visible(), /Action saved\./);
+      assert.match(h.visible(), /Flagged for attention/);
+      return;
+    }
+    assert.doesNotMatch(h.visible(), /Retiring training kit/);
+    const stale = h.button('Check original action');
+    await h.login(1);
+    assert.throws(() => h.button('Check original action'));
+    await h.login(2);
+    flushSync(stale);
+    await settle();
+    assert.equal(writes.length, 1);
+    await h.press('Check original action');
+    assert.deepEqual(writes, [writes[0], writes[0]]);
+    assert.doesNotMatch(h.visible(), /Retiring training kit|Check original action|Action saved/);
+    assert.equal(h.nav.getCurrentRoute().name, 'ClubAssets');
+    await flag(cards[1].label);
+    assert.equal(writes.length, 3);
+    assert.equal(JSON.parse(writes[2]).p_asset, ids[1]);
+    assert.notEqual(JSON.parse(writes[2]).p_request, JSON.parse(writes[0]).p_request);
+  } finally { globalThis.fetch = original; h.end(); }
+}
+test('final register recovers an unavailable subject only for its originating rider and releases other equipment', () =>
+  registerRecovery('retired'));
+test('register recovery confirms a successful replay against its changed visible card', () =>
+  registerRecovery('confirmed'));
+test('register recovery retains a confirmed save when catalogue refresh fails and retries only the read', () =>
+  registerRecovery('failed-refresh'));
+test('register recovery cannot publish delayed refresh guidance to a replacement account', () =>
+  registerRecovery('account-switch'));
+test('register recovery keeps a final stale refusal distinct from a successful acknowledgement', () =>
+  registerRecovery('refused'));
+test('register recovery keeps unavailable authority distinct from a successful acknowledgement', () =>
+  registerRecovery('unavailable'));
+
+async function independentFlag(h: Journey, assetId: string, expected: number, type: 'damaged' | 'missing_part' = 'damaged') {
+  const outcome = await h.hub.store.apply({ requestId: randomUUID(), assetId, expected, op: 'flag', input: { type } }, noop);
+  assert.ok('ok' in outcome && outcome.ok);
+  await settle();
+  await h.press('Refresh equipment');
+}
+test('final service draft survives an independent revision and must be confirmed again', async () => {
+  const h = mount();
+  try {
+    await register(h, 'Review service stand');
+    const id = h.nav.getCurrentRoute().params.id;
+    await h.press('Service and attention');
+    await h.press('Record service');
+    await h.field('Work note', 'Check tension after fitting');
+    await h.field('Recorded cost (AUD)', '12.30');
+    await h.press('Record service');
+    const stale = h.button('Confirm record service');
+    await independentFlag(h, id, 1);
+    assert.equal(input('Work note')?.value, 'Check tension after fitting');
+    assert.equal(input('Recorded cost (AUD)')?.value, '12.30');
+    assert.throws(() => h.button('Confirm record service'));
+    flushSync(stale);
+    await settle();
+    await h.press('Record service');
+    await h.press('Confirm record service');
+    await h.press('Service history');
+    assert.match(h.visible(), /Check tension after fitting/);
+    assert.match(h.visible(), /AUD \$12\.30/);
+  } finally { h.end(); }
+});
+test('final custody rename and appointment preserve authorized edits, with a fresh confirmation for the current revision', async () => {
+  const h = mount();
+  try {
+    await register(h, 'Review lifting stand');
+    const id = h.nav.getCurrentRoute().params.id;
+    await h.press('Rename equipment');
+    await h.field('Equipment name', 'Review wheel stand');
+    await h.press('Rename equipment');
+    await independentFlag(h, id, 1);
+    assert.equal(input('Equipment name')?.value, 'Review wheel stand');
+    assert.throws(() => h.button('Save equipment name'));
+    await h.press('Rename equipment');
+    await h.press('Save equipment name');
+    await h.press('Change custodian');
+    await h.field('Find a member', 'Fixture Custodian');
+    await h.press('Fixture Custodian');
+    await h.press('Change custodian');
+    await independentFlag(h, id, 3, 'missing_part');
+    assert.equal(input('Find a member')?.value, 'Fixture Custodian');
+    assert.throws(() => h.button('I’ve checked this person will look after it'));
+    await h.press('Change custodian');
+    await h.press('I’ve checked this person will look after it');
+    assert.match(h.visible(), /Custodian: Fixture Custodian/);
+    await h.press('Change custodian');
+    await h.press('Choose no custodian');
+    await h.press('Change custodian');
+    await h.press('Remove custodian');
+    assert.match(h.visible(), /Custodian: Not recorded/);
+  } finally { h.end(); }
+});
+test('final service authority loss clears private cost and note before returning to the operator', async () => {
+  const h = mount();
+  try {
+    await register(h, 'Cost authority fixture');
+    await h.press('Service and attention');
+    await h.press('Record service');
+    await h.field('Work note', 'Private edit');
+    await h.field('Recorded cost (AUD)', '97.16');
+    await h.trust(false);
+    assert.equal(input('Work note'), undefined);
+    assert.equal(input('Recorded cost (AUD)'), undefined);
+    await h.trust(true);
+    await h.press('Record service');
+    assert.equal(input('Work note')?.value, '');
+    assert.equal(input('Recorded cost (AUD)')?.value, '');
+  } finally { h.end(); }
+});
+test('final register labels status, custodian and physical holder and retains the Bus desk', async () => {
+  const h = mount();
+  try {
+    await register(h, 'Label training stand');
+    await h.back();
+    assert.match(h.visible(), /Status: Active/);
+    assert.match(h.visible(), /Custodian: Not recorded/);
+    assert.match(h.visible(), /Physical holder: Not recorded/);
+    assert.match(h.visible(), /Bookings, keys and service/);
+  } finally { h.end(); }
+});
+test('final cost entry explains separate club accounts', async () => {
+  const h = mount();
+  try {
+    await register(h, 'Accounting fixture');
+    await h.press('Service and attention');
+    await h.press('Record service');
+    assert.match(h.visible(), /club accounts are handled separately/i);
+  } finally { h.end(); }
+});
+test('final recorded date rejects year zero and records an early four-digit year', async () => {
+  const h = mount();
+  try {
+    await register(h, 'Historical service fixture');
+    await h.press('Service and attention');
+    await h.press('Record service');
+    await h.field('Recorded date (DD/MM/YYYY)', '01/01/0000');
+    assert.match(h.visible(), /Enter a valid date/);
+    await h.field('Recorded date (DD/MM/YYYY)', '01/01/0999');
+    await h.press('Record service');
+    await h.press('Confirm record service');
+    await h.press('Service history');
+    assert.match(h.visible(), /01\/01\/0999/);
+  } finally { h.end(); }
+});
+for (const entry of ['Club equipment', 'Service and attention']) {
+  test('final entry guards recheck actor and focus for ' + entry, async () => {
+    const h = mount();
+    try {
+      if (entry === 'Service and attention') await h.press('Rusty Bus');
+      const route = h.nav.getCurrentRoute().name;
+      const stale = h.button(entry);
+      await h.login(2);
+      flushSync(stale); await settle();
+      assert.equal(h.nav.getCurrentRoute().name, route, 'old account callback navigated');
+      const current = h.button(entry);
+      await h.press(entry === 'Club equipment' ? 'Rusty Bus' : 'Book the Rusty Bus');
+      const elsewhere = h.nav.getCurrentRoute().name;
+      flushSync(current); await settle();
+      assert.equal(h.nav.getCurrentRoute().name, elsewhere, 'blurred callback navigated');
+    } finally { h.end(); }
+  });
+}
+
+test('final qualification awaits synthetic child startup failure and completes cleanup without an exit event', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { observeQualificationBrowser } = await import('../../scripts/qualification/clubAssetBrowserProcess.mts');
+  const child = Object.assign(new EventEmitter(), { pid: undefined, exitCode: null, signalCode: null,
+    kill() { assert.fail('cannot signal a child that never spawned'); } });
+  let used = false, cleaned = false;
+  const failure = Error('synthetic spawn failure');
+  const run = async () => {
+    const browser = observeQualificationBrowser(child);
+    try { await browser.started; used = true; }
+    finally { await browser.stop(); cleaned = true; }
+  };
+  const pending = run();
+  child.emit('error', failure);
+  await assert.rejects(pending, error => error === failure);
+  assert.equal(used, false);
+  assert.equal(cleaned, true);
+});

@@ -21,6 +21,7 @@ import {
 import { setTimeout as wait } from 'node:timers/promises';
 import ts from 'typescript';
 import { openFixtureDatabase } from './qualification/clubAssetSqlBridge.mts';
+import { observeQualificationBrowser } from './qualification/clubAssetBrowserProcess.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
   req = createRequire(import.meta.url);
@@ -286,7 +287,7 @@ async function journey(d: Driver, origin: string, mode: string, label: string, v
     await press('Change custodian');
     await press(person);
     await press('Change custodian');
-    await press('Appoint custodian');
+    await press('I’ve checked this person will look after it');
     await text('Custodian: ' + person);
     await text('Physical holder: Not recorded');
   };
@@ -459,7 +460,7 @@ async function journey(d: Driver, origin: string, mode: string, label: string, v
 }
 async function main() {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'club-assets-qualification-')));
-  let browser: ReturnType<typeof spawn> | undefined,
+  let browserProcess: ReturnType<typeof observeQualificationBrowser> | undefined,
     server: ReturnType<typeof createServer> | undefined,
     driver: Driver | undefined;
   try {
@@ -549,7 +550,7 @@ async function main() {
       origin = 'http://127.0.0.1:' + port;
     const profile = join(scratch, 'chrome');
     mkdirSync(profile);
-    browser = spawn(
+    const browser = spawn(
       exe!,
       [
         '--headless=new',
@@ -565,6 +566,8 @@ async function main() {
       ],
       { stdio: 'ignore' },
     );
+    browserProcess = observeQualificationBrowser(browser);
+    await browserProcess.started;
     const portFile = join(profile, 'DevToolsActivePort');
     for (let i = 0; i < 200 && !existsSync(portFile); i++) {
       assert.equal(browser.exitCode, null, 'Chromium exited before qualification');
@@ -599,12 +602,7 @@ async function main() {
     console.log('Mounted demo and local SQL equipment journeys passed.');
   } finally {
     driver?.close();
-    if (browser && browser.exitCode === null) {
-      const stopped = new Promise<void>((done) => browser!.once('exit', () => done()));
-      browser.kill();
-      await Promise.race([stopped, wait(2000)]);
-      if (browser.exitCode === null) browser.kill('SIGKILL');
-    }
+    await browserProcess?.stop();
     if (server) {
       server.closeAllConnections();
       await new Promise<void>((done) => server!.close(() => done()));

@@ -86,6 +86,7 @@ import { ChapterChip, FollowRoutePanel, RouteFacts, StopList } from '../ui/Route
 import { RideMap } from '../ui/RideMap';
 import { canReplay } from '../domain/rideReplay'; // Ride replay
 import { OtherClubsRow, RideInvitesSection } from './invites'; // Invites to and from other clubs
+import { useEquipmentEntry } from './clubAssets';
 
 /** "7:30 am", "All day", or "All day, to 31/01/2027". */
 function startLabel(ride: Ride): string {
@@ -121,6 +122,7 @@ export function RideChip({ category, labels }: { category: RideCategory; labels?
 
 export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
   const { me, data, today, isDemo, refresh } = useClub();
+  const canOpenEquipment = useEquipmentEntry();
   const [shown, setShown] = useState<RideCategory[] | null>(null);
   const [toolsOpen, setToolsOpen] = useState(true);
   const saved = useSavedFilters();
@@ -263,7 +265,7 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
                 onPress={() => navigation.navigate('Bus')}
               />
               {isApprovedMember(me) && <ListRow left={<IconBadge icon="construct-outline" />} title="Club equipment"
-                subtitle="Custody, handovers and service" onPress={() => navigation.navigate('ClubAssets')} />}
+                subtitle="Custody, handovers and service" onPress={() => { if (canOpenEquipment()) navigation.navigate('ClubAssets'); }} />}
               <OtherClubsRow last />
             </Card>
           </Disclosure>

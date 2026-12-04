@@ -254,8 +254,11 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     const serial = ++read.started;
     const receiptCurrent = captureHomeSafe();
     const identity = lifetime.captureIdentity();
-    const assetCurrent = () => mounted.current && identity();
-    const { data, error } = await db().from('member_blocks').select('blocker_id, blocked_id');
+    const assetCurrent = () => mounted.current && lifetime.owns(meId) && identity();
+    if (!assetCurrent()) return;
+    const { data, error } = await Promise.resolve(db().from('member_blocks').select('blocker_id, blocked_id'))
+      .catch(error => ({ data: null, error }));
+    if (!assetCurrent() || serial < assetBlocks.current.serial) return;
     if (error) { acceptAssetBlocks(serial, assetCurrent, null); throw friendlyError(error); }
     const rows = (data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id }))
       .sort((a: Block, b: Block) => a.blockerId.localeCompare(b.blockerId) || a.blockedId.localeCompare(b.blockedId));
@@ -263,7 +266,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     if (data) publishReceiptChatRead(read, serial, receiptCurrent, rows);
     const before = accepted.current;
     if (JSON.stringify(rows) !== JSON.stringify(before.blocks)) publishVisibility({ ...before, blocks: rows }, true);
-  }, [captureHomeSafe, publishVisibility, lifetime, acceptAssetBlocks]);
+  }, [captureHomeSafe, publishVisibility, lifetime, meId, acceptAssetBlocks]);
 
   const publishMessages = useCallback((chatId: string, incoming: Message[]) => {
     const before = accepted.current, previous = before.pages[chatId] ?? [];
@@ -631,6 +634,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       const field = assetBlocks.current, revision = field.revision;
       return () => field.revision === revision && field.signature !== null && field.current();
     },
+    refreshAssetBlockEvidence: loadBlocks,
     resolveReceiptChat: item => {
       const list = receiptListRead.current.evidence;
       const blocks = receiptBlockRead.current.evidence;

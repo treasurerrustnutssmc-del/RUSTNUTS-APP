@@ -16,12 +16,12 @@ import {
   type Op,
   type ServiceType,
 } from '../data/clubAssets/clubAssetContract';
-import { formatAuDate, parseAuDate } from '../domain/dates';
+import { formatAuDate } from '../domain/dates';
 import { formatCents, parseDollars } from '../domain/fees';
 import { melbourneDate } from '../domain/rides';
 import type { RootScreen } from '../navigation/types';
 import { Body, Button, Card, Choices, ConfirmButton, Field, H1, Screen, SectionTitle, Small, Stack } from '../ui/primitives';
-import { AssetStatus, cueLabels, readPageSet, streamLabels, useAssetView } from './clubAssets';
+import { AssetStatus, cueLabels, parseEquipmentDate, readPageSet, streamLabels, useAssetView } from './clubAssets';
 
 const formLabels = {
   flag: 'Flag a problem',
@@ -134,7 +134,7 @@ function Service({ route, navigation }: RootScreen<'ClubAssetService'>) {
         : null;
       return { asset: d.asset, page, day: d.day };
     },
-    valid,
+    { valid },
   );
   const a = v.data?.asset,
     page = v.data?.page;
@@ -152,17 +152,24 @@ function Service({ route, navigation }: RootScreen<'ClubAssetService'>) {
                 : 'No current odometer reading'}
             </Small>
           )}
-          <ServiceList
-            key={JSON.stringify([v.owner, a.revision])}
-            asset={a}
-            rows={page.items}
-            open={stream === 'open'}
-            work={stream === 'work'}
-            day={v.data!.day}
-            busy={v.busy}
-            usable={v.usable}
-            submit={(draft, done) => v.submit(draft, done)}
-          />
+        </>
+      )}
+      {v.draftData?.asset && v.draftData.page && (
+        <ServiceList
+          key={v.owner}
+          visible={!!page}
+          asset={v.draftData.asset}
+          rows={v.draftData.page.items}
+          open={stream === 'open'}
+          work={stream === 'work'}
+          day={v.draftData.day}
+          busy={v.busy}
+          usable={v.usable}
+          submit={v.submit}
+        />
+      )}
+      {a && page && (
+        <>
           {page.nextCursor && (
             <Button
               label="Show more records"
@@ -189,6 +196,7 @@ function Service({ route, navigation }: RootScreen<'ClubAssetService'>) {
   );
 }
 type ListProps = {
+  visible: boolean;
   asset: AssetDetail;
   rows: AssetRecord[];
   open: boolean;
@@ -198,7 +206,7 @@ type ListProps = {
   usable: () => boolean;
   submit: (d: AssetDraft, done?: () => void) => Promise<void>;
 };
-function ServiceList({ asset, rows, open, work, day, busy, usable, submit }: ListProps) {
+function ServiceList({ visible, asset, rows, open, work, day, busy, usable, submit }: ListProps) {
   const [choice, choose] = useState<{ form: Form; rowId: string | null } | null>(null);
   const globals: Form[] = open ? ['flag', 'add_task', 'log_work', 'set_meter', 'correct_meter'] : work ? ['log_work'] : [];
   const row = choice?.rowId ? rows.find((r) => r.id === choice.rowId) : undefined;
@@ -206,16 +214,15 @@ function ServiceList({ asset, rows, open, work, day, busy, usable, submit }: Lis
   if (choice && allowed(row ? recordActions(row, asset) : globals).includes(choice.form) && (!choice.rowId || row)) {
     return (
       <FormEditor
-        key={JSON.stringify([
-          choice,
-          row?.tag === 'work' && row.cost.visibility === 'operator' ? row.cost.costVersion : null,
-        ])}
-        {...{ asset, row, day, busy, submit }}
+        key={JSON.stringify(choice)}
+        {...{ visible, asset, row, day, busy, submit }}
         form={choice.form}
         cancel={() => choose(null)}
       />
     );
   }
+  if (choice) choose(null);
+  if (!visible) return null;
   const buttons = (ops: Form[], r?: AssetRecord) =>
     allowed(ops).map((op) => (
       <Button
@@ -243,12 +250,12 @@ function ServiceList({ asset, rows, open, work, day, busy, usable, submit }: Lis
     </Stack>
   );
 }
-type EditorProps = Pick<ListProps, 'asset' | 'day' | 'busy' | 'submit'> & {
+type EditorProps = Pick<ListProps, 'visible' | 'asset' | 'day' | 'busy' | 'submit'> & {
   row?: AssetRecord;
   form: Form;
   cancel: () => void;
 };
-function FormEditor({ asset: a, row, day, busy, form, cancel, submit }: EditorProps) {
+function FormEditor({ visible, asset: a, row, day, busy, form, cancel, submit }: EditorProps) {
   const task = row?.tag === 'task' ? row : undefined,
     work = row?.tag === 'work' ? row : undefined;
   const schedule = form === 'add_task' || form === 'edit_task',
@@ -268,8 +275,9 @@ function FormEditor({ asset: a, row, day, busy, form, cancel, submit }: EditorPr
     [note, setNote] = useState<string>(),
     [cost, setCost] = useState<string>();
   const [clear, setClear] = useState(false);
+  if (!costVisible && cost !== undefined) setCost(undefined);
   const dateText = when ?? formatAuDate(schedule ? task?.dueOn : day),
-    date = dateText.trim() ? parseAuDate(dateText) : null;
+    date = dateText.trim() ? parseEquipmentDate(dateText) : null;
   const kmInput =
     kilometres ?? (schedule && task?.dueKm != null ? String(task.dueKm) : meter && a.meter ? String(a.meter.km) : '');
   const km = kmInput.trim() && /^\d+$/u.test(kmInput.trim()) ? Number(kmInput) : null;
@@ -351,6 +359,7 @@ function FormEditor({ asset: a, row, day, busy, form, cancel, submit }: EditorPr
     }
     void submit(draft, cancel);
   }
+  if (!visible) return null;
   return (
     <Stack>
       <SectionTitle title={formLabels[form]} />
@@ -422,7 +431,7 @@ function FormEditor({ asset: a, row, day, busy, form, cancel, submit }: EditorPr
       {costVisible && (
         <Field
           label="Recorded cost (AUD)"
-          hint="Leave blank for unknown. Enter 0 for no cost."
+          hint="Recorded cost · club accounts are handled separately. Leave blank for unknown. Enter 0 for no cost."
           keyboardType="decimal-pad"
           value={costInput}
           onChangeText={setCost}
@@ -431,6 +440,7 @@ function FormEditor({ asset: a, row, day, busy, form, cancel, submit }: EditorPr
       {form === 'void_work' && <Body>The record stays visible as voided. A linked completed task will reopen.</Body>}
       {problem && <Small aria-live="polite">{problem}</Small>}
       <ConfirmButton
+        key={JSON.stringify([a.revision, work?.cost.visibility === 'operator' ? work.cost.costVersion : null])}
         label={formLabels[form]}
         confirmLabel={'Confirm ' + formLabels[form].toLowerCase()}
         kind={form === 'void_work' ? 'danger' : 'primary'}
