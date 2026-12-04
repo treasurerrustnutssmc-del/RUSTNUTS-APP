@@ -262,6 +262,8 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
                 subtitle={<Text style={styles.metaTime}>{busRowLine(me, data, today)}</Text>}
                 onPress={() => navigation.navigate('Bus')}
               />
+              {isApprovedMember(me) && <ListRow left={<IconBadge icon="construct-outline" />} title="Club equipment"
+                subtitle="Custody, handovers and service" onPress={() => navigation.navigate('ClubAssets')} />}
               <OtherClubsRow last />
             </Card>
           </Disclosure>

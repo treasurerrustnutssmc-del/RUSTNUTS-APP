@@ -45,6 +45,8 @@ import {
   type BusInput,
 } from '../domain/bus';
 import { charCount } from '../domain/chat';
+import { isApprovedMember } from '../domain/access';
+import { BUS_ID } from '../data/clubAssets/clubAssetContract';
 import { bookingKm, formatKm, isBusHand, keyHolder, latestReading, visibleCosts, yearSummary } from '../domain/busLog'; // Rusty Bus extras
 import { formatCents, fyLabel, fyOf } from '../domain/fees'; // Rusty Bus extras
 import { daysBetween, formatAuDate, parseAuDate, typeDate, weekday } from '../domain/dates';
@@ -254,6 +256,8 @@ export function BusScreen({ navigation }: RootScreen<'Bus'>) {
 
       {/* Rusty Bus extras: who has the keys, the odometer, and the running costs. */}
       <Card style={{ padding: 0, gap: 0 }}>
+        {isApprovedMember(me) && <ListRow left={<IconBadge icon="construct-outline" />} title="Service and attention"
+          subtitle="Service tasks, problems and work history" onPress={() => navigation.navigate('ClubAssetService', { id: BUS_ID, stream: 'open' })} />}
         <ListRow
           left={<IconBadge icon="key-outline" />}
           title="Keys and odometer"

@@ -119,6 +119,10 @@ export type RootParams = {
   RoadRulesDiagrams: undefined;
   RoadRulesDiagram: { id: string };
   // The Rusty Bus. Book opened from a ride starts with that ride and its days.
+  ClubAssets: undefined;
+  ClubAsset: { id: string };
+  ClubAssetCustody: { id: string | null; action: 'register' | 'rename' | 'appoint' | 'hold' | 'offer' | 'receive' | 'retire' };
+  ClubAssetService: { id: string; stream: 'open' | 'closed' | 'work' | 'custody' | 'decisions' };
   Bus: undefined;
   BusBooking: { bookingId: string };
   BookBus: { rideId?: string } | undefined;

@@ -71,6 +71,9 @@ import { PastRidesScreen } from '../screens/repeatRide';
 import { EditRoadRulesScreen, RoadRulesScreen, RoadRulesSignoffsScreen } from '../screens/roadRules';
 import { RoadRulesDiagramScreen, RoadRulesDiagramsScreen, RoadRulesGuideScreen, RoadRulesRuleScreen } from '../screens/roadRulesGuide';
 import { BookBusScreen, BusBookingScreen, BusScreen, ChangeBusScreen } from '../screens/bus';
+import { ClubAssetsScreen, ClubAssetScreen } from '../screens/clubAssets';
+import { ClubAssetCustodyScreen } from '../screens/clubAssetCustody';
+import { ClubAssetServiceScreen } from '../screens/clubAssetService';
 import { BusCostsScreen, BusKeysScreen } from '../screens/busLog'; // Rusty Bus extras
 // Lane E: live ride
 import { LiveRideScreen } from '../screens/liveRide';
@@ -595,6 +598,10 @@ export function RootNavigator() {
             <Stack.Screen name="RoadRulesRule" component={RoadRulesRuleScreen} options={{ title: 'Road Rules' }} />
             <Stack.Screen name="RoadRulesDiagrams" component={RoadRulesDiagramsScreen} options={{ title: 'Diagrams' }} />
             <Stack.Screen name="RoadRulesDiagram" component={RoadRulesDiagramScreen} options={{ title: 'Diagram' }} />
+            <Stack.Screen name="ClubAssets" component={ClubAssetsScreen} options={{ title: 'Club equipment' }} />
+            <Stack.Screen name="ClubAsset" component={ClubAssetScreen} options={{ title: 'Equipment record' }} />
+            <Stack.Screen name="ClubAssetCustody" component={ClubAssetCustodyScreen} options={{ title: 'Equipment custody' }} />
+            <Stack.Screen name="ClubAssetService" component={ClubAssetServiceScreen} options={{ title: 'Equipment service' }} />
             {/* The Rusty Bus */}
             <Stack.Screen name="Bus" component={BusScreen} options={{ title: 'Rusty Bus' }} />
             <Stack.Screen name="BusBooking" component={BusBookingScreen} options={{ title: 'Booking' }} />

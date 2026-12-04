@@ -1086,6 +1086,14 @@ done
   done
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
   "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/club_assets_test.sql"
+  if [[ "${CLUB_ASSETS_MOUNTED:-0}" == 1 ]]; then
+    # Keep the browser fixture and committed-row assertions isolated from the legacy parity replay.
+    (
+      "${PSQL[@]}" -c "create database club_assets_1204_mounted template club_assets_1204_fresh" >/dev/null
+      database=club_assets_1204_mounted
+      PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/qualify-club-assets.mts" "$database"
+    )
+  fi
   PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/test-club-assets-concurrency.mjs" "$database"
 )
 
