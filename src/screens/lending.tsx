@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useClub } from '../data/clubContext';
 import { useLending, useLendingSubmission } from '../data/lending/LendingProvider';
+import { ReminderEntryLink } from '../data/chosenRemindersContext';
 import { defaultLendingDue, LENDING_CONSENT, LENDING_REMOVE_COPY, terminalLoan, type LendingItemView, type LendingLoanView, type LoanAction } from '../domain/lending';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
 import { melbourneDateShown, melbourneTime } from '../domain/rides';
@@ -43,6 +44,9 @@ function MyLoans({navigation}:RootScreen<'MyLoans'>) {
   const query={scope,cursor:cursors.at(-1),limit:30};const read=useLendingRead(JSON.stringify(query),api=>api.listMyLoans(query));
   return <Screen onRefresh={read.refresh}><H2>My borrowing & lending</H2><Small>Your requests, items lent out and private return records.</Small><LendingPending/>
     <Button label="Date reservations" kind="secondary" onPress={()=>navigation.navigate('MyLendingReservations')}/>
+      <ReminderEntryLink>{current => <Button label="Personal reminders" kind="secondary" onPress={() => {
+        if (current() && navigation.isFocused()) navigation.navigate('ChosenReminders', {entry:'direct'});
+      }}/>}</ReminderEntryLink>
     <Choices minChoiceHeight={48} options={[{value:'current',label:'Current'},{value:'history',label:'History'}]} value={scope} onChange={v=>{setScope(v);setCursors([null]);}}/>
     <LendingReadMessage {...read}/>
     {!read.loading&&!read.error&&!read.data?.items.length?<Notice>{scope==='current'?'No current requests or loans.':'No loan history to show.'}</Notice>:null}

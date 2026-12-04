@@ -7,6 +7,7 @@ import { ChatProvider } from './src/data/chat/ChatProvider';
 import { ChatMuteProvider } from './src/data/ChatMuteProvider';
 import { QuietChatHoursProvider } from './src/data/quietChatHoursProvider';
 import { AvailabilityProvider } from './src/data/availabilityProvider';
+import { ChosenRemindersProvider } from './src/data/chosenRemindersProvider';
 import { HomeSafeProvider } from './src/data/HomeSafeProvider';
 import { HubBedWaitlistProvider } from './src/data/HubBedWaitlistProvider';
 import { MemberBookmarksProvider } from './src/data/MemberBookmarksProvider';
@@ -123,7 +124,7 @@ export default function App() {
                 <MaintenanceAttachmentsProvider>
                 <MaintenanceCostsProvider>
                 <ToastProvider>
-                  <Shell />
+                  <ChosenRemindersProvider><Shell /></ChosenRemindersProvider>
                 </ToastProvider>
                 </MaintenanceCostsProvider>
                 </MaintenanceAttachmentsProvider>

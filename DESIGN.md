@@ -432,6 +432,8 @@ The floating ride-comms controls reserve their existing bottom region on the new
 
 **Quiet chat hours** opens from Me → Notifications, with Off as the initial setting. Show Melbourne club time, 24-hour inputs and a separate Save action. Include both chat messages and tags, explain overnight windows and preserve emergency/live-ride settings. Unconfirmed saves offer a fresh read instead of displaying success.
 
+**Personal reminders** opens from Me → Notifications, Service reminders and My borrowing & lending. Stack each category’s heading, confirmed On/Off text, 48-point action and source link so large type can wrap. Family sees service only. Confirm a choice with the current account’s reply. A concurrent change shows the latest choices and asks the member to check them. After a lost reply, Check again reads the choices and an exact retry needs a separate tap. An unavailable notification offers a deliberate path to the member’s own settings. Display phone delivery availability separately from the saved choices.
+
 **Duplicate selection hints** appear immediately below picked gallery files. Explain matching source/content evidence, retain every file and let the member remove an item or explicitly keep all. Unsupported or incomplete checks must never say the selection is duplicate-free. A failed check does not prevent an otherwise valid upload, and uncertain uploads keep their original recovery controls.
 
 ## Officer handover and practice

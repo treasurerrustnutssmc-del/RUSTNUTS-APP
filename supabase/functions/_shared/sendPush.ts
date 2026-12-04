@@ -60,7 +60,7 @@ const SOUNDS: Record<string, { file: string; suffix: string }> = {
   indian: { file: 'indian_rider_1.wav', suffix: '-indian1' },
   plain: { file: 'default', suffix: '' },
 };
-function soundFor(kind: unknown, picked: string): { channelId: string; sound: string } {
+export function soundFor(kind: unknown, picked: string): { channelId: string; sound: string } {
   if (kind === 'live-alert') return { channelId: 'ride-alerts', sound: 'default' };
   // A chat tag rings on its own loud channel with the phone's own sound (20271020000100_chat_tags.sql).
   if (kind === 'tag') return { channelId: 'tags', sound: 'default' };

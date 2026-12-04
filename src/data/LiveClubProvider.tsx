@@ -8,6 +8,7 @@ import { useLostPropertyHub } from './lostPropertyHub';
 import { randomUUID } from 'expo-crypto';
 import { CharityPlaceWaitRuntime } from './charityPlaceWaitContext';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
+import { ChosenLiveDirectory, createChosenLiveDirectory } from './chosenRemindersContext';
 import { createLiveOfficerContinuityChanges, LiveOfficerContinuityChanges } from './officerContinuityLiveChanges';
 import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumExportLocalContent';
 import { deleteBoundAccount } from './accountDeletion';
@@ -157,6 +158,12 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
   const [albumContent] = useState(() => createAlbumExportLocalContent(EMPTY_DATA));
   const [homeSafe] = useState(() => createLiveHomeSafeLifetime(accountAuthStorage().sessionIdentity));
+  const [reminderDirectory] = useState(createChosenLiveDirectory);
+  useLayoutEffect(() => {
+    // Confirmed erasure retires the erased member's current identity, including a later login for that member.
+    const detach = accountAuthStorage().sessionIdentity.subscribe(reminderDirectory.clear);
+    return () => {detach(); reminderDirectory.clear();};
+  },[reminderDirectory]);
   const [continuityChanges] = useState(createLiveOfficerContinuityChanges);
   useLayoutEffect(() => homeSafe.connectSessionIdentity(), [homeSafe]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -199,6 +206,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
   const showSaved = useCallback((uid: string, saved: { data: ClubData; savedAt: string }) => {
+    reminderDirectory.clear();
     // Lane E: notifications. A copy saved by an older app lacks newer settings (the Harley rev).
     const prefs = completePrefs(saved.data.notificationPrefs);
     knownPrefs.current = prefs;
@@ -208,9 +216,10 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     showing.current = uid;
     onSavedCopy.current = true;
     setSavedAt(saved.savedAt);
-  }, [setData]);
+  }, [setData, reminderDirectory]);
   /** Signed out: nothing of theirs stays on the phone or on screen, and no load still running can save it back. */
   const forget = useCallback((clearCache=true) => {
+    reminderDirectory.clear();
     latest.current++;
     knownPrefs.current = undefined; // Lane E: notifications
     if(clearCache)clubCache.clear();
@@ -219,7 +228,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     setSavedAt(null);
     showing.current = null;
     onSavedCopy.current = false;
-  }, [setData]);
+  }, [setData, reminderDirectory]);
 
   /**
    * Loads what this person may see. Only the newest request wins, so a slow old load can't overwrite a
@@ -227,6 +236,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
    */
   const reload = useCallback(async (uid: string | null): Promise<boolean> => {
     const ticket = ++latest.current;
+    const acceptReminders = reminderDirectory.begin(uid ? accountAuthStorage().sessionIdentity.capture(uid) : () => false);
     const loadedDay = melbourneDate(new Date().toISOString());
     try {
       // Lane E: offline. Opened offline on a login that had run out: renew it before loading, so the
@@ -249,6 +259,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       );
       loadedOn.current = loadedDay;
       setData(fresh, uid);
+      acceptReminders(fresh.members.find(member => member.id === uid) ?? null);
       setLoadedFor(uid ?? '');
       setLoadError(null);
       showing.current = uid ?? '';
@@ -267,7 +278,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       setLoadError(friendlyError(e as { message?: string }).message);
       return false;
     }
-  }, [showSaved, setData]);
+  }, [showSaved, setData, reminderDirectory]);
 
   // Follow the sign-in state, and load whatever this person is allowed to see.
   useEffect(() => {
@@ -1800,8 +1811,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   };
 
   return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>
-    <LiveOfficerContinuityChanges.Provider value={continuityChanges.observation}>
+    <ChosenLiveDirectory.Provider value={reminderDirectory}><LiveOfficerContinuityChanges.Provider value={continuityChanges.observation}>
       <AlbumExportLocalContent.Provider value={albumContent.capture}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider></AlbumExportLocalContent.Provider>
-    </LiveOfficerContinuityChanges.Provider>
+    </LiveOfficerContinuityChanges.Provider></ChosenLiveDirectory.Provider>
   </LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }

@@ -38,6 +38,7 @@ import { AlbumSlideshowScreen } from '../screens/albumSlideshowScreen';
 import { AlbumExportScreen } from '../screens/albumExportScreen';
 import { MaintenanceExportScreen } from '../screens/maintenanceExportScreen';
 import { ServiceRemindersScreen } from '../screens/serviceReminders';
+import { ChosenRemindersScreen } from '../screens/chosenReminders';
 import { MaintenanceCostsScreen } from '../screens/maintenanceCostsScreen';
 import { MaintenanceAttachmentsScreen } from '../screens/maintenanceAttachmentsScreen';
 import { BikeMaintenanceScreen, BikeMaintenanceBookScreen } from '../screens/bikeMaintenance';
@@ -495,6 +496,7 @@ export function RootNavigator() {
             {/* Family chat: the one chat, its photos and the club rules Family agree to before posting */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
             <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
+            <Stack.Screen name="ChosenReminders" component={ChosenRemindersScreen} options={{title:'Personal reminders'}}/>
             <Stack.Screen name="QuietChatHours" component={QuietChatHoursScreen} options={{title:'Quiet chat hours'}}/>
             <Stack.Screen name="MediaViewer" component={MediaViewerScreen} options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
             <Stack.Screen name="PostingRules" component={PostingRulesScreen} options={{ title: 'Chat and posting rules' }} />
@@ -706,6 +708,7 @@ export function RootNavigator() {
             <Stack.Screen name="DocumentSignoffs" component={DocumentSignoffsScreen} options={{ title: 'Who’s signed' }} />
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
             <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
+            <Stack.Screen name="ChosenReminders" component={ChosenRemindersScreen} options={{title:'Personal reminders'}}/>
             <Stack.Screen name="LendingLibrary" component={LendingLibraryScreen} options={{ title: 'Borrow gear' }} />
             <Stack.Screen name="LendingDates" component={LendingDatesScreen} options={{ title: 'Choose dates' }} />
             <Stack.Screen name="MyLendingReservations" component={MyLendingReservationsScreen} options={{ title: 'Date reservations' }} />

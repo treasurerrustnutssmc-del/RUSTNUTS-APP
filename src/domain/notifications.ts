@@ -116,7 +116,19 @@ export function soundFor(kind: NotificationKind, alertSound: AlertSound | null):
 }
 
 /** Where tapping a notification goes, from what it carries (pushes and the phone's own reminders). */
+export type ReminderEntry = { entry: 'direct' } | { entry: 'key'; openKey: string } | { entry: 'invalid' };
+export const reminderUuid = (value: unknown): value is string => typeof value === 'string' && value.length === 36 &&
+  /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value);
+export function chosenReminderEntry(value: unknown): ReminderEntry {
+  if (value && typeof value === 'object' && 'entry' in value) {
+    if (value.entry === 'direct' && Object.keys(value).length === 1) return { entry: 'direct' };
+    if (value.entry === 'key' && 'openKey' in value && reminderUuid(value.openKey) && Object.keys(value).length === 2)
+      return { entry: 'key', openKey: value.openKey };
+  }
+  return { entry: 'invalid' };
+}
 export type NotificationTarget =
+  | { screen: 'ChosenReminders'; params: ReminderEntry }
   | { screen: 'Chat'; params: { chatId: string } }
   | { screen: 'RideDetail'; params: { rideId: string } }
   | { screen: 'LiveRide'; params: { rideId: string } }
@@ -137,6 +149,8 @@ export function notificationTarget(data: Record<string, unknown> | null | undefi
   const orderId = id(data?.orderId);
   const meetingId = id(data?.meetingId);
   switch (data?.kind) {
+    case 'chosen-due':
+      return { screen: 'ChosenReminders', params: chosenReminderEntry({ entry: 'key', openKey: data.openKey }) };
     case 'chat':
     case 'tag':
       return chatId ? { screen: 'Chat', params: { chatId } } : null;

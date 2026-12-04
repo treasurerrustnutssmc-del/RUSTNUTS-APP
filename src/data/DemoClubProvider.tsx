@@ -4,6 +4,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import { createMaintenanceDemoStore } from './bikeMaintenanceDemo';
+import { createChosenRemindersDemo } from './chosenRemindersDemo';
+import { ChosenRemindersDemoContext } from './chosenRemindersContext';
 import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
 import { useLendingHub } from './lending/LendingHub';
 import { useLostPropertyHub } from './lostPropertyHub';
@@ -49,6 +51,7 @@ import { createOfficerPractice, OfficerPracticeContext } from './officerPractice
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
+  const [reminders] = useState(() => createChosenRemindersDemo({newId:Crypto.randomUUID,now:()=>demoSession.now().toISOString()}));
   const lostProperty = useLostPropertyHub();
   const [maintenance] = useState(() => createMaintenanceDemoStore({
     sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
@@ -89,10 +92,11 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     const stop = guestPassSource.subscribe(() => { charitySession.sourceGeneration++; charityRuntime.demo.sourceChanged(); });
     const erase = homeSafe.onErase(id => {
       if (homeSafe.selectedPersonaId() === id) charitySession.generation++;
+      reminders.erase(id);
       preferences.delete(id); charityRuntime.demo.accountErased(id);
     });
     return () => { stop(); erase(); };
-  }, [charityRuntime, charitySession, guestPassSource, homeSafe, preferences]);
+  }, [charityRuntime, charitySession, guestPassSource, homeSafe, preferences, reminders]);
   const [albumContent] = useState(() => createAlbumExportLocalContent(guestPassSource.read()));
   const [waitlist] = useState(() => createHubBedWaitlistDemoStore({
     read: guestPassSource.read, commit: commitHubRegistration, now: () => new Date().toISOString(), newId: Crypto.randomUUID,
@@ -130,6 +134,14 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     const proposed = next;
     next = typeof proposed === 'function' ? current => practice.prepare(proposed(current)) : practice.prepare(proposed);
     const accepted = typeof next === 'function' ? next(guestPassSource.read()) : next;
+    const beforeMembers = guestPassSource.read().members;
+    if (beforeMembers !== accepted.members) {
+      const after = new Map(accepted.members.map(member => [member.id, member]));
+      for (const member of beforeMembers) {
+        const nextMember = after.get(member.id) ?? null;
+        if (member !== nextMember) reminders.reconcile(member.id, {member, hasAuth:true}, {member:nextMember, hasAuth:!!nextMember});
+      }
+    }
     albumContent.publish(accepted);
     homeSafe.updateMembers(accepted.members);
     publishData(accepted);
@@ -562,7 +574,9 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>
     <HubBedWaitlistDemoContext.Provider value={waitlist}><AlbumExportLocalContent.Provider value={albumContent.capture}>
       <CharityPlaceWaitRuntime.Provider value={charityRuntime}>
-        <OfficerPracticeContext.Provider value={practice.context}>{children}</OfficerPracticeContext.Provider>
+        <OfficerPracticeContext.Provider value={practice.context}><ChosenRemindersDemoContext.Provider value={reminders}>
+          {children}
+        </ChosenRemindersDemoContext.Provider></OfficerPracticeContext.Provider>
       </CharityPlaceWaitRuntime.Provider>
     </AlbumExportLocalContent.Provider></HubBedWaitlistDemoContext.Provider>
   </DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;

@@ -1,15 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { chosenReminderEntry } from './notifications';
 import {
   actingReminderPlan, ANDROID_CHANNELS, RETIRED_ANDROID_CHANNELS, DEFAULT_PREFS, completePrefs, notificationTarget, phoneNotificationState, REV_SOUND, ALERT_SOUNDS, alertSoundFromRev, alertSoundFor, ridesIndian, withAlertSound, reminderDiff, reminderPlan, showWhileOpen, soundFor, foregroundPlan, bannerLine, chatNotificationsToClear, type Reminder,
 } from './notifications';
 import { DEMO_DATA } from '../data/demoStory.testkit';
-import type { ClubData, Position, Ride, Rsvp } from './types';
+import type { ClubData, NotificationPrefs, Position, Ride, Rsvp } from './types';
 
+test('only explicit direct entry or an entire opaque key reaches chosen settings', () => {
+  const key = '01234567-89AB-CDEF-0123-456789ABCDEF';
+  for (const value of [undefined, null, 7, '', 'bad', key+'\n', ' '+key]) {
+    assert.deepEqual(notificationTarget({kind:'chosen-due',openKey:value}), {screen:'ChosenReminders',params:{entry:'invalid'}});
+    assert.deepEqual(chosenReminderEntry({entry:'key',openKey:value}), {entry:'invalid'});
+  }
+  assert.deepEqual(notificationTarget({kind:'chosen-due',openKey:key}), {screen:'ChosenReminders',params:{entry:'key',openKey:key}});
+  for (const value of [undefined, {}, {entry:'direct',openKey:key}]) assert.deepEqual(chosenReminderEntry(value), {entry:'invalid'});
+  assert.deepEqual(chosenReminderEntry({entry:'direct'}), {entry:'direct'});
+});
 const NOW = '2026-11-05T00:00:00.000Z';
 const ride = (over: Partial<Ride> = {}): Ride => ({
   id: 'r-1', title: 'West breakfast run', startsAt: '2026-11-06T21:30:00.000Z', endsAt: '2026-11-07T01:00:00.000Z',
-  allDay: false, location: 'BP Ravenhall', notes: null, category: 'west', cancelledAt: null, ...over,
+  allDay: false, location: 'BP Ravenhall', notes: null, category: 'west', cancelledAt: null, source:'app', website:false, ...over,
 });
 const going = (rideId: string, answer: Rsvp['answer'] = 'going'): Rsvp => ({ rideId, memberId: 'm-me', answer, updatedAt: NOW });
 
@@ -169,9 +180,9 @@ test('settings saved on the phone before the rev get it switched on; unknown sta
 
 test('settings saved on the phone with the old Harley switch keep that choice as a sound', () => {
   const off = { ...DEFAULT_PREFS, alertSound: undefined, revSound: false } as never;
-  assert.equal(completePrefs(off as never)?.alertSound, 'plain');
+  assert.equal(completePrefs<NotificationPrefs>(off).alertSound, 'plain');
   const on = { ...DEFAULT_PREFS, alertSound: undefined, revSound: true } as never;
-  assert.equal(completePrefs(on as never)?.alertSound, null);
+  assert.equal(completePrefs<NotificationPrefs>(on).alertSound, null);
   assert.ok(!('revSound' in (completePrefs(off as never) ?? {})), 'the old switch is dropped');
 });
 

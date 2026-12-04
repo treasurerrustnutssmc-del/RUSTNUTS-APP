@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useClub } from '../data/ClubStore';
 import { useBikeMaintenance } from '../data/BikeMaintenanceProvider';
 import { loadServiceReminders } from '../data/serviceReminders';
+import { ReminderEntryLink } from '../data/chosenRemindersContext';
 import { MAINTENANCE_ACCOUNT, maintenanceBikeLabel, type MaintenanceApi } from '../domain/bikeMaintenance';
 import { serviceRemindersFor, type ServiceReminder, type ServiceReminderSnapshot } from '../domain/serviceReminders';
 import type { RootScreen } from '../navigation/types';
@@ -47,6 +48,9 @@ function ServiceReminders({ navigation }: RootScreen<'ServiceReminders'>) {
           <ReminderSection title="Coming up" rows={groups.upcoming} onOpen={open} />
         </>}
       <Button label="Open service history" kind="secondary" onPress={() => navigation.navigate('BikeMaintenance')} />
+      <ReminderEntryLink>{current => <Button label="Personal reminders" kind="secondary" onPress={() => {
+        if (current() && navigation.isFocused()) navigation.navigate('ChosenReminders', {entry:'direct'});
+      }}/>}</ReminderEntryLink>
     </Screen>
   );
 }

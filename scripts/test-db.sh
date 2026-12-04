@@ -1012,4 +1012,31 @@ for branch in fresh upgrade; do
   PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" "${archive_args[@]}"
 done
 
+# D09 uses one clean current database and one populated at the exact pre-D09 boundary.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on"
+  reminder_predecessor=20271101350000_saved_collections.sql
+  reminder_migration=20271101360000_chosen_reminders.sql
+  for branch in fresh upgrade; do
+    database="chosen_reminders_1204_$branch"
+    "${PSQL[@]}" -c "create database $database" >/dev/null
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+    previous=
+    for f in "$ROOT"/supabase/migrations/*.sql; do
+      name="$(basename "$f")"
+      if [[ "$name" == "$reminder_migration" && "$branch" == upgrade ]]; then
+        [[ "$previous" == "$reminder_predecessor" ]]
+        "${PSQL[@]}" -d "$database" -v upgrade_seed=1 -f "$ROOT/supabase/tests/chosen_reminders_test.sql"
+      fi
+      "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+      previous="$name"
+    done
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+    reminder_args=()
+    if [[ "$branch" == upgrade ]]; then reminder_args+=(-v upgrade_check=1); fi
+    "${PSQL[@]}" -d "$database" "${reminder_args[@]}" -f "$ROOT/supabase/tests/chosen_reminders_test.sql"
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/chosen-reminders-db.mts" "$database"
+  done
+)
+
 echo 'ALL DATABASE CHECKS PASSED'

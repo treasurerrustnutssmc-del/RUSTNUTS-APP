@@ -51,6 +51,7 @@ export type RootParams = {
   EditBike: { bikeId?: string };
   BikeMaintenance: undefined;
   ServiceReminders: undefined;
+  ChosenReminders: import('../domain/notifications').ReminderEntry;
   BikeMaintenanceBook: { bookId: string; bikeId?: never } | { bikeId: string; bookId?: never };
   BikeMaintenanceEntry: { bookId: string; entryId?: string; completeTaskId?: string };
   BikeMaintenanceTask: { bookId: string; taskId?: string };

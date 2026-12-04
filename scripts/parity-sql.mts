@@ -196,6 +196,149 @@ if (s4) {
 const int = (n: number | null | undefined) => (n === null || n === undefined ? 'null' : String(n));
 const textOrNull = (t: string | null | undefined) => (t === null || t === undefined ? 'null' : q(t));
 
+// Each shared D09 case runs in a rollback transaction. Member commands retain the authenticated role.
+// Only fixture setup and the worker/window verdict bridges have owner access.
+function chosenSetup(c: ParityCase) {
+  const me = id('m', String(c.as));
+  const other = id('m', 'torque');
+  const bike = id('b','d09'), book = id('book','d09'), item = id('item','d09');
+  const scenario = c.scenario;
+  const day = date(today);
+  sql("set local plpgsql.check_asserts=on;");
+  if (c.familyApproval) sql(`update public.members set approval='approved' where id=${me};`);
+  if (c.erased) sql(`delete from auth.users where id=${me};`);
+  if (c.action === 'chosenReminderWindow') {
+    sql(`create function pg_temp.d09_case() returns void language plpgsql security definer as $$
+      declare w record; begin
+        select * into w from private.chosen_window(${q(c.at)});
+        if not found then raise exception 'D09_OUTSIDE_WINDOW'; end if;
+        assert (w.day,w.starts_at,w.ends_at)=(${q(c.day)}::date,${q(c.start)}::timestamptz,${q(c.end)}::timestamptz);
+      end $$;`);
+    return;
+  }
+  if (c.action === 'chosenReminderService' || c.action === 'chosenReminderBorrowed') {
+    const service = c.action === 'chosenReminderService';
+    sql(`insert into private.chosen_reminder_authority(member_id) values(${me});
+      insert into private.chosen_reminder_prefs(member_id,revision,service_enabled_at,borrowed_enabled_at)
+        values(${me},1,${service ? "'2000-01-01'" : 'null'},${service ? 'null' : "'2000-01-01'"});
+      insert into public.push_devices(member_id,platform,token) values(${me},'ios','ExpoPushToken[parity_fixture]');
+      insert into private.app_settings(key,value) values('push_enabled','true') on conflict(key) do update set value='true';
+      update private.chosen_reminder_gate set first_club_day=${day};`);
+    if (service) {
+      const owner = scenario === 'wrong-owner' ? other : me;
+      sql(`insert into public.bikes(id,member_id,make,model) values(${bike},${scenario === 'wrong-bike-owner' ? other : owner},'Fixture','Bike');
+        insert into public.bike_maintenance_books(id,owner_id,bike_id,make,model) values(${book},${owner},${bike},'Fixture','Bike');
+        insert into public.bike_maintenance_tasks(book_id,title,due_on,due_km,completed_at)
+          values(${book},'Fixture task',${scenario === 'distance-only' ? 'null' : scenario === 'due-yesterday' ? day+'-1' : day},6000,${scenario === 'completed' ? 'now()' : 'null'});`);
+      if (scenario === 'missing-bike') sql(`delete from public.bikes where id=${bike};`);
+      if (scenario === 'archived') sql(`update public.bike_maintenance_books set bike_id=null,archived_at=now() where id=${book};`);
+      if (scenario === 'erased') sql(`delete from auth.users where id=${me};`);
+    } else {
+      const borrower = id('m',String(c.borrower ?? c.as));
+      const dated = String(scenario).startsWith('dated-');
+      const state = scenario === 'return-claimed' ? 'return_claimed'
+        : (scenario === 'dated-held' || scenario === 'dated-expired') ? 'date_held' : 'out';
+      sql(`insert into public.lending_items(id,owner_id,category,title,state,audience_chapter_id,taken_down_at)
+        values(${item},${other},'tools','Fixture wrench',${q(scenario === 'paused' ? 'paused' : 'listed')},
+        ${scenario === 'wrong-chapter' ? "(select id from public.chapters where id<>(select chapter_id from public.members where id="+borrower+") limit 1)" : 'null'},
+        ${scenario === 'taken-down' ? 'now()' : 'null'});
+        insert into public.lending_loans(item_id,owner_id,borrower_id,state,item_revision,due_on,pickup_on,borrower_visible,handed_over_at)
+        values(${item},${other},${borrower},${q(state)},1,${scenario === 'dated-expired' || scenario === 'due-yesterday' ? day+'-1' : day},
+        ${dated ? day+'-3' : 'null'},${scenario !== 'hidden'},${state === 'date_held' ? 'null' : 'now()'});`);
+      if (scenario === 'lender-blocks' || scenario === 'borrower-blocks') {
+        const [from,to] = scenario === 'lender-blocks' ? [other,borrower] : [borrower,other];
+        sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${from},${to});`);
+      }
+      if (scenario === 'lender-reports' || scenario === 'borrower-reports') {
+        sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot)
+          values('lending_item',${item},${other},${scenario === 'lender-reports' ? other : borrower},'Fixture');`);
+      }
+      if (scenario === 'erased-lender') sql(`delete from auth.users where id=${other};`);
+    }
+    sql(`create function pg_temp.d09_case() returns void language plpgsql security definer as $$
+      declare claims jsonb; begin
+        claims := private.take_chosen_due_at((${day}+time '09:01') at time zone 'Australia/Melbourne')->'claims';
+        if claims='[]' then raise exception 'D09_NO_DUE_SOURCE'; end if;
+        assert jsonb_array_length(claims)=1 and claims->0->'tokens'='["ExpoPushToken[parity_fixture]"]';
+      end $$;`);
+    return;
+  }
+  if (c.action === 'chosenReminderTransition') {
+    const switchApproval = c.transition === 'approval';
+    const category = q(c.category);
+    // Only this transaction can see the deterministic owner-installed clock. It rolls back with the case.
+    if (c.seed === 'service-on') {
+      sql(`create or replace function private.chosen_now() returns timestamptz language sql volatile set search_path='' as $$
+        select ${q(c.serviceEnabledAt)}::timestamptz $$;`);
+    }
+    sql(`set local request.jwt.claim.sub=${q(uuidOf('m',String(c.as)))};
+      set local role authenticated;
+      select set_config('test.d09_initial',public.my_chosen_reminders()::text,true);`);
+    if (c.seed !== 'absent') sql(`select public.set_chosen_reminder('service',true,(current_setting('test.d09_initial')::jsonb->>'consentEpoch')::uuid,0);`);
+    if (c.seed === 'all-off') sql(`select public.set_chosen_reminder('service',false,(current_setting('test.d09_initial')::jsonb->>'consentEpoch')::uuid,1);`);
+    if (c.seedRevision !== undefined) {
+      sql(`reset role;
+        update private.chosen_reminder_prefs set revision=2147483647 where member_id=${me};
+        set local role authenticated;
+        do $$ declare s jsonb:=public.my_chosen_reminders(); begin
+          assert (s->>'revision')::int=2147483647;
+          begin
+            perform public.set_chosen_reminder(${category},true,(s->>'consentEpoch')::uuid,2147483647);
+            raise exception 'Exhausted generation accepted a matching command';
+          exception when raise_exception then if sqlerrm<>'D09_INVALID' then raise; end if; end;
+        end $$;`);
+    }
+    sql(`select set_config('test.d09_retained',public.my_chosen_reminders()::text,true);
+      reset role;`);
+    const verifyService = (enabled: boolean) => sql(`do $$ begin
+      assert (select service_enabled_at from private.chosen_reminder_prefs where member_id=${me})
+        is not distinct from ${enabled ? q(c.serviceEnabledAt)+'::timestamptz' : 'null'};
+    end $$;`);
+    verifyService(c.seed === 'service-on');
+    sql(`update public.members set ${switchApproval ? "approval='suspended'" : "status='family'"} where id=${me};
+      select set_config('test.d09_restricted',(select consent_epoch::text from private.chosen_reminder_authority where member_id=${me}),true);`);
+    verifyService(c.service === true);
+    if (c.seedRevision !== undefined) sql(`do $$ begin
+      assert (select revision from private.chosen_reminder_prefs where member_id=${me})=1,
+        'The capability change must reset the exhausted revision to one';
+    end $$;`);
+    sql(`update public.members set ${switchApproval ? "approval='approved'" : "status="+q(fx.members.find(m => m.key===c.as)!.status)} where id=${me};`);
+    verifyService(c.service === true);
+    if (c.borrowedEnabledAt !== undefined) sql(`create or replace function private.chosen_now() returns timestamptz language sql volatile set search_path='' as $$
+      select ${q(c.borrowedEnabledAt)}::timestamptz $$;`);
+    sql(`set local role authenticated;
+      do $$ declare old jsonb:=current_setting('test.d09_retained')::jsonb; cur jsonb:=public.my_chosen_reminders(); begin
+      assert cur=old || jsonb_build_object('consentEpoch',cur->>'consentEpoch','revision',${Number(c.revision)},'service',${c.service === true});
+      assert cur->>'consentEpoch' <> old->>'consentEpoch' and
+       current_setting('test.d09_restricted') not in (cur->>'consentEpoch',old->>'consentEpoch');
+      assert public.set_chosen_reminder(${category},true,(old->>'consentEpoch')::uuid,(old->>'revision')::int)=
+        jsonb_build_object('outcome','conflict','snapshot',cur);
+      end $$;reset role;`);
+    verifyService(c.service === true);
+    sql(`create function pg_temp.d09_case() returns void language plpgsql as $$
+      declare cur jsonb:=public.my_chosen_reminders(); begin
+        assert public.set_chosen_reminder(${category},true,(cur->>'consentEpoch')::uuid,${Number(c.revision)})=
+          jsonb_build_object('outcome','saved','snapshot',cur || jsonb_build_object(${category},true,'revision',${Number(c.revision)+1}));
+      end $$;`);
+    return;
+  }
+  const command = c.action === 'chosenReminderSet' || c.action === 'chosenReminderSameChoice';
+  const category = c.category ?? 'service';
+  sql(`create function pg_temp.d09_case() returns void language plpgsql as $$
+    declare initial jsonb; epoch uuid; response jsonb; begin
+    ${c.action === 'chosenReminderUnissued' ? `response:=public.set_chosen_reminder('service',true,gen_random_uuid(),0);
+      assert response->>'outcome'='conflict' and response->'snapshot'=public.my_chosen_reminders();` : ''}
+    initial:=public.my_chosen_reminders(${c.unknownKey ? 'gen_random_uuid()' : 'null'});
+    epoch:=(initial->>'consentEpoch')::uuid;
+    assert epoch is not null and initial=jsonb_build_object('memberId',auth.uid(),'consentEpoch',epoch,'revision',0,
+      'delivery','held','tap',${q(c.unknownKey ? 'unavailable' : 'direct')},'service',false,'borrowed',false);
+    ${command || c.action === 'chosenReminderUnissued' ? `response:=public.set_chosen_reminder(${q(category)},true,epoch,0);
+      assert response=jsonb_build_object('outcome','saved','snapshot',initial || jsonb_build_object(${q(category)},true,'revision',1));` : ''}
+    ${c.action === 'chosenReminderSameChoice' ? `assert public.set_chosen_reminder(${q(category)},true,epoch,0)=
+      jsonb_set(response,'{outcome}','"conflict"');` : ''}
+    end $$;`);
+}
+
 const stage4Call = (c: ParityCase & Record<string, any>): string | null => {
   const v = c.votes ?? {};
   switch (c.action) {
@@ -665,6 +808,7 @@ const call = (c: ParityCase & Record<string, any>): string => {
   if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
   if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
+  if (String(c.action).startsWith('chosenReminder')) return 'pg_temp.d09_case()';
   if (String(c.action).startsWith('savedCollection')) return savedCollectionCaseCall(c, { q });
   if (String(c.action).startsWith('myRideJobs')) return myRideJobsCaseCall(c, { id, q });
   if (String(c.action).startsWith('lostProperty')) return lostPropertyCaseCall(c, { id, q });
@@ -1518,6 +1662,7 @@ for (const c of fx.cases) {
   if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('chosenReminder')) chosenSetup(c);
   if (String(c.action).startsWith('savedCollection')) savedCollectionCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('myRideJobs')) myRideJobsCaseSetup(c, { id, q }).forEach(sql);
   if (String(c.action).startsWith('lostProperty')) lostPropertyCaseSetup(c, { id, q }).forEach(sql);
@@ -1613,6 +1758,11 @@ for (const c of fx.cases) {
   if (homeSafe) {
     sql('reset role;');
     homeSafeCaseAssertions(c, { id, q }).forEach(sql);
+  }
+  if (c.action === 'chosenReminderTransition' && c.borrowedEnabledAt !== undefined) {
+    sql(`reset role;do $$ begin assert exists(select from private.chosen_reminder_prefs
+      where member_id=${id('m',String(c.as))} and service_enabled_at=${q(c.serviceEnabledAt)}
+        and borrowed_enabled_at=${q(c.borrowedEnabledAt)}); end $$;`);
   }
   sql('rollback;');
 }
