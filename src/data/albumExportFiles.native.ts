@@ -6,7 +6,7 @@ import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ALBUM_EXPORT_LIMITS, type AlbumAcquisitionTicket, type AlbumArtifact, type AlbumExportFiles,
   type AlbumGuard, type AlbumOriginal, type AlbumSink } from './albumExportPorts';
-import { admitted, boundedReader, current, exportFilename, interruptible, openLive, openNetwork, openOwnedInput, outputBytes, privateFailure, validateInputMetadata, verified, type AlbumInputOwner, type ByteFetch } from './albumExportFiles.shared';
+import { dispatchAlbumInput, admitted, boundedReader, current, exportFilename, interruptible, openLive, openNetwork, openOwnedInput, outputBytes, privateFailure, validateInputMetadata, verified, type AlbumInputOwner, type ByteFetch } from './albumExportFiles.shared';
 
 // Expo forwards headers, credentials, redirect and signal; it omits the browser cache option.
 const fetchBytes: ByteFetch = (url, options) => expoFetch(url, { ...options, headers: { 'Cache-Control': 'no-store' } });
@@ -50,9 +50,9 @@ function localInput(uri: string, original: AlbumOriginal, guard: AlbumGuard, sig
 
 async function nativeOpen(ticket: AlbumAcquisitionTicket, guard: AlbumGuard, signal: AbortSignal, owner: AlbumInputOwner) {
   current(guard, signal); admitted(ticket.original);
-  if (ticket.kind === 'live') return openLive(ticket, fetchBytes, guard, signal, owner);
+  if (ticket.kind === 'live') return dispatchAlbumInput(ticket,guard,signal,()=>openLive(ticket,fetchBytes,guard,signal,owner));
   verified(ticket.kind !== 'demo-web-file' && /^sha256:[a-f0-9]{64}$/.test(ticket.original.revision));
-  if (ticket.kind === 'demo-file') return localInput(ticket.uri, ticket.original, guard, signal, owner);
+  if (ticket.kind === 'demo-file') return dispatchAlbumInput(ticket,guard,signal,()=>localInput(ticket.uri,ticket.original,guard,signal,owner));
   verified(typeof ticket.asset === 'number' && Number.isSafeInteger(ticket.asset) && ticket.asset > 0);
   const asset = Asset.fromModule(ticket.asset);
   let uri = asset.localUri || asset.uri;
@@ -61,16 +61,16 @@ async function nativeOpen(ticket: AlbumAcquisitionTicket, guard: AlbumGuard, sig
     const resource = new Asset({ name: asset.name, type: asset.type, uri });
     current(guard, signal);
     // Expo owns the cache copy and cannot interrupt it. Hold the slot until the copy finishes.
-    const copying = owner.trackAcquisition(resource.downloadAsync());
+    const copying=owner.trackAcquisition(Promise.resolve(dispatchAlbumInput(ticket,guard,signal,()=>resource.downloadAsync())));
     const copied = await interruptible(copying, signal);
     current(guard, signal); verified(copied.localUri);
     uri = copied.localUri;
   }
   if (/^https?:\/\//.test(uri)) {
     const url = new URL(uri); verified(!url.username && !url.password && !url.hash);
-    return openNetwork(ticket.original, url.href, null, fetchBytes, guard, signal, owner);
+    return dispatchAlbumInput(ticket,guard,signal,()=>openNetwork(ticket.original,url.href,null,fetchBytes,guard,signal,owner));
   }
-  return localInput(uri, ticket.original, guard, signal, owner);
+  return dispatchAlbumInput(ticket,guard,signal,()=>localInput(uri,ticket.original,guard,signal,owner));
 }
 
 function findOwned(file: File) {

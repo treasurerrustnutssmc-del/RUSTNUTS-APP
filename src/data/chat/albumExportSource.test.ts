@@ -15,7 +15,7 @@ import { createAlbumExportController } from '../albumExportController';
 import { captureAlbumSource } from './albumExportSource';
 import type { PickedMedia } from '../../domain/chat';
 import { beginDemoAlbumExport, bundledAlbumPhotos } from './albumExportDemo';
-import { beginLiveAlbumExport } from './albumExportLive';
+import { beginLiveArchivePhotos, beginLiveAlbumExport } from './albumExportLive';
 
 const req = createRequire(import.meta.url);
 const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -400,7 +400,7 @@ test('mounted providers bind their own lifetime, exact web picker File and live 
     demo.select('other'); demo.select(actor); assert.throws(active.guard);
   } finally { h.end(); }
   for (const kind of ['direct', 'club-chat', 'club-life', 'club-life-direct', 'ride-remove', 'ride-erase', 'gallery-remove', 'gallery-erase'] as const) {
-    await t.test('mounted demo releases the original File for ' + kind + ' and preserves eligible survivors', async () => {
+    await t.test('mounted demo retains only ordinary original Files through ' + kind + ' and preserves eligible survivors', async () => {
       class PrivateFile extends File {}
       let member: typeof club.members[number] = me;
       const lifetime = createDemoHomeSafeLifetime(me, club.members), mounted = mount(true, undefined, false, lifetime, () => member);
@@ -446,6 +446,23 @@ test('mounted providers bind their own lifetime, exact web picker File and live 
           member = club.members.find(m => m.id === 'm-sparks')!; lifetime.select(member.id); mounted.render();
         }
         await tick();
+        if (kind === 'club-life' || kind === 'club-life-direct') {
+          const photo = demoStore.getChat().gallery!.find(r => r.caption === 'private')!;
+          await pickedGallery(ride, 'unrelated', File);
+          const inspect = async () => {
+            const source = api.beginArchivePhotos(() => {});
+            const exact = (await source.exact(photo.id, signal))!;
+            assert.equal(exact.rideId, null);
+            const ticket = await source.acquire(exact, await source.inspect(exact, signal), signal);
+            assert.ok(ticket.kind === 'demo-web-file' && ticket.file instanceof PrivateFile);
+          };
+          await inspect();
+          member = club.members.find(m => m.id === 'm-sparks')!; lifetime.select(member.id); mounted.render();
+          await inspect();
+          member = me; lifetime.select(member.id); mounted.render();
+          await api.removeGalleryItem(photo.id); await tick();
+          assert.equal(await api.beginArchivePhotos(() => {}).exact(photo.id, signal), null);
+        }
         // Counts all strong references in this mounted process, including otherwise inaccessible viewer and export maps.
         assert.equal(queryObjects(PrivateFile, { format: 'count' }), 0);
         const src = api.beginAlbumExport(ride, () => {});
@@ -766,4 +783,15 @@ test('the private source rejects credential-bearing, insecure or ambiguous confi
   for (const url of ['https://user:pass@fixture.invalid', 'http://fixture.invalid', 'https://fixture.invalid/?token=bad', 'https://fixture.invalid/#wrong']) {
     assert.throws(() => f.begin(() => {}, url));
   }
+});
+
+test('fresh full-purpose admission runs in the installed Storage transport before it sends the sign request',async()=>{
+  const f=liveFixture();f.state.exact={...row,author_id:actor};
+  const a=beginLiveArchivePhotos({ownerId:actor,url:'https://fixture.invalid',key:'fixture-key',identity:f.identity,guard(){},fetcher:f.fetcher,
+    getSession:async()=>({data:{session:{access_token:f.state.bearer,user:{id:actor}}},error:null})},()=>{});
+  const item=(await a.exact(row.id,signal))!,original=await a.inspect(item,signal);
+  let attempted=0;
+  await assert.rejects(a.acquire(item,original,signal,async()=>{attempted++;throw Error('Selected purpose retired');}));
+  assert.equal(attempted,1);
+  assert.equal(f.calls.filter(c=>c.url.pathname.includes('/object/sign/')).length,0);
 });

@@ -1,6 +1,6 @@
 import { AlbumAdmissionExpired, AlbumDownloadBlocked, AlbumHandoffUnavailable } from './albumExportFailures';
 import { ALBUM_EXPORT_LIMITS, type AlbumArtifact, type AlbumExportFiles, type AlbumGuard, type AlbumSink } from './albumExportPorts';
-import { admitted, boundedReader, current, exportFilename, openLive, openNetwork, openOwnedInput, outputBytes, streamInput, validateInputMetadata, verified } from './albumExportFiles.shared';
+import { dispatchAlbumInput, admitted, boundedReader, current, exportFilename, openLive, openNetwork, openOwnedInput, outputBytes, streamInput, validateInputMetadata, verified } from './albumExportFiles.shared';
 
 function available() {
   try { return typeof Blob === 'function' && typeof URL.createObjectURL === 'function' && typeof URL.revokeObjectURL === 'function'
@@ -104,16 +104,18 @@ export function createAlbumExportFiles(): AlbumExportFiles {
     openBytes(ticket, guard, signal) {
       return openOwnedInput(guard, signal, async owner => {
         current(guard, signal); admitted(ticket.original);
-        if (ticket.kind === 'live') return openLive(ticket, fetch, guard, signal, owner);
+        if (ticket.kind === 'live') return dispatchAlbumInput(ticket,guard,signal,()=>openLive(ticket,fetch,guard,signal,owner));
         if (ticket.kind === 'demo-web-file') {
           const { file, original } = ticket;
           verified(typeof File !== 'undefined' && file instanceof File && file.size === original.bytes
             && original.revision === original.objectId && /^picker-[1-9]\d*$/.test(original.revision));
           const type = file.type || null;
           validateInputMetadata(original, type);
-          const input = streamInput(file.stream());
-          owner.own(() => input.close());
-          return boundedReader(original, type, input, guard, signal, owner);
+          return dispatchAlbumInput(ticket,guard,signal,()=>{
+            const input=streamInput(file.stream());
+            owner.own(()=>input.close());
+            return boundedReader(original,type,input,guard,signal,owner);
+          });
         }
         verified(ticket.kind === 'demo-bundled' && /^sha256:[a-f0-9]{64}$/.test(ticket.original.revision));
         let uri: string;
@@ -124,7 +126,7 @@ export function createAlbumExportFiles(): AlbumExportFiles {
         verified(!/[\\#]|%(?:2e|2f|5c)/i.test(uri) && !uri.split(/[/?]/).some(p => p === '.' || p === '..'));
         const url = new URL(uri, location.href);
         verified(['http:', 'https:'].includes(url.protocol) && url.origin === location.origin && !url.username && !url.password);
-        return openNetwork(ticket.original, url.href, null, fetch, guard, signal, owner);
+        return dispatchAlbumInput(ticket,guard,signal,()=>openNetwork(ticket.original,url.href,null,fetch,guard,signal,owner));
       });
     },
     async newSink(guard, signal) { return webSink(guard, signal); },

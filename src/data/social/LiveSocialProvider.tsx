@@ -1,9 +1,14 @@
+import { AlbumExportLocalContent, emptyArchivePublications } from '../albumExportLocalContent';
+import { beginArchiveSession, createArchiveLifetime, ArchiveRefused } from '../archiveRepository';
+import { createLiveArchiveBackend } from '../archiveRepositoryLive';
+import { HistoryUnavailable,type HistoryPhase } from '../strictHistoryRows';
+import { createAlbumExportFiles } from '../albumExportFiles';
 // Live build: the social extras in Supabase. Row-level security and the database's actions decide
 // who reads and does what; the app checks the same rules first only so members get a clear message
 // without a round trip.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { memberProblem } from '../../domain/chat';
 import { newClientRef } from '../../domain/shopCart';
 import { planFromJson, planPageFromJson, planInputJson, planCreateRefusal, PlanCreateRefused, type PlanSubmissions } from './informalPlansApi';
@@ -55,7 +60,7 @@ import type { Ride, RideRoute } from '../../domain/types';
 import type { PickedMedia } from '../../domain/chat';
 import { prepareUpload } from '../chat/media';
 import { NotAllowedError, useClub } from '../clubContext';
-import { friendlyError, supabase } from '../supabase';
+import { friendlyError, supabase, accountAuthStorage } from '../supabase';
 import { toFeedItem, uploadName, type FeedJson } from '../chat/liveChat';
 import {
   bragRideWindow,
@@ -79,7 +84,6 @@ import {
   saveListingArgs,
   saveMechanicArgs,
   toBuildUpdates,
-  toHistory,
   toHonours,
   toListings,
   toBirthdays,
@@ -88,7 +92,6 @@ import {
   toVouches,
   type BirthdayRow,
   type BuildUpdateRow,
-  type HistoryRow,
   type HonourRow,
   type ListingRow,
   type MechanicRow,
@@ -188,7 +191,47 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
   const [vouches, setVouches] = useState<MechanicVouch[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [buildUpdates, setBuildUpdates] = useState<BuildUpdate[]>([]);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const storage=accountAuthStorage(), identity=storage.sessionIdentity;
+  const sessionRevision=useSyncExternalStore(identity.subscribe,identity.revision,identity.revision);
+  const historyKey=JSON.stringify([me?.id,me?.approval,me?.status,sessionRevision,today]);
+  const currentHistoryKey=useRef<string|null>(null);
+  useLayoutEffect(()=>{currentHistoryKey.current=historyKey;return ()=>{currentHistoryKey.current=null;};},[historyKey]);
+  const [historyRequest]=useState(()=>{
+    let active:AbortController|null=null;
+    return {begin(){active?.abort();active=new AbortController();return active.signal;},cancel(){active?.abort();active=null;}};
+  });
+  const [historyState,setHistoryState]=useState<{key:string;phase:HistoryPhase;rows:HistoryEntry[]}>({key:'',phase:'loading',rows:[]});
+  const [archiveLifetime]=useState(createArchiveLifetime);
+  const publications = React.useContext(AlbumExportLocalContent);
+  const snapshot = publications?.archiveSnapshot ?? emptyArchivePublications.archiveSnapshot;
+  const clubArchiveRevision = useSyncExternalStore(publications?.subscribeArchive ?? emptyArchivePublications.subscribeArchive, snapshot, snapshot);
+  const archiveRevision=useSyncExternalStore(archiveLifetime.subscribe,archiveLifetime.snapshot,archiveLifetime.snapshot);
+  const archiveChanged=archiveLifetime.changed;
+  const acceptedHistory=useRef('');
+  const archiveProjection=JSON.stringify([historyKey,club.positions,clubArchiveRevision,chat.albumContentRevision]);
+  useLayoutEffect(()=>{archiveLifetime.publish(archiveProjection);return ()=>archiveLifetime.publish(null);},[archiveLifetime,archiveProjection]);
+  const readHistory=useCallback(async()=>{
+    const ownsKey=()=>currentHistoryKey.current===historyKey && identity.revision()===sessionRevision;
+    if(!ownsKey())return;
+    const signal=historyRequest.begin();
+    const latest=()=>ownsKey()&&!signal.aborted;
+    if(!me || memberProblem(me) || !identity.capture(me.id)()){
+      setHistoryState({key:historyKey,phase:'unavailable',rows:[]});return;
+    }
+    const current=identity.capture(me.id),owned=storage.capture(),sdk=db();
+    const guard=()=>{if(!latest()||!current())throw new ArchiveRefused();owned();};
+    setHistoryState(previous=>({key:historyKey,phase:'loading',rows:previous.key===historyKey?previous.rows:[]}));
+    try{
+      const backend=createLiveArchiveBackend({ownerId:me.id,identity,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,
+        getSession:()=>sdk.auth.getSession(),assertBearer:storage.assertBearer,guard});
+      const rows=await backend.history(today,signal);guard();
+      const signature=JSON.stringify(rows);
+      if(acceptedHistory.current && acceptedHistory.current!==signature)archiveChanged();
+      acceptedHistory.current=signature;setHistoryState({key:historyKey,phase:'ready',rows});
+    }catch(error){if(latest())setHistoryState({key:historyKey,phase:error instanceof HistoryUnavailable||error instanceof ArchiveRefused?'unavailable':'error',rows:[]});}
+  },[archiveChanged,historyKey,historyRequest,identity,me,sessionRevision,setHistoryState,storage,today]);
+  useEffect(()=>{let mounted=true;void Promise.resolve().then(()=>{if(mounted)return readHistory();});return ()=>{mounted=false;historyRequest.cancel();};},[historyRequest,readHistory]);
+  const history=historyState.key===historyKey && historyState.phase==='ready'?historyState.rows:[];
   const [honours, setHonours] = useState<Honour[]>([]);
   const [awards, setAwards] = useState<Award[]>([]);
   const [nominations, setNominations] = useState<Nomination[]>([]);
@@ -216,14 +259,13 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
     }
     // Each table on its own: one that isn't live yet (or a dropped connection) leaves that part
     // empty, not the rest broken.
-    const [b, s, m, v, l, u, hy, ho, aw, no, bv, bt, rr, oc, ci] = await Promise.all([
+    const [b, s, m, v, l, u, ho, aw, no, bv, bt, rr, oc, ci] = await Promise.all([
       db().from('member_birthdays').select('member_id, month, day'),
       db().from('member_skills').select('member_id, skills'),
       db().from('mechanics').select('id, name, suburb, phone, website, speciality, notes, added_by, added_at, archived_at'),
       db().from('mechanic_vouches').select('mechanic_id, member_id, vouched'),
       db().from('listings').select('id, seller_id, kind, title, price_dollars, details, photos, listed_at, sold_at, taken_down_at'),
       db().from('build_updates').select('id, bike_id, author_id, body, photos, posted_at, taken_down_at'),
-      db().from('club_history').select('id, happened_on, precision, title, story, added_by, archived_at'),
       db().from('club_honours').select('id, member_id, name, honour, year, note, added_by, archived_at'),
       db().from('brag_awards').select('id, kind, title, year, nominations_close, voting_close, opened_by, archived_at'),
       db().from('brag_nominations').select('id, award_id, nominated_by, ride_id, title, photo, story, reason, nominated_at, withdrawn_at'),
@@ -241,7 +283,6 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
     if (!v.error) setVouches(toVouches((v.data ?? []) as VouchRow[]));
     if (!l.error) setListings(toListings((l.data ?? []) as ListingRow[]));
     if (!u.error) setBuildUpdates(toBuildUpdates((u.data ?? []) as BuildUpdateRow[]));
-    if (!hy.error) setHistory(toHistory((hy.data ?? []) as HistoryRow[]));
     if (!ho.error) setHonours(toHonours((ho.data ?? []) as HonourRow[]));
     if (!aw.error) {
       const list = toAwards((aw.data ?? []) as AwardRow[]);
@@ -317,6 +358,15 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
   }, [load]);
 
   const value: SocialContextValue = {
+    archive:{revision:archiveRevision,begin(screenGuard){
+      if(!me || memberProblem(me))throw new ArchiveRefused();
+      const captured=archiveLifetime.capture(archiveProjection),owned=storage.capture(),sdk=db();
+      const guard=()=>{screenGuard();captured();owned();};
+      const backend=createLiveArchiveBackend({ownerId:me.id,identity,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,
+        getSession:()=>sdk.auth.getSession(),assertBearer:storage.assertBearer,guard});
+      return beginArchiveSession({owner:me.id,today,mode:'live',guard,changed:archiveChanged,photos:chat.beginArchivePhotos(guard),backend,open:createAlbumExportFiles().openBytes});
+    }},
+    historyRead:{phase:historyState.key===historyKey?historyState.phase:'loading',retry:()=>{void readHistory();}},
     plansRevision,
     pendingPlan: () => me ? submissions.pending(me.id) : null,
     loadPlans: async q => planPageFromJson(await planCall('informal_plans_page',{ p_scope:q.scope,p_cursor:q.cursor??null,p_limit:q.limit??30 })),
@@ -430,13 +480,13 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
     saveHistoryEntry: async (input) => {
       refuse(historyProblem(me, input, history, club.positions, today));
       const id = (await call('save_history_entry', saveHistoryArgs(input))) as string;
-      await load().catch(() => undefined);
+      if(currentHistoryKey.current===historyKey && identity.revision()===sessionRevision){archiveChanged();await readHistory();}
       return id;
     },
     archiveHistoryEntry: async (id) => {
       refuse(archiveEntryProblem(me, id, history, club.positions));
       await call('archive_history_entry', { p_id: id });
-      await load().catch(() => undefined);
+      if(currentHistoryKey.current===historyKey && identity.revision()===sessionRevision){archiveChanged();await readHistory();}
     },
     saveHonour: async (input) => {
       refuse(honourProblem(me, input, honours, club.members, club.positions, today));
@@ -588,7 +638,7 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
       setPlansRevision(v => v + 1);
       await load();
     },
-    refresh: load,
+    refresh: async()=>{await Promise.all([load(),readHistory()]);},
   };
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }

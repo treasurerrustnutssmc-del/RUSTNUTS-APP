@@ -1,10 +1,11 @@
+import { ArchiveOriginalUnavailable, captureArchivePhotos, parseExactPhoto, type PhysicalMedia, type PhysicalIO } from './privatePhotoOriginal';
 import { albumDisplayCredit, parseAlbumExact, sameAlbumEvidence, type AlbumExportContext, type AlbumMediaEvidence } from '../../domain/albumExport';
 import type { PickedMedia } from '../../domain/chat';
 import { bookmarkTarget, type BookmarkMediaRef } from '../../domain/memberBookmarks';
 import type { ClubData, Member } from '../../domain/types';
 import { ALBUM_EXPORT_LIMITS, AlbumSizeLimit, type AlbumAcquisitionTicket, type AlbumGuard } from '../albumExportPorts';
 import { sourceMedia } from '../memberBookmarksContent';
-import { albumContext, captureAlbumSource, requireAlbum, type AlbumLocalCredits, type AlbumSourceRead } from './albumExportSource';
+import { albumContext, albumMemberStatus, captureAlbumSource, requireAlbum, type AlbumLocalCredits, type AlbumSourceRead } from './albumExportSource';
 import type { FeedItem } from './chatContext';
 import type { ChatData } from './demoChatActions';
 import { gallerySearchFrom } from './gallerySearch';
@@ -18,12 +19,12 @@ export const bundledAlbumPhotos: Readonly<Record<string, readonly [number, strin
   'demo/twisties.jpg': [24716, 'ac1565a6e267ee72b6a8c1524aec2fab068ed379048582d5169c26d8c2109f55'],
 });
 type Asset = number | Readonly<{ uri: string }>;
-interface Options {
+export interface DemoPhotoOptions {
   ownerId: string; guard: AlbumGuard;
   localCredits?: AlbumLocalCredits;
   read(): [ChatData, ClubData, Member | null];
   bundled: Readonly<Record<string, Asset>>;
-  picked(item: AlbumMediaEvidence): Readonly<PickedMedia> | null;
+  picked(item: PhysicalMedia): Readonly<PickedMedia> | null;
   webOrigin?: string;
   nativeFile?(uri: string): Promise<{ info(): { exists: boolean; size?: number; modificationTime?: number; creationTime?: number };
     digest(algorithm: 'SHA-256'): Promise<string> }>;
@@ -56,7 +57,7 @@ function handleId(handle: object) {
   return 'picker-' + id;
 }
 
-export function beginDemoAlbumExport(options: Options, rideId: string, screenGuard: AlbumGuard) {
+export function beginDemoAlbumExport(options: DemoPhotoOptions, rideId: string, screenGuard: AlbumGuard) {
   const { ownerId } = options;
   const guard = () => { screenGuard(); options.guard(); };
   const current = () => {
@@ -84,7 +85,6 @@ export function beginDemoAlbumExport(options: Options, rideId: string, screenGua
     const checked = parseAlbumExact(exact(ctx, item.ref), ctx, item.ref);
     requireAlbum(checked && sameAlbumEvidence(checked, item));
   };
-  const observed = new WeakMap<object, { ticket: DemoTicket; pick?: Readonly<PickedMedia>; uri?: string }>();
   return captureAlbumSource({ mode: 'demo', ownerId, rideId, guard, localCredits: options.localCredits,
     async context(ids) {
       const { club, ctx } = current();
@@ -102,10 +102,17 @@ export function beginDemoAlbumExport(options: Options, rideId: string, screenGua
         next_cursor: page.nextCursor === null ? null : rawCursor(page.nextCursor) };
     },
     async exact(ctx, ref) { return exact(ctx, ref); },
+    ...demoPhysical(options,checkItem),
+  });
+}
+function demoPhysical<T extends PhysicalMedia>(options:DemoPhotoOptions,checkItem:(item:T)=>void,archive=false):PhysicalIO<T> {
+  const observed = new WeakMap<object, { ticket: DemoTicket; pick?: Readonly<PickedMedia>; uri?: string }>();
+  return {
     async inspect(item, op: AlbumSourceRead) {
       checkItem(item);
       const pick = options.picked(item);
       if (!pick) {
+        if(archive && (!Object.hasOwn(bundledAlbumPhotos,item.path)||!Object.hasOwn(options.bundled,item.path)))throw new ArchiveOriginalUnavailable();
         requireAlbum(item.kind === 'photo' && Object.hasOwn(bundledAlbumPhotos, item.path) && Object.hasOwn(options.bundled, item.path));
         const asset = assetFor(options.bundled[item.path], options.webOrigin), [bytes, hash] = bundledAlbumPhotos[item.path];
         const original = Object.freeze({ kind: 'demo-bundled' as const, objectId: item.path, bytes, contentType: 'image/jpeg', revision: 'sha256:' + hash });
@@ -121,10 +128,11 @@ export function beginDemoAlbumExport(options: Options, rideId: string, screenGua
         const original = Object.freeze({ kind: 'demo-file' as const, objectId: id, bytes: file.size, contentType: file.type || null, revision: id });
         observed.set(original, { ticket: { kind: 'demo-web-file', original, file }, pick, uri: pick.uri }); return original;
       }
+      if(archive && !pick.file && pick.uri.startsWith('blob:'))throw new ArchiveOriginalUnavailable();
       requireAlbum(options.nativeFile && /^(?:file:\/\/\/|content:\/\/[^/]+\/)/.test(pick.uri) &&
         !/[\\?#]|%(?:2e|2f|5c)/i.test(pick.uri) && !pick.uri.split('/').some(segment => segment === '.' || segment === '..'));
       const file = await options.nativeFile(pick.uri); op.guard();
-      const stat = file.info(); op.guard();
+      const stat = file.info(); op.guard();if(archive && !stat.exists)throw new ArchiveOriginalUnavailable();
       requireAlbum(stat.exists && typeof stat.size === 'number' && Number.isSafeInteger(stat.size) && stat.size > 0);
       if (stat.size > ALBUM_EXPORT_LIMITS.fileBytes) throw new AlbumSizeLimit('file', stat.size, ALBUM_EXPORT_LIMITS.fileBytes);
       const hash = await file.digest('SHA-256'); op.guard(); checkItem(item);
@@ -135,7 +143,8 @@ export function beginDemoAlbumExport(options: Options, rideId: string, screenGua
         contentType: pick.mimeType, revision: 'sha256:' + hash });
       observed.set(original, { ticket: { kind: 'demo-file', original, uri: pick.uri }, pick, uri: pick.uri }); return original;
     },
-    async acquire(item, original) {
+    async acquire(item, original, op) {
+      if(op.beforeSign)await op.beforeSign(); op.guard();
       checkItem(item);
       const record = observed.get(original); requireAlbum(record);
       const { ticket } = record;
@@ -150,5 +159,24 @@ export function beginDemoAlbumExport(options: Options, rideId: string, screenGua
       }
       return ticket;
     },
-  });
+  };
+}
+
+export function beginDemoArchivePhotos(options:DemoPhotoOptions, screenGuard:AlbumGuard) {
+  const guard=()=>{screenGuard();options.guard();};
+  options.localCredits?.watchArchiveActor?.(options.ownerId);
+  return captureArchivePhotos({ mode:'demo',guard,...demoPhysical(options,guard,true),async read(id,op) {
+    op.guard();const [chat,club,me]=options.read();
+    requireAlbum(me && me.id===options.ownerId);albumMemberStatus(me.id,{id:me.id,status:me.status,approval:me.approval});
+    const ref={kind:'gallery_media' as const,targetId:id},sources={...chat,club,reportedMessageIds:chat.reports.filter(r=>r.reporterId===me.id&&!r.resolvedAt).map(r=>r.messageId)};
+    if(!bookmarkTarget(me,ref,sources))return null;
+    const entry=sourceMedia(ref,sources);
+    requireAlbum(entry && entry.gallery && entry.id===id);
+    const raw=rawMedia(entry,chat);
+    const ride=chat.gallery?.find(row=>row.id===id)?.rideId;
+    const title=ride ? club.rides.find(r=>r.id===ride)?.title : null;
+    const item=parseExactPhoto(raw,id,'demo',title??null);
+    if(item){options.localCredits?.watchOriginal(item.authorId);options.localCredits?.watchArchiveRide?.(item.rideId);}
+    return item;
+  }});
 }

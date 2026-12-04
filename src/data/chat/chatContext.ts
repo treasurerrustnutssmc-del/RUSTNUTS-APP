@@ -119,6 +119,7 @@ export type MediaSource = string | number;
 
 export interface ChatContextValue {
   beginAlbumExport: BeginAlbumExport;
+  beginArchivePhotos: (guard:()=>void)=>import('./privatePhotoOriginal').ArchivePhotos;
   /** Accepted album visibility changes. Ordinary gallery cache refreshes have their own revision. */
   albumContentRevision: string;
   homeSafe: HomeSafeCapability;

@@ -1,3 +1,7 @@
+import { AlbumExportLocalContent, emptyArchivePublications } from '../albumExportLocalContent';
+import { DemoArchiveContext, DemoArchiveReadContext } from '../archiveRepositoryDemo';
+import { beginArchiveSession, createArchiveLifetime, ArchiveRefused } from '../archiveRepository';
+import { createAlbumExportFiles } from '../albumExportFiles';
 // Demo build: made-up social data held in memory. Every action goes through demoSocialActions,
 // which applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
@@ -45,8 +49,9 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
   const socialRef = useRef(socialData);
   const setSocial=(next:act.SocialData)=>{
     const { contentReports, ...nextData } = next;
+    if(JSON.stringify(socialRef.current.history)!==JSON.stringify(nextData.history))archiveChanged();
     socialRef.current=nextData;setSocialState(nextData);
-    reportHub.reports.update(() => contentReports);
+    if(JSON.stringify(reportHub.reports.get())!==JSON.stringify(contentReports))reportHub.reports.update(() => contentReports);
   };
   useLayoutEffect(()=>{currentMember.current=me;socialRef.current=socialData;},[me,socialData]);
   const allDemoBlocks = useContext(DemoBlockContext);
@@ -63,7 +68,17 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
   // Kept the same between renders, so a screen that loads on change doesn't load forever.
   // Like the database: nothing from anyone you've blocked.
   const notApproved = memberProblem(me) !== null;
-  const { blocks } = useChat();
+  const chat=useChat(), {blocks}=chat;
+  const archiveStore=useContext(DemoArchiveContext),archiveRead=useContext(DemoArchiveReadContext);
+  const [archiveLifetime]=useState(createArchiveLifetime);
+  const publications = React.useContext(AlbumExportLocalContent);
+  const snapshot = publications?.archiveSnapshot ?? emptyArchivePublications.archiveSnapshot;
+  const clubArchiveRevision = useSyncExternalStore(publications?.subscribeArchive ?? emptyArchivePublications.subscribeArchive, snapshot, snapshot);
+  const archiveRevision=useSyncExternalStore(archiveLifetime.subscribe,archiveLifetime.snapshot,archiveLifetime.snapshot);
+  const projection=JSON.stringify([me?.id,me?.approval,me?.status,today,data.positions,clubArchiveRevision,chat.albumContentRevision,social.history.map(h=>[h.id,h.title,h.happenedOn,h.archivedAt])]);
+  useLayoutEffect(()=>{archiveLifetime.publish(projection);return ()=>archiveLifetime.publish(null);},[archiveLifetime,projection]);
+  const archiveChanged=archiveLifetime.changed;
+
   const photosOnThisDay = useCallback(async () => {
     if (notApproved) return [];
     const blocked = new Set(blocks.map((b) => b.blockedId));
@@ -76,6 +91,16 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
   }, []);
 
   const value: SocialContextValue = {
+    archive:{revision:archiveRevision,begin(screenGuard){
+      if(!me || !archiveStore || !archiveRead)throw new ArchiveRefused();
+      // Acting authority follows the club's Melbourne wall day, even before its midnight render.
+      const effectiveDay = () => melbourneDate(new Date().toISOString());
+      const openedDay=effectiveDay(),captured=archiveLifetime.capture(projection);
+      const guard=()=>{screenGuard();captured();if(effectiveDay()!==openedDay)throw new ArchiveRefused();};
+      const backend=archiveStore.bind(archiveRead,()=>socialRef.current.history,effectiveDay);
+      return beginArchiveSession({owner:me.id,today:openedDay,mode:'demo',guard,changed:archiveChanged,photos:chat.beginArchivePhotos(guard),backend,open:createAlbumExportFiles().openBytes});
+    }},
+    historyRead:{phase:notApproved?'unavailable':'ready',retry:()=>{}},
     plansRevision,
     pendingPlan: () => me ? submissions.pending(me.id) : null,
     loadPlans: async q => { const s=socialRef.current.informalPlans??emptyPlanStore();return planPage(s.plans,s.answers,planAccess(),q,demoSession.now().toISOString()); },

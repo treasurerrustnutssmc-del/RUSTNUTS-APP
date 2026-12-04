@@ -73,6 +73,8 @@ export interface SocialContextValue {
   // History and hall of fame
   /** Timeline entries this member can read (screens show them with timeline). */
   history: HistoryEntry[];
+  historyRead: { phase:import('../strictHistoryRows').HistoryPhase; retry():void };
+  archive:import('../archiveRepository').ArchiveCapability;
   honours: Honour[];
   /** Adds (id null) or changes a timeline entry; resolves to its id. The board only. */
   saveHistoryEntry: (input: HistoryInput) => Promise<string>;

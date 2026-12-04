@@ -50,7 +50,7 @@ import type { SeenRead } from '../../domain/chatSeen';
 import { prepareUpload, prepareVoiceUpload, type Upload } from './media';
 import { galleryOwnerAction } from './galleryOwnerAction';
 import { galleryTransport } from './galleryTransport';
-import { beginLiveAlbumExport } from './albumExportLive';
+import { beginLiveAlbumExport, beginLiveArchivePhotos, type LiveOptions } from './albumExportLive';
 import { useAlbumContentRevision } from './albumExportSource';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
 import { submitGalleryBatch, type GallerySubmissionClient } from './gallerySubmissionApi';
@@ -604,15 +604,18 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     };
   }, [sessionKey, homeSafeLive, captureHomeSafe, loadList, loadPage]);
 
+  const photoOptions = (rideId: string | null): LiveOptions => {
+    const participation = beginRemoval(), session = lifetime.captureSessionIdentity(), content = albumContent.capture(rideId);
+    const storage = accountAuthStorage(), sdk=db();
+    return { ownerId: meId ?? '', identity: storage.sessionIdentity, assertBearer: storage.assertBearer,
+      url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, getSession: () => sdk.auth.getSession(),
+      localCredits: content, guard: () => { participation(); content.guard(); assertHomeSafeCurrent(session); } };
+  };
+
   const value: ChatContextValue = {
     homeSafe,
-    beginAlbumExport: (rideId, screenGuard) => {
-      const participation = beginRemoval(), session = lifetime.captureSessionIdentity(), content = albumContent.capture(rideId);
-      const storage = accountAuthStorage();
-      return beginLiveAlbumExport({ ownerId: meId ?? '', identity: storage.sessionIdentity, assertBearer: storage.assertBearer,
-        url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, getSession: () => db().auth.getSession(),
-        localCredits: content, guard: () => { participation(); content.guard(); assertHomeSafeCurrent(session); } }, rideId, screenGuard);
-    },
+    beginAlbumExport: (rideId, screenGuard) => beginLiveAlbumExport(photoOptions(rideId), rideId, screenGuard),
+    beginArchivePhotos: screenGuard => beginLiveArchivePhotos(photoOptions(null), screenGuard),
     resolveReceiptChat: item => {
       const list = receiptListRead.current.evidence;
       const blocks = receiptBlockRead.current.evidence;

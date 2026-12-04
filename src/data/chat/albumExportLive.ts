@@ -1,4 +1,5 @@
-import { ALBUM_PAGE_TARGET, albumDisplayCredit, isAlbumId, type AlbumMediaEvidence } from '../../domain/albumExport';
+import { ArchiveOriginalUnavailable, captureArchivePhotos, parseExactPhoto, type PhysicalIO, type PhysicalMedia } from './privatePhotoOriginal';
+import { ALBUM_PAGE_TARGET, albumDisplayCredit, isAlbumId } from '../../domain/albumExport';
 import { cleanGallerySearch } from '../../domain/gallerySearch';
 import { createGalleryUploadNamespace } from '../../domain/galleryUploadJournal';
 import type { AlbumGuard, AlbumLiveOriginal, AlbumObjectVersion } from '../albumExportPorts';
@@ -6,7 +7,7 @@ import { liveSessionIdFromAccessToken, type LiveSessionIdentity } from '../liveS
 import { albumContext, albumMemberStatus, captureAlbumSource, requireAlbum, type AlbumLocalCredits, type AlbumSourceRead } from './albumExportSource';
 import { galleryTransport } from './galleryTransport';
 
-interface LiveOptions {
+export interface LiveOptions {
   ownerId: string; url: string; key: string; identity: LiveSessionIdentity; guard: AlbumGuard;
   getSession(): Promise<{ data: { session: { user: { id: string }; access_token: string } | null }; error: unknown }>;
   fetcher?: typeof fetch;
@@ -15,7 +16,7 @@ interface LiveOptions {
 }
 const BUCKET = 'chat-media';
 
-function validatePath(item: AlbumMediaEvidence) {
+function validatePath(item: PhysicalMedia) {
   const parts = item.path.split('/');
   requireAlbum(parts.every(p => /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(p)));
   if (item.ref.kind === 'gallery_media') {
@@ -41,7 +42,7 @@ function versionOf(version: unknown, etag: unknown): AlbumObjectVersion {
   return Object.freeze({ kind: 'strong-etag', strongETag });
 }
 
-export function beginLiveAlbumExport(options: LiveOptions, rideId: string, screenGuard: AlbumGuard) {
+function livePhotoAccess(options: LiveOptions, screenGuard: AlbumGuard, archive=false) {
   const { ownerId, identity } = options, captured = identity.capture(ownerId);
   const guard = () => { screenGuard(); options.guard(); requireAlbum(captured()); };
   const project = createGalleryUploadNamespace(options.url, ownerId).project;
@@ -65,10 +66,11 @@ export function beginLiveAlbumExport(options: LiveOptions, rideId: string, scree
       verify();
       const headers = new Headers(init?.headers);
       requireAlbum(headers.get('authorization') === 'Bearer ' + token); options.assertBearer?.(headers);
+      if (op.beforeSign && new URL(String(input)).pathname.includes('/storage/v1/object/sign/')) { await op.beforeSign(); verify(); }
       const response = await (options.fetcher ?? fetch)(input, { ...init, signal: op.signal, redirect: 'error',
         cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
       // A returned denial applies to this capture even if its operation was cancelled while in flight.
-      if ([401, 403, 404].includes(response.status)) op.retire();
+      if ([401, 403, 404].includes(response.status) && !(archive && [403,404].includes(response.status) && new URL(String(input)).pathname.includes('/storage/v1/object/info/'))) op.retire();
       verify();
       // PostgREST's client maps an empty HTTP success to null as well. Only JSON null is a source decision.
       if (response.ok && new URL(String(input)).pathname.endsWith('/rpc/bookmark_source_media')) {
@@ -77,6 +79,37 @@ export function beginLiveAlbumExport(options: LiveOptions, rideId: string, scree
       return response;
     });
   };
+  const physical:PhysicalIO<PhysicalMedia> = {
+    async inspect(item, op) {
+      const db = await client(op); op.guard();
+      const response=await db.storage.from(BUCKET).info(item.path);op.guard();
+      if(archive && response.error && (response.error.status===403 || response.error.status===404 || ['403','404','NoSuchKey'].includes(response.error.statusCode??'')))throw new ArchiveOriginalUnavailable();
+      const info=await result(Promise.resolve(response),op);op.guard();
+      requireAlbum(info && info.name === item.path && info.bucketId === BUCKET && typeof info.id === 'string' && info.id.trim() &&
+        info.archivedAt == null && info.isDeleteMarker !== true && typeof info.size === 'number' && Number.isSafeInteger(info.size) && info.size > 0 &&
+        (info.contentType == null || typeof info.contentType === 'string'));
+      return Object.freeze({ kind: 'live', bucket: BUCKET, path: item.path, objectId: info.id, bytes: info.size,
+        contentType: info.contentType ?? null, version: versionOf(info.version, info.etag) } satisfies AlbumLiveOriginal);
+    },
+    async acquire(item, original, op) {
+      requireAlbum(original.kind === 'live' && original.path === item.path);
+      const db = await client(op); op.guard();
+      const version = original.version.kind === 'version' ? { versionId: original.version.versionId } : undefined;
+      const signed = await result(db.storage.from(BUCKET).createSignedUrl(item.path, 60, version), op); op.guard();
+      requireAlbum(signed && typeof signed.signedUrl === 'string');
+      const path = configured.pathname.replace(/\/$/, '') + '/storage/v1/object/sign/' + BUCKET + '/' + item.path;
+      // Check the literal prefix before the URL parser normalizes dot segments or backslashes.
+      requireAlbum(signed.signedUrl.startsWith(origin + path + '?') && !signed.signedUrl.includes('#'));
+      const url = new URL(signed.signedUrl);
+      requireAlbum(url.origin === origin && url.pathname === path && !url.username && !url.password &&
+        url.searchParams.getAll('token').length === 1 && url.searchParams.get('token') && [...url.searchParams.keys()].every(k => k === 'token'));
+      return { kind: 'live', original, storageBaseUrl: project, signedUrl: signed.signedUrl };
+    },
+  };
+  return {client,guard,physical};
+}
+export function beginLiveAlbumExport(options:LiveOptions, rideId:string, screenGuard:AlbumGuard) {
+  const {ownerId}=options, {client,guard,physical}=livePhotoAccess(options,screenGuard);
   return captureAlbumSource({ mode: 'live', ownerId, rideId, guard, validate: validatePath, localCredits: options.localCredits,
     async context(ids, op) {
       const db = await client(op); op.guard();
@@ -108,28 +141,45 @@ export function beginLiveAlbumExport(options: LiveOptions, rideId: string, scree
       const db = await client(op); op.guard();
       return result(db.rpc('bookmark_source_media', { p_kind: ref.kind, p_target: ref.targetId }), op);
     },
-    async inspect(item, op) {
-      const db = await client(op); op.guard();
-      const info = await result(db.storage.from(BUCKET).info(item.path), op); op.guard();
-      requireAlbum(info && info.name === item.path && info.bucketId === BUCKET && typeof info.id === 'string' && info.id.trim() &&
-        info.archivedAt == null && info.isDeleteMarker !== true && typeof info.size === 'number' && Number.isSafeInteger(info.size) && info.size > 0 &&
-        (info.contentType == null || typeof info.contentType === 'string'));
-      return Object.freeze({ kind: 'live', bucket: BUCKET, path: item.path, objectId: info.id, bytes: info.size,
-        contentType: info.contentType ?? null, version: versionOf(info.version, info.etag) } satisfies AlbumLiveOriginal);
-    },
-    async acquire(item, original, op) {
-      requireAlbum(original.kind === 'live' && original.path === item.path);
-      const db = await client(op); op.guard();
-      const version = original.version.kind === 'version' ? { versionId: original.version.versionId } : undefined;
-      const signed = await result(db.storage.from(BUCKET).createSignedUrl(item.path, 60, version), op); op.guard();
-      requireAlbum(signed && typeof signed.signedUrl === 'string');
-      const path = configured.pathname.replace(/\/$/, '') + '/storage/v1/object/sign/' + BUCKET + '/' + item.path;
-      // Check the literal prefix before the URL parser normalizes dot segments or backslashes.
-      requireAlbum(signed.signedUrl.startsWith(origin + path + '?') && !signed.signedUrl.includes('#'));
-      const url = new URL(signed.signedUrl);
-      requireAlbum(url.origin === origin && url.pathname === path && !url.username && !url.password &&
-        url.searchParams.getAll('token').length === 1 && url.searchParams.get('token') && [...url.searchParams.keys()].every(k => k === 'token'));
-      return { kind: 'live', original, storageBaseUrl: project, signedUrl: signed.signedUrl };
+    ...physical,
+  });
+}
+export function beginLiveArchivePhotos(options: LiveOptions, screenGuard: AlbumGuard) {
+  const { client, guard, physical } = livePhotoAccess(options, screenGuard, true);
+  options.localCredits?.watchArchiveActor?.(options.ownerId);
+  const memberChecks = new WeakMap<object, Promise<void>>();
+  return captureArchivePhotos({
+    mode: 'live', guard, ...physical,
+    async read(id, op) {
+      const db = await client(op);
+      op.guard();
+      const batch = op.archiveBatch;
+      let memberCheck = batch && memberChecks.get(batch);
+      if (!memberCheck) {
+        memberCheck = result(db.from('members').select('id,approval,status').eq('id', options.ownerId).limit(2), op).then(raw => {
+          const members = rows(raw);
+          requireAlbum(members.length === 1);
+          albumMemberStatus(options.ownerId, members[0]);
+        });
+        if (batch) memberChecks.set(batch, memberCheck);
+      }
+      await memberCheck;
+      op.guard();
+      const raw = await result(db.rpc('bookmark_source_media', { p_kind: 'gallery_media', p_target: id }), op);
+      let title: string | null = null;
+      if (raw?.ride_id != null) {
+        requireAlbum(isAlbumId(raw.ride_id, 'live'));
+        const rides = rows(await result(db.from('rides').select('id,title').eq('id', raw.ride_id).limit(2), op));
+        requireAlbum(rides.length === 1 && rides[0].id === raw.ride_id && typeof rides[0].title === 'string');
+        title = rides[0].title;
+      }
+      const item = parseExactPhoto(raw, id, 'live', title);
+      if (item) {
+        validatePath(item);
+        options.localCredits?.watchOriginal(item.authorId);
+        options.localCredits?.watchArchiveRide?.(item.rideId);
+      }
+      return item;
     },
   });
 }

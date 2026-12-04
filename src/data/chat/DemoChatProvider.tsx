@@ -1,3 +1,4 @@
+import { DemoArchiveContext, DemoArchiveReadContext, createDemoArchiveStore } from '../archiveRepositoryDemo';
 // Demo build: made-up chats held in memory. Every action goes through demoChatActions, which
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
@@ -22,7 +23,7 @@ import { DEMO_PREVIEWS, demoChatData, demoPastRides } from './demoChatData';
 import { DEMO_MEDIA } from './demoMedia';
 import { DemoBlockContext } from './demoBlockContext';
 import { bookmarkKey, bookmarkTarget } from '../../domain/memberBookmarks';
-import { beginDemoAlbumExport } from './albumExportDemo';
+import { beginDemoAlbumExport, beginDemoArchivePhotos, type DemoPhotoOptions } from './albumExportDemo';
 import { requireAlbum, useAlbumContentRevision } from './albumExportSource';
 import { sourceMedia } from '../memberBookmarksContent';
 import { createDemoGalleryReceipts } from './gallerySubmissionDemo';
@@ -175,6 +176,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     [club, me, setChat],
   );
 
+  const [archiveStore]=useState(()=>createDemoArchiveStore(newClientRef));
   const [galleryReceipts] = useState(createDemoGalleryReceipts);
   const [galleryFiles] = useState(() => new Map<string, string>());
   // The existing upload draft owns pending Files through publication/retry. Staging borrows that File.
@@ -196,10 +198,12 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
         const visible = new Map(gallery.filter(item => !item.removedAt).map(item => [item.id, item]));
         for (const old of before.gallery ?? []) {
           const surviving = visible.get(old.id);
+          if(!surviving || surviving.uploadedBy!==old.uploadedBy)archiveStore.forget(old.id);
           if (!surviving || surviving.path !== old.path) galleryFiles.delete(old.path);
-          if (!surviving?.rideId || surviving.path !== old.path) albumPicks.delete(bookmarkKey({ kind: 'gallery_media', targetId: old.id }));
+          if (!surviving || (!surviving.rideId && surviving.kind !== 'photo') || surviving.path !== old.path) albumPicks.delete(bookmarkKey({ kind: 'gallery_media', targetId: old.id }));
         }
-        retireAlbum();
+        const visibility=(rows:GalleryItem[])=>rows.map(row=>[row.id,row.kind,row.path,row.uploadedBy,row.rideId,row.createdAt,row.caption,row.removedAt]);
+        if(JSON.stringify(visibility(before.gallery??[]))!==JSON.stringify(visibility(gallery)))retireAlbum();
       }
       if (albumPicks.size && (before.messages !== next.messages || before.conversations !== next.conversations)) {
         const rides = new Set(next.conversations.filter(c => c.kind === 'ride' && c.rideId).map(c => c.id));
@@ -212,7 +216,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
         if (removed) retireAlbum();
       }
     });
-  }, [albumPicks, galleryFiles, retireAlbum, store]);
+  }, [albumPicks, archiveStore, galleryFiles, retireAlbum, store]);
   // The bridge only stores these callbacks. Reads/commits happen during explicit actions, never render.
   // eslint-disable-next-line react-hooks/refs
   const [moderation] = useState(() => createDemoGalleryModeration({ reports: removalHub.reports,
@@ -274,7 +278,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     publish: async (attempt, guard) => {
       guard();
       const result = galleryReceipts.publish(me, club.rides, currentGallery.current, new Set(galleryFiles.keys()), attempt, demoSession.now().toISOString());
-      const added = new Map(result.gallery.filter(row => row.rideId && !row.removedAt).map(row => [row.path, row]));
+      const added = new Map(result.gallery.filter(row => (row.rideId || row.kind === 'photo') && !row.removedAt).map(row => [row.path, row]));
       for (const item of attempt.items) {
         const row = added.get(item.path), staged = stagedPicks.get(item), uri = galleryFiles.get(item.path);
         if (row && staged && uri) {
@@ -295,32 +299,35 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     },
   }, gallerySessionKey);
 
+  const readArchiveSource=():[act.ChatData,ClubData,Member|null]=>{
+    requireAlbum(acceptedClub);
+    const [source,visible,member]=readSource(),accepted=acceptedClub.read();
+    return [source,{...visible,rides:[...pastRides,...accepted.rides],members:accepted.members,positions:accepted.positions,ridePlans:accepted.ridePlans},member];
+  };
+  const photoOptions = (rideId: string | null): DemoPhotoOptions => {
+    const participation = beginRemoval(), session = lifetime.captureSessionIdentity(), content = albumContent.capture(rideId);
+    const { blocks, reports } = store.getChat(), reportRevision = removalHub.revision();
+    return { ownerId: owner ?? '', bundled: DEMO_MEDIA, localCredits: content,
+      read: readArchiveSource,
+      guard: () => {
+        participation(); content.guard(); assertHomeSafeCurrent(session);
+        const now = store.getChat();
+        requireAlbum(now.blocks === blocks && now.reports === reports && removalHub.revision() === reportRevision);
+      },
+      picked: item => {
+        const record = albumPicks.get(bookmarkKey(item.ref));
+        return record?.path === item.path ? record.media : null;
+      },
+      webOrigin: globalThis.location?.origin,
+      nativeFile: async uri => { const { File } = await import('expo-file-system'); return new File(uri); },
+    };
+  };
+
   const value: ChatContextValue = {
     homeSafe,
     albumContentRevision: albumContent.revision,
-    beginAlbumExport: (rideId, screenGuard) => {
-      const participation = beginRemoval(), session = lifetime.captureSessionIdentity(), content = albumContent.capture(rideId);
-      const { blocks, reports } = store.getChat(), reportRevision = removalHub.revision();
-      return beginDemoAlbumExport({ ownerId: owner ?? '', bundled: DEMO_MEDIA, localCredits: content,
-        read: () => {
-          requireAlbum(acceptedClub);
-          const [source, visible, member] = readSource();
-          const { rides, members } = acceptedClub.read();
-          return [source, { ...visible, rides: [...pastRides, ...rides], members }, member];
-        },
-        guard: () => {
-          participation(); content.guard(); assertHomeSafeCurrent(session);
-          const now = store.getChat();
-          requireAlbum(now.blocks === blocks && now.reports === reports && removalHub.revision() === reportRevision);
-        },
-        picked: item => {
-          const record = albumPicks.get(bookmarkKey(item.ref));
-          return record?.path === item.path ? record.media : null;
-        },
-        webOrigin: globalThis.location?.origin,
-        nativeFile: async uri => { const { File } = await import('expo-file-system'); return new File(uri); },
-      }, rideId, screenGuard);
-    },
+    beginAlbumExport: (rideId, screenGuard) => beginDemoAlbumExport(photoOptions(rideId), rideId, screenGuard),
+    beginArchivePhotos: screenGuard => beginDemoArchivePhotos(photoOptions(null), screenGuard),
     resolveReceiptChat: (item, requestId) => {
       const [source, visible, member] = readSource();
       const conversation = source.conversations.find(chat => chat.id === item.conversationId);
@@ -474,7 +481,7 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
         websiteDeclinedAt: null, onWebsite: false, createdAt: now, removedAt: null,
       }));
       setChat((c) => ({ ...c, gallery: [...(c.gallery ?? []), ...added] }));
-      if (add.rideId) added.forEach((item, i) => albumPicks.set(bookmarkKey({ kind: 'gallery_media', targetId: item.id }),
+      added.forEach((item, i) => (item.rideId || item.kind === 'photo') && albumPicks.set(bookmarkKey({ kind: 'gallery_media', targetId: item.id }),
         { path: item.path, media: Object.freeze({ ...add.files[i] }) }));
       return added.length;
     },
@@ -519,5 +526,5 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     refresh: async () => { setGalleryRevision(v => v + 1); },
   };
 
-  return <DemoGalleryModerationContext.Provider value={moderation}><ChatContext.Provider value={value}><DemoBlockContext.Provider value={chat.blocks}>{children}</DemoBlockContext.Provider></ChatContext.Provider></DemoGalleryModerationContext.Provider>;
+  return <DemoArchiveContext.Provider value={archiveStore}><DemoArchiveReadContext.Provider value={readArchiveSource}><DemoGalleryModerationContext.Provider value={moderation}><ChatContext.Provider value={value}><DemoBlockContext.Provider value={chat.blocks}>{children}</DemoBlockContext.Provider></ChatContext.Provider></DemoGalleryModerationContext.Provider></DemoArchiveReadContext.Provider></DemoArchiveContext.Provider>;
 }

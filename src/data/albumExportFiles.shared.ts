@@ -8,6 +8,40 @@ import { ALBUM_EXPORT_LIMITS, AlbumSizeLimit, type AlbumAcquisitionTicket, type 
 export function verified(value: unknown): asserts value {
   if (!value) throw new AlbumContentChanged();
 }
+// Only the archive reader binds a complete-purpose decision to its capture guard and ticket.
+type ArchiveAdmission = {
+  ticket: AlbumAcquisitionTicket;
+  signal: AbortSignal;
+  check: () => Promise<void>;
+  fresh: boolean;
+};
+const archiveAdmissions = new WeakMap<AlbumGuard, ArchiveAdmission>();
+
+export function archiveInputGuard(ticket: AlbumAcquisitionTicket, guard: AlbumGuard, signal: AbortSignal,
+  check: () => Promise<void>): AlbumGuard {
+  const bound = () => current(guard, signal);
+  const admission = { ticket, signal, check, fresh: true };
+  archiveAdmissions.set(bound, admission);
+  // Immediate dispatch consumes the just-completed check. Any wait for cleanup, import or copy expires it.
+  void Promise.resolve().then(() => { admission.fresh = false; });
+  return bound;
+}
+
+export function dispatchAlbumInput<T>(ticket: AlbumAcquisitionTicket, guard: AlbumGuard, signal: AbortSignal,
+  start: () => T): T | Promise<T> {
+  const admission = archiveAdmissions.get(guard);
+  if (!admission) return start();
+  verified(admission.ticket === ticket && admission.signal === signal);
+  if (admission.fresh) {
+    admission.fresh = false;
+    current(guard, signal);
+    return start();
+  }
+  return admission.check().then(() => {
+    current(guard, signal);
+    return start();
+  });
+}
 export function current(guard: AlbumGuard, signal: AbortSignal) {
   guard();
   if (signal.aborted) throw new Error('Album export cancelled.');
@@ -126,7 +160,7 @@ export function streamInput(body: ReadableStream<Uint8Array>): AlbumInput {
     },
   };
 }
-function mimeClaim(value: string | null) {
+export function mimeClaim(value: string | null) {
   if (value === null) return null;
   const type = value.split(';', 1)[0].trim().toLowerCase();
   if (type === 'application/octet-stream') return null;

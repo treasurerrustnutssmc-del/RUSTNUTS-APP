@@ -31,7 +31,7 @@ export function useAlbumContentRevision(projection: string) {
     return () => { scope.marker = null; scope.revision++; };
   }, [marker]);
   return useMemo(() => ({
-    capture(rideId: string) {
+    capture(rideId: string | null) {
       requireAlbum(local && current.current.marker === marker);
       const at = current.current.revision, facts = local(rideId);
       return {
@@ -63,7 +63,7 @@ export function albumContext(mode: AlbumMode, ownerId: string, rideId: string, m
     rideStartsAt: ride.starts_at, rideChatId: chat ? chat.id as string : null });
 }
 
-interface Read { guard: AlbumGuard; signal: AbortSignal; retire(): never }
+interface Read { guard: AlbumGuard; signal: AbortSignal; retire(): never; archiveBatch?:object; beforeSign?:()=>Promise<void> }
 interface SourceIO {
   mode: AlbumMode; ownerId: string; rideId: string; guard: AlbumGuard;
   context(ids: readonly string[], op: Read): Promise<AlbumReadContext>;
