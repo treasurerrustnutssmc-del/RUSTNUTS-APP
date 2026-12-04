@@ -159,9 +159,15 @@ Me and ride detail provide I'm home safe for members who can use private chats. 
 
 One account-owned foreground attempt retains its exact recipients, timestamp and request key through ordinary navigation. Check request reads its receipt; Retry same request resubmits the same details only on a deliberate tap. A missing result stays unconfirmed. No automatic send, background outbox or recovery after sign-out/restart is promised. Account/access changes end that foreground authority. Messages retain ordinary editing, removal, reporting and notification rules; the receipt never restores removed or inaccessible content. Source-ride deletion cannot block checking an existing request. Current implementation and verification limits are recorded in the Home Safe verification plan.
 
-## Finding officer handover records (O05 first increment)
+## Officer handover and practice (O05/O06/O08 candidate)
 
-Board files is the existing seat-paperwork handover index. Its Board subtitle identifies that purpose, and its index links to Meetings and votes so a currently eligible officer can review visible open action items and their named owners. The link carries no record, count or filter. Each destination keeps its own access rules; visiting never transfers work or appoints a successor. A missing or empty source is not proof the office has nothing outstanding. A combined continuity/export pack remains separate work.
+Board files retains its Meetings and votes signpost. Each permitted folder also offers Handover preview, with separately checked duties, paperwork and open actions for that scope. Missing, unavailable and access-excluded sources remain distinct. Current roles and session evidence govern each read; visiting never transfers work or appoints a successor. A missing or empty source is not proof the office has nothing outstanding.
+
+An officer can inspect an exact printable index before deliberately printing or sharing it. The index contains fixed scope labels, checked counts, dates and complete stable record references. It excludes private names, filenames, free text, paths and raw record IDs. A successor can match a complete printed reference only against their own freshly checked folder. Reordering cannot change its identity, and removal cannot transfer the reference to another record. Incomplete or changed required evidence prevents export; a platform handoff does not establish saving or receipt.
+
+Officer practice in the fictional demo uses the existing National persona and ordinary validated actions to schedule a meeting and assigned action, open a seat vote, or create an unpublished event with crew. Progress comes from the actual fictional records. It neither casts the ineligible persona's ballot nor appoints a winner. Leaving or resetting removes only that exercise's records. Live has no practice entry or route.
+
+The operator guide documents contact routes, restricted custody checks, backup verification and an isolated restore procedure. The guide does not establish current service access, a completed backup or proven recovery. These remain operational evidence separate from the app source and member release.
 
 ## Daily patch-vote reminder after Later
 

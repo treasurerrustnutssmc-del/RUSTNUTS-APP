@@ -90,6 +90,8 @@ import { ClubSpendingScreen } from '../screens/clubSpending';
 import { BudgetScreen, ClubFinancesScreen, LedgerEntryScreen, LedgerScreen, MonthReportScreen, NewEntryScreen, TreasuryScreen } from '../screens/treasury';
 import { MeetingReportScreen } from '../screens/meetingReport';
 import { BoardFilesScreen, BoardFolderScreen } from '../screens/boardFiles';
+import { OfficerContinuityScreen } from '../screens/officerContinuityScreen';
+import { OfficerPracticeScreen } from '../screens/officerPracticeScreen';
 // Lane E: ride comms
 import { OnAirBar } from '../screens/rideComms';
 import { JoinScreen, LoadErrorScreen, PendingScreen, SignInScreen, WelcomeScreen } from '../screens/public';
@@ -365,7 +367,7 @@ function AlbumSlideshowRoute({ route, navigation }: RootScreen<'AlbumSlideshow'>
 }
 
 export function RootNavigator() {
-  const { level, me, needsApplication, loadError } = useClub();
+  const { level, me, needsApplication, loadError, isDemo } = useClub();
   const stackKey = loadError ? 'load-error' : me?.id ?? (needsApplication ? 'applying' : 'signed-out');
   const pendingGuestRide = useRef<string | null>(null);
   const openGuest = useCallback((url: string | null | undefined) => {
@@ -647,6 +649,8 @@ export function RootNavigator() {
             <Stack.Screen name="MeetingReport" component={MeetingReportScreen} options={{ title: 'Report for a meeting' }} />
             <Stack.Screen name="BoardFiles" component={BoardFilesScreen} options={{ title: 'Board files' }} />
             <Stack.Screen name="BoardFolder" component={BoardFolderScreen} options={{ title: 'Folder' }} />
+            <Stack.Screen name="OfficerContinuity" component={OfficerContinuityScreen} options={{ title: 'Handover preview' }} />
+            {isDemo ? <Stack.Screen name="OfficerPractice" component={OfficerPracticeScreen} options={{ title: 'Officer practice' }} /> : null}
             <Stack.Screen name="Budget" component={BudgetScreen} options={{ title: 'Budget' }} />
             <Stack.Screen name="ClubFinances" component={ClubFinancesScreen} options={{ title: 'Club finances' }} />
             <Stack.Screen name="ClubSpending" component={ClubSpendingScreen} options={{ title: 'Club spending' }} />

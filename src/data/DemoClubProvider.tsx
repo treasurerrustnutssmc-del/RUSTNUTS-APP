@@ -45,6 +45,7 @@ import { listGuestCharityEvents } from './guestCharityApi';
 import { createDemoGuestPassSource, DemoGuestPassSource } from './demoGuestPassSource';
 import { createHubBedWaitlistDemoStore } from './hubBedWaitlistDemo';
 import { HubBedWaitlistDemoContext } from './hubBedWaitlistDemoContext';
+import { createOfficerPractice, OfficerPracticeContext } from './officerPractice';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
@@ -103,19 +104,31 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     return () => { offSource(); offErase(); };
   }, [guestPassSource, homeSafe, waitlist]);
   const mounted = useRef(false);
+  const [practice] = useState(() => createOfficerPractice({
+    read: guestPassSource.read, commit: next => setData(next), discard: guestPassSource.publish,
+    now: () => new Date().toISOString(), selected: homeSafe.selectedPersonaId, capturePersona: homeSafe.capturePersona,
+    mounted: () => mounted.current && !charitySession.ended && appMode.reviewing() === reviewing,
+  }));
   useLayoutEffect(() => {
     mounted.current = true;
-    const offMode = appMode.onSwitch(() => { charitySession.ended = true; homeSafe.end(); });
-    return () => { mounted.current = false; offMode(); };
-  }, [homeSafe, charitySession]);
+    const offMode = appMode.onSwitch(() => { charitySession.ended = true; practice.dispose(); homeSafe.end(); });
+    const offErase = homeSafe.onErase(id => { if (id === homeSafe.selectedPersonaId()) practice.close(); });
+    const offSource = guestPassSource.subscribe(practice.sourceChanged);
+    return () => {
+      mounted.current = false;
+      offMode(); offErase(); offSource(); practice.dispose();
+    };
+  }, [homeSafe, charitySession, guestPassSource, practice]);
   const selectPersona = (id: string | null) => {
-    if (homeSafe.selectedPersonaId() !== id) charitySession.generation++;
+    if (homeSafe.selectedPersonaId() !== id) { charitySession.generation++; practice.close(); }
     homeSafe.select(id);
     setMeId(id);
   };
   const setData = (next: React.SetStateAction<ClubData>) => {
     // Commit once, before observers or React rendering: persona filtering must never
     // look like the removal of a booking/host, and batched updates cannot erase a transition.
+    const proposed = next;
+    next = typeof proposed === 'function' ? current => practice.prepare(proposed(current)) : practice.prepare(proposed);
     const accepted = typeof next === 'function' ? next(guestPassSource.read()) : next;
     albumContent.publish(accepted);
     homeSafe.updateMembers(accepted.members);
@@ -149,8 +162,9 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     return { ...ctx };
   };
   const keep = (next: ClubData, erasedOwner?: string) => {
+    const accepted = erasedOwner && homeSafe.selectedPersonaId() === erasedOwner ? practice.retire(next) : next;
     if (erasedOwner) homeSafe.erase(erasedOwner);
-    setData(next);
+    setData(accepted);
   };
   const refresh = useCallback(async () => {}, []);
 
@@ -547,7 +561,9 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
 
   return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>
     <HubBedWaitlistDemoContext.Provider value={waitlist}><AlbumExportLocalContent.Provider value={albumContent.capture}>
-      <CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider>
+      <CharityPlaceWaitRuntime.Provider value={charityRuntime}>
+        <OfficerPracticeContext.Provider value={practice.context}>{children}</OfficerPracticeContext.Provider>
+      </CharityPlaceWaitRuntime.Provider>
     </AlbumExportLocalContent.Provider></HubBedWaitlistDemoContext.Provider>
   </DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

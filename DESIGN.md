@@ -434,9 +434,13 @@ The floating ride-comms controls reserve their existing bottom region on the new
 
 **Duplicate selection hints** appear immediately below picked gallery files. Explain matching source/content evidence, retain every file and let the member remove an item or explicitly keep all. Unsupported or incomplete checks must never say the selection is duplicate-free. A failed check does not prevent an otherwise valid upload, and uncertain uploads keep their original recovery controls.
 
-## Officer handover signposts
+## Officer handover and practice
 
-Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back; add no count, all-clear claim, successor selector or automatic transfer.
+Keep Board files in its existing Board card, with subtitle “Seat handover, club paperwork and folders”. After the folder index introduction, one quiet full-width Meetings and votes row says “Review open action items and who they’re assigned to.” Use existing steel icon, stencil title and unclamped plain subtitle. The whole row is one labelled target and opens the existing source without parameters. Retain folder order and ordinary Back. The signpost carries no count, all-clear claim, successor selector or automatic transfer.
+
+Place Handover preview before file management in each permitted folder, including explicit Club info. Separate duties, paperwork and actions with their current source states. Keep private details on the checked phone view. Preview printable index reveals the same allowlisted rows used by the PDF; preserve the full selectable reference and bounded pages. Find a full reference searches only the freshly checked scope and announces a match or the neutral unmatched message. Web uses Print / save PDF and native uses Share PDF. Keep current-session recovery notices visible without restoring retired content or claiming receipt.
+
+Show Officer practice only in demo or review Board files. A non-National board persona sees the instruction to choose National in the Demo strip. The active entry and screen identify the fictional club. Use one exercise at a time, explicit ordinary actions and source-derived progress. Start again confirms inline; Leave practice and ordinary Back retire the run. Preserve the supplied artwork, shared wrapping rows, stencil controls and plain explanatory text. Synthetic host checks do not replace actual phone, large-text, keyboard, assistive or PDF inspection.
 
 ## Daily Later on the patch-vote popup
 

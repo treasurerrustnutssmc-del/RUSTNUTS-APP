@@ -1,9 +1,11 @@
 import {reportAssets} from './reportPdf';
 import {createMaintenanceExportBrowserTransport,type MaintenanceExportFrame} from './maintenanceExportBrowserTransport';
 
-function frameForReport(html:string):MaintenanceExportFrame {
+import type {MaintenanceExportTransport} from './maintenanceExportController';
+
+function frameForReport(html:string,title:string):MaintenanceExportFrame {
  const frame=document.createElement('iframe');
- frame.setAttribute('aria-hidden','true');frame.setAttribute('title','Club year report print preview');
+ frame.setAttribute('aria-hidden','true');frame.setAttribute('title',`${title} print preview`);
  frame.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
  let removed=false;let timeout:ReturnType<typeof setTimeout>|undefined;let printTimeout:ReturnType<typeof setTimeout>|undefined;let printed:(()=>void)|undefined;
  const ready=new Promise<void>((resolve,reject)=>{
@@ -27,4 +29,7 @@ function frameForReport(html:string):MaintenanceExportFrame {
   }catch(error){reject(error);}
  })};
 }
-export const clubYearReportTransport=createMaintenanceExportBrowserTransport({assets:reportAssets,frame:frameForReport});
+export function createTitledReportTransport(title:string):MaintenanceExportTransport {
+ return createMaintenanceExportBrowserTransport({assets:reportAssets,frame:html=>frameForReport(html,title)});
+}
+export const clubYearReportTransport=createTitledReportTransport('Club year report');

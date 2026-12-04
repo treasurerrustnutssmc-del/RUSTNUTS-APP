@@ -8,6 +8,7 @@ import { useLostPropertyHub } from './lostPropertyHub';
 import { randomUUID } from 'expo-crypto';
 import { CharityPlaceWaitRuntime } from './charityPlaceWaitContext';
 import { createLiveHomeSafeLifetime, LiveHomeSafeLifetime } from './homeSafeLifetime';
+import { createLiveOfficerContinuityChanges, LiveOfficerContinuityChanges } from './officerContinuityLiveChanges';
 import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumExportLocalContent';
 import { deleteBoundAccount } from './accountDeletion';
 import { galleryUploadRuntime } from './galleryUploadRuntime';
@@ -156,6 +157,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   const [raw, setRaw] = useState<ClubData>(EMPTY_DATA);
   const [albumContent] = useState(() => createAlbumExportLocalContent(EMPTY_DATA));
   const [homeSafe] = useState(() => createLiveHomeSafeLifetime(accountAuthStorage().sessionIdentity));
+  const [continuityChanges] = useState(createLiveOfficerContinuityChanges);
   useLayoutEffect(() => homeSafe.connectSessionIdentity(), [homeSafe]);
   const [userId, setUserId] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
@@ -186,12 +188,13 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   // The two functional updates below affect only document bodies or notification preferences.
   const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
     if (typeof next !== 'function') {
+      continuityChanges.publish();
       albumContent.publish(next);
       charitySource.current = { data: next, owner: uid, generation: charitySource.current.generation + 1 };
       homeSafe.publishDirectory(next.members, uid);
     }
     setRaw(next);
-  }, [albumContent, homeSafe]);
+  }, [albumContent, homeSafe, continuityChanges]);
   const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
@@ -1797,6 +1800,8 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   };
 
   return <ClubContext.Provider value={value}><LiveHomeSafeLifetime.Provider value={homeSafe}>
-    <AlbumExportLocalContent.Provider value={albumContent.capture}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider></AlbumExportLocalContent.Provider>
+    <LiveOfficerContinuityChanges.Provider value={continuityChanges.observation}>
+      <AlbumExportLocalContent.Provider value={albumContent.capture}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>{children}</CharityPlaceWaitRuntime.Provider></AlbumExportLocalContent.Provider>
+    </LiveOfficerContinuityChanges.Provider>
   </LiveHomeSafeLifetime.Provider></ClubContext.Provider>;
 }

@@ -6,6 +6,7 @@ import type { BookmarkMediaRef } from '../domain/memberBookmarks';
 import type { PickedMedia } from '../domain/chat';
 import type { CrewRole, PositionRole } from '../domain/types';
 import type { NeedsYouKind } from '../domain/boardLayout';
+import type { BoardFolderRef } from '../domain/boardFiles';
 
 /** The part of a member's page to open at (from the Board's Needs-you rows). */
 export type MemberFocus = 'ride-ready' | 'contacts';
@@ -251,6 +252,8 @@ export type RootParams = {
   Documents: undefined;
   BoardFiles: undefined;
   BoardFolder: { chapterId: string | null; role: PositionRole | null };
+  OfficerContinuity: BoardFolderRef;
+  OfficerPractice: undefined;
   Document: { id: string; version?: string; saved?: boolean };
   NewDocument: undefined;
   PublishDocument: { id: string };
