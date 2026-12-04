@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PGBIN="$(dirname "$(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)")"
 WORK="$(mktemp -d)"
 PORT="${TEST_DB_PORT:-54329}"
+G06_TEST_CLUSTER_MARKER="$(node -p "'g06-fixture-' + require('node:crypto').randomBytes(16).toString('hex')")"
 trap '"$PGBIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 run_pg() {
@@ -18,7 +19,7 @@ run_pg() {
 }
 
 run_pg "'$PGBIN/initdb' -D '$WORK/data' -A trust -U postgres >/dev/null"
-run_pg "'$PGBIN/pg_ctl' -D '$WORK/data' -o '-p $PORT -k $WORK -c listen_addresses=' -l '$WORK/log' start -w >/dev/null"
+run_pg "'$PGBIN/pg_ctl' -D '$WORK/data' -o '-p $PORT -k $WORK -c listen_addresses= -c cluster_name=$G06_TEST_CLUSTER_MARKER' -l '$WORK/log' start -w >/dev/null"
 
 PSQL=(psql -h "$WORK" -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -c "create database rustnuts" >/dev/null
@@ -1096,5 +1097,9 @@ done
   fi
   PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/test-club-assets-concurrency.mjs" "$database"
 )
+
+# Run both G06 histories on this canonical disposable cluster.
+G06_TEST_CLUSTER_MARKER="$G06_TEST_CLUSTER_MARKER" PGBIN="$PGBIN" PGHOST="$WORK" PGPORT="$PORT" \
+  node "$ROOT/scripts/knowledge-shelf-db.mjs" --cluster-dir "$WORK" --phase sql
 
 echo 'ALL DATABASE CHECKS PASSED'

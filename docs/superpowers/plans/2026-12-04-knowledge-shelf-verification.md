@@ -1,24 +1,32 @@
-# Knowledge shelf foundation evidence
+# Knowledge shelf build evidence
 
-4 December 2026. Pure domain contracts, projections and shared fixture only. No G06database migration, live provider, screen, search delivery or member release is implemented by this checkpoint. The approved four-unit plan remains the scope.
+5 December 2026. Pure contracts and the database backend have passed independent source reviews and are integrated into the working candidate. Combined local checks pass. Both Linux database execution paths remain pending; live/demo providers and screens are later units. This is not a member release. The approved four-unit plan remains the scope.
 
-## Accepted source
+## Historical foundation source
 
 Four paths define source/page/exact-reader/report contracts, input and contribution rules, current-source projection, paging and shared synthetic cases. The document page includes original kind and state/commencement display; exact reads use scoped original document helpers. Distinct fixture writes now have112published requestUUIDs. The accepted design and plan keep ordinary document/report clients compatible and require checked session/day/source boundaries in later units.
 
 The author ran22focused tests,7793full-app passes with8existing skips and no failures, typecheck and lint on628da104 plus this foundation. A fixture-only correction reproduced7old request-key failures, then22focused passes with types/lint. Both production modules remained unchanged in that correction. Independent final dispositions accept specification and quality with3deferredP3findings. ReviewSHAdf91df1914a200ec2a6764688646ef00c405ad45e0b151a838e0e7116e8e3db8; author reportSHA530fc370e9f7155a0202199d87ab6cb5789cea65ff20ccf9a439de4cb16735fc. All2272baseline paths were unchanged.
 
-## Known boundaries retained for the next affected unit
+## Foundation boundaries subsequently resolved in Task2
 
 - A revision at the signed32-bit maximum can increment beyond the wire limit. Pure and SQL implementations need consistent preservation or representable-result behaviour.
 - An accepted zoned timestamp can cross into UTCyear10000 and break ISO-string chronological ordering. Pin a common chronological comparison or range with microsecond preservation.
 - Three next-day acting-seat expectations remain unasserted in the TSfixture: permanent holder readership and restored duty, and cover duty loss. Consume all three in subsequent parity work.
 
-TheseP3items remain open. They must be visible to the next affected task and whole-feature reviewer, not presented as fixed.
+Task2 resolves all three with accepted pure/SQL evidence. A ceiling correction refuses without changing source while terminal disposal preserves a valid maximum revision; supported UTC years1–9999 retain microseconds; all three next-day authority expectations are directly asserted. The target-wide dismissal mismatch is also corrected, preserving unrelated and already-closed reports. The final source review below confirms these changes.
 
 ## Remaining gates
 
-Task2 needs the accepted G04/U05predecessor, a root-assigned CLI migration artifact and one shared integration owner. Automatic safety review stopped the separate U05database task and a documentation-only handoff, so that predecessor gate is unmet. No alternate execution route is authorised to bypass that stop. G06SQL/provider/UIwork, real SQLparity/session/erasure/clock proofs, actual browser and iOS/Android journeys, hosted access and release remain unverified.
+The earlier combined G04/U05 predecessor gate was corrected by an independently reviewed sequencing amendment. Source review2a3247ef found no U05 runtime dependency: G06 specifies its own session check and uses accepted document, board-file and report sources. Amendment reviewb10d8a44 gives SPEC/QUALITY PASS with no material findings. Root approved the166-migration prefix at293ae47 after both canonical jobs passed, froze its ordered manifest and shared-file state, assigned a CLI-created migration and named one shared integration owner. Automatic rejection of U05 and its documentation-only handoff remains in force; no alternate execution of that work is authorised. G06Task2 database source and its transaction/compatibility implementation are independently accepted. Linux canonical and standalone Unix-socket qualification remain pending. One minor legacy reporter-list authority assertion is explicitly assigned to Task3/final review. Providers, UI, browser/device/hosted qualification and release remain later gates.
+
+## Independent backend start, 4–5 December
+
+The isolated export has2,313baseline source files from293ae47ef4080972f27afaba1576c11b19e40831 plus the reviewed G06 document amendment. The ordered166-migration prefix ends20271101400000_club_asset_work_index.sql. Root's full predecessor manifest hash is5a48314346145a6f8ba232e4c4021abe14c0f0a715d2c776eedc1077d74297a2. Canonical run47334356831 passes App7,983/7,991 with0fail/8skips and the complete Database suite. These results qualify the predecessor, not the new G06 backend.
+
+Local CLI3.5 created the empty20261204124729_knowledge_shelf.sql artifact; root ordered it as167,20271101410000_knowledge_shelf.sql, in that isolated export. One named integration agent owns the shared-file changes throughout the planned sequence. Root's read-only predecessor catalog records effective delegates, ACLs, constraints and Auth/member hook identities. The minimal test stub lacks auth.sessions, so any additive test representation must remain explicitly separate from hosted Auth qualification.
+
+Task2 carries the three recorded minor boundaries into SQL parity. Root also authorised a newly observed pure-rule mismatch: dismissal must close every still-open report on the same target while preserving unrelated and already-closed reports. Ordinary fixtures bind relative dates to the canonical database day; the original literal vector remains in the isolated clock fixture. Both rulings now have actual red/green proof and independent acceptance. The resulting13backend paths plus one reviewed CI workflow path are integrated into the main candidate, preserving all166predecessor migration bytes.
 
 
 ## Combined foundation candidate
@@ -28,3 +36,16 @@ Root composed33accepted G04paths and4accepted G06pure paths onto628da104 in the 
 The shared G04foundation has since received a reviewed additive index at5cfc2e8. Its AppCI passes, while canonical Database exposed the separate acting-catalogue registration. That test-only correction is independently accepted and awaits the canonical rerun. The four G06pure files remain unchanged. No G06backend gate is waived.
 
 The exact shared backend/provider checkpoint46f2160 now passes both canonical jobs inrun47324054424, including the complete acting suite, performance and2,165shared database cases. G06pure source remains unchanged; this does not implement or qualify G06SQL/provider/screens.
+
+
+## Reviewed backend checkpoint, 5 December
+
+The new167th migration is20271101410000_knowledge_shelf.sql. It supplies the six checked knowledge RPCs and the versioned board queue while preserving ordinary report interfaces. The private contribution/receipt tables, source projections, current owned-session checks, conditional writes, report dispositions and terminal erasure are independently reviewed. No hosted migration has run for this checkpoint.
+
+The original review3643f8d4 found four Important issues: Unicode search, malformed-claim conversion, generic report existence disclosure and test-cluster identity. Correction review6b346cbb independently accepts all four fixes, with no new material findings. Source uses an explicitly checked deterministic ICU root collation; six shared literal queries pass through actual page RPCs. Conversion errors are bounded to identity parsing and preserve an already permitted ordinary queue. Generic knowledge dispositions match the same caller's missing-ID result. The fixture verifies a fresh server-start marker before creating a database. Four regressions failed before their fixes and pass afterward.
+
+The final native suite passes on fresh/populated histories, with13observed waits each and8isolated clock waits. It covers both report rows on withdrawal, full rollback after the receipt wait, original sign/review delegates, self/direct Auth erasure, older-client positive moderation, performance and acting-catalogue gates. The167-migration manifest isbe6d383755ecb77a5a31cf964185a28b071b566cef1d99b8789c1ef233410e94 in the runner's documented line format. All25domain tests pass. The root combined candidate passes7,990of7,994 app tests,0fail,4explained skips; typecheck and uncached lint pass. The isolated/CI-shaped checkout has8skips because four adjacent-website consistency tests are unavailable there. These counts do not substitute for actual database or device checks.
+
+The one-file workflow amendment has independent reviewafcc1b7c with no findings. Database CI will run both the complete canonical harness and the standalone G06 SQL command, including the actual Unix-socket unmarked-refusal child. The Database cap is30minutes; App stays15. Both Linux outcomes are still required. Windows could exercise the shared guard, but cannot claim the Unix-socket branch passed.
+
+Minor1 remains visible: compare a seeded reporter's exact ordinary profile/message references before/after session retirement and membership loss through original and upgraded my_open_reports. Task3's actual SQL/provider bridge and final review own that assertion. One rejected leftover local test-folder cleanup remains untouched. Browser, hosted Auth/ICU availability, actual device journeys and distribution retain separate gates. No stopped U05/D09 work is included or resumed.

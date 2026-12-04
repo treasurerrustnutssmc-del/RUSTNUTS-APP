@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import cases from '../../supabase/tests/knowledge_shelf_cases.json';
 import { KIND_LABELS, stateLabel } from './documents';
 import { writesBoardFolder } from './boardFiles';
+import { settleActing } from './acting';
 import { KNOWLEDGE_KIND_LABELS, KNOWLEDGE_RPC } from './knowledgeShelf';
 import {
   knowledgePage, knowledgeDocumentStateLabel, knowledgeDocument, knowledgeEntry, knowledgeFile, knowledgeReportReview, knowledgeQueue,
@@ -170,6 +171,10 @@ test('source readers respect the exact parent, chapter, server day, sign audienc
   assert.equal(writesBoardFolder(members[2],s.data.boardFiles![0],s.data),rights.onLastDay.holderWritesSeat);
   assert.equal(writesBoardFolder(members[3],s.data.boardFiles![0],s.data),rights.onLastDay.coverWritesSeat);
   assert.equal(page({ ...as(s,id.cover),clubDay:'2026-12-05' }).canReadBoardFiles,rights.nextDay.coverReads);
+  const tomorrow = settleActing(s.data, '2026-12-05');
+  assert.equal(page({ ...as(s,id.officer),clubDay:'2026-12-05' }).canReadBoardFiles,rights.nextDay.holderReads);
+  assert.equal(writesBoardFolder(members[2],tomorrow.boardFiles![0],tomorrow),rights.nextDay.holderWritesSeat);
+  assert.equal(writesBoardFolder(members[3],tomorrow.boardFiles![0],tomorrow),rights.nextDay.coverWritesSeat);
   assert.deepEqual(knowledgeFile({ ...as(s,id.officer),data:{...s.data,boardFiles:[{...s.data.boardFiles![0],chapterId:'absent'}]} },id.file), {status:'unavailable'});
 });
 
@@ -331,4 +336,44 @@ test('an officer can inspect only a named open report, dismiss an unavailable ta
   assert.equal(dismissed.result.status,'applied');assert.deepEqual(knowledgeReportReview(dismissed.next,id.report),{status:'unavailable'});
   const removed=act(as(corrected,id.officer),{operation:'remove',reportId:id.report,expectedRevision:2});
   assert.deepEqual(removed.result,{status:'applied'});assert.deepEqual(knowledgeEntry(as(removed.next,id.owner),id.tip,2),{status:'unavailable'});
+});
+
+test('revision exhaustion leaves corrections unchanged while allowing terminal disposal', () => {
+  const seed = create(sources(), cases.moderation.requestIds.createTip);
+  const maximum = cases.boundary_parity.maxRevision;
+  const s = { ...seed, entries: seed.entries.map(e => ({ ...e, revision: maximum })) };
+  const correct = { operation: 'correct', requestId: '20000000-0000-4000-8000-000000000001',
+    entryId: id.tip, expectedRevision: maximum, draft: tip, explanation: 'Update' } as const;
+  const edit = act(s, correct);
+  assert.deepEqual(edit.result, { status: cases.boundary_parity.correctionAtMax });
+  assert.deepEqual(edit.next.entries, s.entries);
+  const withdraw = act(s, { operation: 'withdraw', requestId: '20000000-0000-4000-8000-000000000002',
+    entryId: id.tip, expectedRevision: maximum });
+  assert.deepEqual(withdraw.result, { status: 'applied' });
+  assert.deepEqual(withdraw.next.entries, [{ id: id.tip, authorId: id.owner, revision: cases.boundary_parity.terminalAtMax, state: 'withdrawn' }]);
+});
+
+test('normalised UTC instants remain within calendar years 1 to 9999', () => {
+  for (const at of cases.boundary_parity.outsideUtc) {
+    const s = sources();
+    const changed = act(s, { operation: 'create', requestId: '20000000-0000-4000-8000-000000000003', draft: tip }, id.tip, at);
+    assert.deepEqual(changed.result, { status: 'invalid' });
+    assert.deepEqual(changed.next.entries, []);
+  }
+});
+
+test('dismissal through one open report closes only the open reports on its target', () => {
+  let s = create(sources(), cases.moderation.requestIds.createTip);
+  s = report(s, id.reader);
+  const first = s.reports[0];
+  const second = { ...first, id: 'second-report', reporterId: id.cover };
+  const prior = { ...first, id: 'prior', outcome: 'removed' as const };
+  const other = { ...first, id: 'other', entryId: id.reference };
+  const initial = { ...as(s,id.officer), reports: [first, second, prior, other] };
+  const d = act(initial, { operation: 'dismiss', reportId: first.id });
+  assert.deepEqual(d.result, { status: 'applied' });
+  assert.deepEqual(d.next.entries, s.entries);
+  assert.deepEqual(d.next.reports, [{...first,outcome:'dismissed'}, {...second,outcome:'dismissed'}, prior, other]);
+  assert.deepEqual(d.next.reports.map(r => r.outcome),cases.boundary_parity.dismissOutcomes);
+  assert.deepEqual(act(d.next, { operation: 'dismiss', reportId: second.id }).result, { status: 'unavailable' });
 });

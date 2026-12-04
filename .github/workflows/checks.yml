@@ -39,7 +39,7 @@ jobs:
   database:
     name: Database rules
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,3 +59,7 @@ jobs:
           ls /usr/lib/postgresql/
       - name: Database tests (access rules, demo and database parity, every feature's rules)
         run: npm run test:db
+      - name: Knowledge shelf standalone SQL and unmarked cluster refusal
+        run: |
+          PGBIN="$(dirname "$(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)")" \
+            node scripts/knowledge-shelf-db.mjs --phase sql

@@ -4,7 +4,7 @@
 
 ## Current candidate
 
-The corrected source builds on `ebf3e782a1a37fc4585131acc88f3d4e68bf7bad`, whose two canonical jobs pass in [run47326639622](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47326639622), CI merge6e7177f intoa9bea3a. The correction adds the import-safe qualifier helper, bringing G04 to47source paths. The separately reviewed receipt fixture makes48verified checkpoint paths. All166source migrations remain unchanged; this is not the hosted migration count. No incomplete U05source is included, and the four accepted G06pure paths remain unchanged. The corrected checkpoint requires its own canonical run after saving.
+The corrected source builds on `ebf3e782a1a37fc4585131acc88f3d4e68bf7bad`, whose two canonical jobs pass in [run47326639622](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47326639622), CI merge6e7177f intoa9bea3a. The correction adds the import-safe qualifier helper, bringing G04 to47source paths. The separately reviewed receipt fixture makes48verified checkpoint paths. All166source migrations remain unchanged; this is not the hosted migration count. No incomplete U05source is included, and the four accepted G06pure paths remain unchanged. The corrected checkpoint is saved at293ae47ef4080972f27afaba1576c11b19e40831 and both canonical jobs pass in [run47334356831](https://github.com/treasurerrustnutssmc-del/RUSTNUTS-APP/actions/runs/47334356831).
 
 | Check | Observed result |
 | --- | --- |
@@ -18,6 +18,8 @@ The corrected source builds on `ebf3e782a1a37fc4585131acc88f3d4e68bf7bad`, whose
 | Saved parent canonical Database | ALL DATABASE CHECKS PASSED at11:29:54UTC |
 | Complete-source canonical App | 7,967pass,0fail,8skips;7,975total |
 | Complete-source canonical Database | ALL DATABASE CHECKS PASSED at11:50:09UTC |
+| Corrected293ae47 canonical App | 7,983pass,0fail,8skips;7,991total |
+| Corrected293ae47 canonical Database | ALL DATABASE CHECKS PASSED at12:45:19UTC; parity, performance, acting and46equipment waits pass |
 | Canonical SQL/demo comparison | 2,165cases agree, including refusal messages |
 | Canonical G04 database checks | Populated predecessor upgrade, legacy behavior, custody/privacy/replay, cold role projections and46observed pg_blocking_pids waits pass |
 

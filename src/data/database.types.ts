@@ -13,12 +13,18 @@ import type { RepeatRideFunctions } from './repeatRideApi';
 import type { GallerySubmissionFunctions } from './chat/gallerySubmissionApi';
 import type { AvailabilityFunctions } from './availabilityApi';
 import type { RideJobsFunctions } from './rideJobsApi';
+import type { KnowledgeRpcArgs } from '../domain/knowledgeShelf';
+
 import type { BusinessJson } from './businessLive';
 import type { LedgerJson, MeetingReportJson, SpendingJson } from './ledgerLive'; // Stage 5B
 import type { AdminJson } from './adminLive'; // Stage 5D
 import type { CatalogueJson, OrderJson } from './shopLive'; // The club shop
 import type { AuditJson } from './auditLive'; // National Auditor
 import type { DocumentsJson } from './documentsLive'; // Stage 5C
+
+type KnowledgeShelfFunctions = {
+  [Name in keyof KnowledgeRpcArgs]: { Args: KnowledgeRpcArgs[Name]; Returns: unknown }
+};
 
 type MemberStatus = 'introduced' | 'fng' | 'full' | 'nomad' | 'supporter' | 'family' | 'legacy';
 type RideCategory = 'north' | 'west' | 'club' | 'supported' | 'non_nuts';
@@ -545,7 +551,7 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: import('./clubAssets/clubAssetLive').AssetRpcFunctions & CharityWaitRpcs & GuestCharityWaitRpcs & RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
+    Functions: KnowledgeShelfFunctions & import('./clubAssets/clubAssetLive').AssetRpcFunctions & CharityWaitRpcs & GuestCharityWaitRpcs & RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
       approve_member: { Args: { p_member: string; p_status: MemberStatus }; Returns: undefined };
       decline_member: { Args: { p_member: string }; Returns: undefined };
       set_member_status: { Args: { p_member: string; p_status: MemberStatus; p_by_request?: boolean }; Returns: undefined };

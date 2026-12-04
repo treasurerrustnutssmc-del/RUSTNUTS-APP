@@ -50,3 +50,5 @@ Deploy the reviewed private bucket/manifest migration, authenticated `maintenanc
 ## 4 December test-clock maintenance
 
 The actual Edge/installed-SDK fixture used a fixed pending-row clock with the real Edge wall clock. At12:00UTC on4December its row expired, causing the same seven nested failures on the unchanged saved source and an unrelated equipment candidate. A one-file harness correction now gives both sides one isolated, restored synthetic clock. Independent SPEC/QUALITY review7f34c549 has no findings;13SDKcases, the normal wrapper, types and lint pass. Boundary evidence verifies a save1ms before expiry and409at expiry with no upload/finalization. Production receipt code and schema are unchanged. The combined corrected equipment/fixture checkpoint passes7,987of7,991 app tests,0fail,4explained skips.
+
+Saved293ae47 also passes canonical run47334356831: App7,983/7,991,0fail,8explained skips and the complete Database job. This includes the repaired isolated fixture clock; no production receipt behavior changed.

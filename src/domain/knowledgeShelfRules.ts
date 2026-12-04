@@ -112,8 +112,10 @@ function instantKey(at: string): string | null {
   if (!m || m[0] !== at || !day(m[1])) return null;
   const ms = Date.parse(at);
   if (!Number.isFinite(ms)) return null;
+  const utc = new Date(ms);
+  if (utc.getUTCFullYear() < 1 || utc.getUTCFullYear() > 9999) return null;
   // Date supplies the UTC seconds and milliseconds. Retain the remaining PostgreSQL microseconds.
-  return new Date(ms).toISOString().slice(0, -1) + (m[5] ?? '').padEnd(6, '0').slice(3) + 'Z';
+  return utc.toISOString().slice(0, -1) + (m[5] ?? '').padEnd(6, '0').slice(3) + 'Z';
 }
 function decodeCursor(cursor: string): { digest: string; order: Order } | null {
   const parts = cursor.split('|');
@@ -344,7 +346,7 @@ export function transitionKnowledge(s: KnowledgeSources, raw: unknown, allocatio
   const applied = { status: 'applied' } as const;
   const consent = { status: 'refused', reason: AGREE_FIRST } as const;
   const terminate = (entry: ActiveEntry, state: 'removed' | 'withdrawn') => finish(applied,
-    s.entries.map(e => e.id === entry.id ? { id: e.id, authorId: e.authorId, revision: e.revision + 1, state } : e),
+    s.entries.map(e => e.id === entry.id ? { id: e.id, authorId: e.authorId, revision: Math.min(e.revision + 1, 2147483647), state } : e),
     s.reports.map(r => r.entryId === entry.id && r.outcome === null ? { ...r, outcome: state } : r));
   if (c.operation === 'sign' || c.operation === 'review') return finish({ status: 'invalid' });
   if (c.operation === 'create') {
@@ -356,7 +358,11 @@ export function transitionKnowledge(s: KnowledgeSources, raw: unknown, allocatio
   if (c.operation === 'remove' || c.operation === 'dismiss') {
     const review = knowledgeReportReview(s, c.reportId);
     if (review.status !== 'ready') return finish(unavailable);
-    if (c.operation === 'dismiss') return finish(applied, s.entries, s.reports.map(r => r.id === c.reportId ? { ...r, outcome: 'dismissed' } : r));
+    if (c.operation === 'dismiss') {
+      const target = s.reports.find(r => r.id === c.reportId)!.entryId;
+      return finish(applied, s.entries, s.reports.map(r =>
+        r.entryId === target && r.outcome === null ? { ...r, outcome: 'dismissed' } : r));
+    }
     if (review.value.state !== 'active') return finish(unavailable);
     if (review.value.currentRevision !== c.expectedRevision) return finish({ status: 'conflict' });
     const targetId = review.value.entry.entryId;
@@ -375,6 +381,7 @@ export function transitionKnowledge(s: KnowledgeSources, raw: unknown, allocatio
   }
   if (!hasAgreedPostingRules(viewer)) return finish(consent);
   if (c.draft.kind !== entry.draft.kind) return finish({ status: 'invalid' });
+  if (entry.revision === 2147483647) return finish({ status: 'conflict' });
   const updated: ActiveEntry = { ...entry, draft: c.draft, correctedAt: allocation.now,
     latestExplanation: c.explanation, revision: entry.revision + 1 };
   return finish(applied, s.entries.map(e => e.id === entry.id ? updated : e));

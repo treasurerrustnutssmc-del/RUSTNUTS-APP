@@ -550,6 +550,13 @@
     "otherChapterSigns": false,
     "otherChapterPublishes": false
   },
+  "boundary_parity": {
+    "maxRevision": 2147483647,
+    "correctionAtMax": "conflict",
+    "terminalAtMax": 2147483647,
+    "outsideUtc": ["9999-12-31T23:59:59.999999-01:00", "0001-01-01T00:00:00.000001+01:00"],
+    "dismissOutcomes": ["dismissed", "dismissed", "removed", null]
+  },
   "validation": {
     "requestIds": {
       "correct": "10000000-0000-4000-8000-000000000028"

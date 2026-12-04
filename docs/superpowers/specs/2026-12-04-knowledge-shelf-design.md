@@ -1,6 +1,6 @@
 # G06 · Knowledge shelf
 
-Approved architectural design, 4 December 2026, after independent scoped review. Source inspected at `628da104cc756382e87f04b01cfc1b2eeca026b3`. This covers catalogue G06. [Source evidence and acceptance cases](../plans/2026-12-04-knowledge-shelf-source-evidence.md) retain the source findings and required implementation proof. No runtime or migration is approved by this document. Root will assign the accepted G04/U05 predecessor and exact schema slot before SQL work.
+Approved architectural design, 4 December 2026, after independent scoped review. Source inspected at `628da104cc756382e87f04b01cfc1b2eeca026b3`. This covers catalogue G06. [Source evidence and acceptance cases](../plans/2026-12-04-knowledge-shelf-source-evidence.md) retain the source findings and required implementation proof. No runtime or migration is approved by this document. Root will assign the exact accepted integration predecessor, including G04, and the exact schema slot before SQL work. The independently reviewed4December sequencing amendment pins source293ae47 with166migrations and excludes the stopped U05 work. Runtime evidence and the assigned subsequent migration are recorded separately in the build verification note.
 
 ## What a member can do
 
@@ -84,4 +84,4 @@ Use Rustnuts Stencil for headings/labels and the existing plain body face for in
 
 ## Delivery boundary
 
-Suggested units and acceptance evidence follow in the report. No migration number is allocated here. Root may select the exact next migration and effective report/erasure predecessors only after G04/U05 chains are stable. Build and tests would use disposable synthetic data. Real source licensing/content choices, any verified guidance programme, hosted changes, publishing, new schedules, paid services and release actions require their own scope. This proposal authorises none of them.
+Suggested units and acceptance evidence follow in the report. No migration number is allocated here. Root may select the exact next migration and effective report/erasure predecessors only after the accepted integration prefix including G04 is stable and recorded. G06 consumes no U05 runtime interface; its owned-session guarantee is specified independently above. The stopped U05 implementation, artifacts and diagnostics are excluded, and any future U05 integration needs its own review against the then-accepted prefix. Build and tests would use disposable synthetic data. Real source licensing/content choices, any verified guidance programme, hosted changes, publishing, new schedules, paid services and release actions require their own scope. This proposal authorises none of them.
