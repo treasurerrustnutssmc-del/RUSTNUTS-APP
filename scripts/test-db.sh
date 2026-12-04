@@ -1100,6 +1100,6 @@ done
 
 # Run both G06 histories on this canonical disposable cluster.
 G06_TEST_CLUSTER_MARKER="$G06_TEST_CLUSTER_MARKER" PGBIN="$PGBIN" PGHOST="$WORK" PGPORT="$PORT" \
-  node "$ROOT/scripts/knowledge-shelf-db.mjs" --cluster-dir "$WORK" --phase provider
+  node "$ROOT/scripts/knowledge-shelf-db.mjs" --cluster-dir "$WORK" --phase mounted
 
 echo 'ALL DATABASE CHECKS PASSED'

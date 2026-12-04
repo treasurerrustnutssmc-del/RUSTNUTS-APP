@@ -21,19 +21,25 @@ function sdkFixture(handler) {
   const owner=newId(),session=newId(), token=jwt(owner,session);
   identity.observe(owner,session);
   const state={owner,token,trusted:true,generation:1,gate:null};
+  let expectedToken=token;
+  function replaceSession(actor,sessionId){
+    expectedToken=jwt(actor,sessionId);
+    state.owner=actor;state.token=expectedToken;identity.observe(actor,sessionId);
+  }
   const calls=[];
   const source=createLiveKnowledge({identity, owner:()=>state.owner, token:()=>state.token,
     trusted:()=>state.trusted,generation:()=>state.generation,modeCurrent:()=>true,
     url:'https://fixture.invalid',key:'synthetic-publishable',
     getSession:async()=>{if(state.gate)await state.gate;return {data:{session:{user:{id:state.owner},access_token:state.token}},error:null};},
-    fetcher:async(input,init)=>{
+    fetcher:(input,init)=>{
       const url=new URL(input), headers=new Headers(init.headers), args=JSON.parse(init.body??'{}');
       const name=url.pathname.split('/').at(-1);
       const call={url,name,args,method:init.method,auth:headers.get('authorization')};calls.push(call);
-      assert.equal(call.auth,'Bearer '+token);assert.equal(call.method,'POST');
-      return new Response(JSON.stringify(await handler(call)),{status:200,headers:{'Content-Type':'application/json'}});
+      assert.equal(call.auth,'Bearer '+expectedToken);assert.equal(call.method,'POST');
+      assert.equal(headers.get('apikey'),'synthetic-publishable');
+      return Promise.resolve(handler(call)).then(data=>new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}}));
     }});
-  return {state,source,calls,identity,session,owner,token,begin:(current=()=>true)=>source.begin(current)};
+  return {state,source,calls,identity,session,owner,token,replaceSession,begin:(current=()=>true)=>source.begin(current)};
 }
 
 function exactReads(){
@@ -288,13 +294,17 @@ async function mountedDemo(){
 async function runKnowledgeShelfProvider(bridge){await mountedLive(bridge);}
 module.exports={exactReads,sdkCalls,delays,demoTransactions,mountedDemo,mountedLive,runKnowledgeShelfProvider};
 
-async function documentsAndCache(){
+function demoDocumentFixture(){
   const f=demoFixture();
   const chapter=f.get().members.find(m=>m.id===f.owner).chapterId;
   const docs=vectors.rows.map(r=>({id:r.documentId,chapterId:chapter,kind:r.documentKind,title:r.title,asksSignOff:true,reviewMonths:12,reviewedOn:null,createdBy:null,createdAt:at}));
   const versions=vectors.rows.map((r,i)=>({id:r.versionId,documentId:r.documentId,number:i?1:2,label:r.label,publishedAt:r.publishedAt,
     body:vectors.bodyWord,whatChanged:vectors.changeWord,approvedOn:'2026-11-01',approvingBody:'chapter_board',commencesOn:r.stateCommencesOn??'2026-11-01',freshSignOff:true,publishedBy:null}));
   f.change(data=>({...data,documents:docs,documentVersions:versions,documentSignoffs:[]}));
+  return f;
+}
+async function documentsAndCache(){
+  const f=demoDocumentFixture();
   const rows=(await f.api().searchKnowledge({...q,query:vectors.changeWord})).value.rows;
   assert.deepEqual(rows,vectors.rows);
   const {KIND_LABELS}=require('../../domain/documents'),{knowledgeDocumentStateLabel}=require('../../domain/knowledgeShelfRules');
@@ -302,7 +312,9 @@ async function documentsAndCache(){
   const selected=rows[0],cmd={operation:'sign',documentId:selected.documentId,versionId:selected.versionId};
   const before=await f.api().openKnowledgeDocument(cmd.documentId,cmd.versionId);
   assert.ok(before.value.canSign);
-  assert.deepEqual(await f.api().runKnowledgeCommand(cmd),ok);
+  const observedSignoffs=[];
+  assert.deepEqual(await f.api().runKnowledgeCommand(cmd,()=>observedSignoffs.push(f.get().documentSignoffs.length)),ok);
+  assert.deepEqual(observedSignoffs,[1]);
   assert.equal(f.get().documentSignoffs.length,1);
   assert.equal((await f.api().openKnowledgeDocument(cmd.documentId,cmd.versionId)).value.signStatus,'signed');
   f.select(f.officer);
@@ -504,3 +516,156 @@ async function chapterReviewRefusal(){
   assert.deepEqual(result,refusal);
 }
 module.exports.chapterReviewRefusal=chapterReviewRefusal;
+
+async function httpLifecycle(){
+  const {getEventListeners}=require('node:events');
+  const events=['pagehide','pageshow','visibilitychange'];
+  const counts=host=>Object.fromEntries(events.map(event=>[event,getEventListeners(host,event).length]));
+  const snapshot=()=>({window:counts(global.window),document:counts(global.document)});
+  const initial=snapshot(),observations={};
+  const fileId=newId(),entryId=newId(),path='club/info/sample';
+  const f=sdkFixture(call=>{
+    assert.equal(call.url.origin,'https://fixture.invalid');
+    if(call.name==='knowledge_shelf_page')return page();
+    if(call.name==='knowledge_shelf_command')return ok;
+    if(call.name==='knowledge_shelf_file')return ready({fileId,path,folder:'Club info',name:'sample.pdf',addedAt:at});
+    assert.equal(call.url.pathname,'/storage/v1/object/sign/board-files/'+path);
+    assert.deepEqual(call.args,{expiresIn:600});
+    return {signedURL:'/object/sign/board-files/'+path+'?token=fixture'};
+  });
+  const first=f.begin();
+  for(let i=0;i<3;i++)assert.deepEqual(await first.searchKnowledge(q),page());
+  observations.reads=snapshot();
+  const report={operation:'report',entryId,expectedRevision:1,concern:'Incorrect or out of date'};
+  assert.deepEqual(await first.runKnowledgeCommand(report),ok);
+  observations.command=snapshot();
+  const files=f.begin();
+  assert.equal(await files.openBoardFile(fileId),'https://fixture.invalid/storage/v1/object/sign/board-files/'+path+'?token=fixture');
+  observations.signing=snapshot();
+  assert.deepEqual(f.calls.map(c=>c.name),['knowledge_shelf_page','knowledge_shelf_page','knowledge_shelf_page',
+    'knowledge_shelf_command','knowledge_shelf_file','sample','knowledge_shelf_file']);
+  assert.deepEqual(f.calls[3].args,{p_request:report});
+  assert.ok(f.calls.every(call=>call.auth==='Bearer '+f.token));
+
+  f.source.retire();f.source.setActive(false);
+  await assert.rejects(()=>files.searchKnowledge(q));
+  await assert.rejects(()=>f.begin().searchKnowledge(q));
+  observations.retired=snapshot();
+  f.source.setActive(true);
+  await assert.rejects(()=>files.searchKnowledge(q));
+  const gate=hold(),sameOwner=f.begin();
+  f.state.gate=gate.wait;
+  const pending=sameOwner.searchKnowledge(q);
+  f.replaceSession(f.owner,newId());
+  gate.release();await assert.rejects(pending);f.state.gate=null;
+  assert.equal(f.calls.length,7);
+  const renewed=f.begin();
+  assert.deepEqual(await renewed.searchKnowledge(q),page());
+  assert.equal(f.calls[7].auth,'Bearer '+f.state.token);
+  observations.reentered=snapshot();
+  f.replaceSession(newId(),newId());
+  await assert.rejects(()=>renewed.searchKnowledge(q));assert.equal(f.calls.length,8);
+  assert.deepEqual(await f.begin().searchKnowledge(q),page());
+  assert.equal(f.calls[8].auth,'Bearer '+f.state.token);assert.equal(f.calls.length,9);
+  f.source.retire();await next();observations.account=snapshot();
+  assert.deepEqual(observations,Object.fromEntries(Object.keys(observations).map(stage=>[stage,initial])));
+}
+module.exports.httpLifecycle=httpLifecycle;
+
+async function heldCommandDispatch(){
+  const entered=hold(),auth=hold(),fixture=sdkFixture(()=>ok);
+  const command={operation:'remove',reportId:newId(),expectedRevision:1};
+  let choice=true,notifications=0;
+  const notify=()=>{notifications++;};
+  const attempt=fixture.begin(()=>choice);
+  assert.deepEqual(await attempt.runKnowledgeCommand({...command,expectedRevision:0},notify),{status:'invalid'});
+  fixture.state.gate={then(resolve,reject){entered.release();return auth.wait.then(resolve,reject);}};
+  const pending=attempt.runKnowledgeCommand(command,notify);
+  await entered.wait;
+  assert.equal(notifications,0);assert.equal(fixture.calls.length,0);
+  choice=false;auth.release();await assert.rejects(pending,/Open the knowledge shelf again/);
+  assert.equal(notifications,0);assert.equal(fixture.calls.length,0);
+}
+
+async function commandDispatchOutcome(outcome){
+  const receipt=hold(),reply=hold(),events=[];
+  const command={operation:'remove',reportId:newId(),expectedRevision:4};
+  const fixture=sdkFixture(async call=>{
+    if(call.name==='knowledge_shelf_review_report'){events.push('read');return missing;}
+    assert.equal(call.name,'knowledge_shelf_command');assert.deepEqual(call.args,{p_request:command});
+    events.push('wire');receipt.release();await reply.wait;
+    if(outcome==='unconfirmed')throw Error('reply lost');
+    return outcome==='club_day_changed'?dayChanged:ok;
+  });
+  let choice=true,route=true,sent=false;
+  const attempt=fixture.begin(()=>route && (choice||sent));
+  const pending=attempt.runKnowledgeCommand(command,()=>{
+    events.push('notice');sent=true;
+  });
+  await receipt.wait;const atReceipt=[...events];
+  choice=false;if(outcome==='retired')route=false;
+  reply.release();
+  if(outcome==='retired')await assert.rejects(pending,/Open the knowledge shelf again/);
+  else assert.deepEqual(await pending,{status:outcome});
+  assert.deepEqual(atReceipt,['wire','notice']);
+  assert.deepEqual(events,outcome==='club_day_changed'?['wire','notice','read']:['wire','notice']);
+}
+
+async function documentDispatch(){
+  const doc=newId(),version=newId(),command={operation:'sign',documentId:doc,versionId:version};
+  const events=[];let eligible=false;
+  const fixture=sdkFixture(call=>{
+    events.push(call.name);
+    if(call.name==='knowledge_shelf_document')return eligible?signable(doc,version):missing;
+    assert.deepEqual(call.args,{p_request:command});return ok;
+  });
+  const notice=()=>{events.push('notice');throw Error('observer failure');};
+  assert.deepEqual(await fixture.begin().runKnowledgeCommand(command,notice),missing);
+  assert.deepEqual(events,['knowledge_shelf_document']);events.length=0;eligible=true;
+  assert.deepEqual(await fixture.begin().runKnowledgeCommand(command,notice),ok);
+  assert.deepEqual(events,['knowledge_shelf_document','knowledge_shelf_command','notice','knowledge_shelf_document']);
+  events.length=0;
+  assert.deepEqual(await fixture.begin().runKnowledgeCommand(command),ok);
+  assert.deepEqual(events,['knowledge_shelf_document','knowledge_shelf_command','knowledge_shelf_document']);
+}
+
+async function demoDispatch(){
+  const f=demoFixture(),states=[];
+  const create={operation:'create',requestId:newId(),draft:{kind:'tip',title:'Check',note:'Demo only'}};
+  const notice=()=>states.push(f.src.inspect().entries.map(entry=>entry.state));
+  assert.deepEqual(await f.api().runKnowledgeCommand(create,notice),ok);
+  assert.deepEqual(await f.api().runKnowledgeCommand(create,notice),ok);
+  const entryId=f.src.inspect().entries[0].id;
+  f.select(f.reader);
+  assert.deepEqual(await f.api().runKnowledgeCommand({operation:'report',entryId,expectedRevision:1,concern:'Posting rules concern'}),ok);
+  f.select(f.officer);
+  const reportId=f.src.inspect().reports[0].id,remove={operation:'remove',reportId,expectedRevision:1};
+  assert.deepEqual(await f.api().runKnowledgeCommand({...remove,expectedRevision:2},notice),{status:'conflict'});
+  f.roll(true);assert.deepEqual(await f.api().runKnowledgeCommand(remove,notice),dayChanged);f.roll(false);
+  assert.deepEqual(await f.api().runKnowledgeCommand(remove,notice),ok);
+  assert.deepEqual(states,[['active'],['removed']]);
+  assert.deepEqual(await f.api().reviewKnowledgeReport(reportId),missing);
+}
+Object.assign(module.exports,{heldCommandDispatch,commandDispatchOutcome,documentDispatch,demoDispatch});
+
+async function synchronousDispatchFailure(){
+  const events=[],fixture=sdkFixture(()=>{
+    events.push('wire');throw Error('failed during fetch invocation');
+  });
+  const command={operation:'remove',reportId:newId(),expectedRevision:1};
+  const result=await fixture.begin().runKnowledgeCommand(command,()=>events.push('notice'));
+  assert.deepEqual(result,{status:'unconfirmed'});assert.deepEqual(events,['wire','notice']);
+  assert.equal(fixture.calls.length,1);
+}
+module.exports.synchronousDispatchFailure=synchronousDispatchFailure;
+
+async function retiredAtDemoDispatch(){
+  const f=demoDocumentFixture(),{documentId,versionId}=vectors.rows[0];
+  let notifications=0;
+  const pending=f.api().runKnowledgeCommand({operation:'sign',documentId,versionId},()=>{
+    notifications++;f.src.source.retire();
+  });
+  await assert.rejects(pending,/Open the knowledge shelf again/);
+  assert.equal(notifications,1);assert.equal(f.get().documentSignoffs.length,1);
+}
+module.exports.retiredAtDemoDispatch=retiredAtDemoDispatch;

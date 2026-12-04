@@ -10,8 +10,12 @@ export const KNOWLEDGE_WRITE_DAY = 'The club day changed. This attempt made no c
 export const KNOWLEDGE_UNCONFIRMED = 'Result unconfirmed';
 type Current = () => boolean;
 type Guard = () => void;
+type DemoCommit = (commit:()=>void,onDispatch?:()=>void)=>void;
 export interface KnowledgeDemoReaders { blocks(): readonly Block[]; ordinary(): ContentReport[]; }
-export type KnowledgeTransport = KnowledgeShelfApi & { signBoardPath(path: string): Promise<string> };
+export type KnowledgeTransport = Omit<KnowledgeShelfApi,'runKnowledgeCommand'> & {
+  runKnowledgeCommand(command:KnowledgeCommand,onDispatch?:()=>void):Promise<KnowledgeClientCommandResult>;
+  signBoardPath(path: string): Promise<string>;
+};
 type OperationTransport=KnowledgeTransport & {assertCurrent:Guard};
 export type KnowledgeFilePresentation = Omit<KnowledgeFileDetail,'path'>;
 export type KnowledgeAttempt = KnowledgeTransport & {
@@ -35,12 +39,20 @@ export function assertKnowledgeCurrent(current: boolean): asserts current {
   if (!current) throw new Error('Open the knowledge shelf again.');
 }
 
+/** Notify in the dispatch stack, after invoking the effect and before awaiting any result. */
+export function dispatchKnowledgeEffect<T>(effect:()=>T, onDispatch?:()=>void):T {
+  try { return effect(); }
+  finally {
+    try { onDispatch?.(); } catch { /* A local observer cannot change the outcome of an issued command. */ }
+  }
+}
+
 let nextRevision=0;
 
 export function knowledgeSource(
   owner: () => string|null,
   generation: () => number,
-  bind: (guard: Guard, demo: KnowledgeDemoReaders|undefined, commitOwn: (commit:()=>void)=>void) => (checkOperation:Guard)=>OperationTransport,
+  bind: (guard: Guard, demo: KnowledgeDemoReaders|undefined, commitOwn: DemoCommit) => (checkOperation:Guard)=>OperationTransport,
 ): KnowledgeSource {
   let revision=++nextRevision,active=true;
   const listeners=new Set<() => void>();
@@ -59,7 +71,10 @@ export function knowledgeSource(
         }
       }
       // Only the synchronous canonical demo document commit can advance this operation's own source.
-      const forOperation=bind(guard,demo,commit=>{guard();commit();source=revision;guard();});
+      const forOperation=bind(guard,demo,(commit,onDispatch)=>{
+        guard();
+        dispatchKnowledgeEffect(()=>{commit();source=revision;guard();},onDispatch);
+      });
       let lookup=0;
       // Only the last raw resolution in this guarded attempt can be signed, once.
       let resolved: Pick<KnowledgeFileDetail,'fileId'|'folder'|'path'>|null=null;
@@ -139,7 +154,7 @@ export function knowledgeSource(
           guard();assertKnowledgeCurrent(retry!==null);
           return api.runKnowledgeCommand(retry);
         },
-        async runKnowledgeCommand(raw){
+        async runKnowledgeCommand(raw,onDispatch){
           guard();
           const valid=validateKnowledgeCommand(raw);
           if(!valid.valid)return {status:'invalid'};
@@ -151,7 +166,7 @@ export function knowledgeSource(
           pendingWrite=true;
           try{
             let answer: KnowledgeClientCommandResult={status:'unavailable'};
-            const write=async()=>{check();answer=await transport.runKnowledgeCommand(command);};
+            const write=async()=>{check();answer=await transport.runKnowledgeCommand(command,onDispatch);};
             if(command.operation==='sign'||command.operation==='review'){
               let eligible=false;
               await runOwnedDocumentAction(actor,()=>({userId:owner(),generation:generation()}),async()=>{

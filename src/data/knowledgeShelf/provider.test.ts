@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const req = createRequire(__filename);
 const fixtures = req('../../../supabase/tests/knowledge_shelf_cases.json').document_result_display;
@@ -88,3 +89,21 @@ test('round 2 preserves demo case-distinct opaque entries and their byte-ordered
 });
 
 test('round 3 confirms the canonical chapter-board refusal after a checked live review dispatch',()=>kit().chapterReviewRefusal());
+
+test('HTTP-only SDK requests preserve lifecycle listener counts across retirement and account changes',()=>{
+  // Phoenix captures its host at import time. Give this case its own process before loading the SDK.
+  const script = `
+    global.window = new EventTarget();
+    global.document = Object.assign(new EventTarget(), {visibilityState: 'visible'});
+    require(process.argv[1]).httpLifecycle().catch(error => { console.error(error); process.exitCode = 1; });
+  `;
+  execFileSync(process.execPath, ['-e', script, req.resolve('./provider.testkit.cjs')], {stdio:'inherit'});
+});
+
+test('dispatch boundary rejects a retired held session and invalid input without notification',()=>kit().heldCommandDispatch());
+for(const outcome of ['applied','unconfirmed','club_day_changed','retired'])
+  test('dispatch boundary preserves the live '+outcome+' outcome after receipt',()=>kit().commandDispatchOutcome(outcome));
+test('dispatch boundary reports only the sign write between the document preflight and acknowledgement',()=>kit().documentDispatch());
+test('dispatch boundary reports the synchronous demo effect and skips rejected or replayed writes',()=>kit().demoDispatch());
+test('dispatch boundary keeps a synchronously throwing fetch unconfirmed after one wire attempt',()=>kit().synchronousDispatchFailure());
+test('dispatch boundary cannot absorb a source retirement into the canonical demo document acknowledgement',()=>kit().retiredAtDemoDispatch());

@@ -20,6 +20,7 @@ import { composerBottomRoom } from '../domain/keyboard';
 import { useChat } from '../data/chat/ChatProvider';
 import { useChatMutes } from '../data/ChatMuteProvider';
 import { useSocial } from '../data/social/SocialProvider'; // Member content rules
+import type { KnowledgeQueue, KnowledgeReportSummary } from '../domain/knowledgeShelf';
 import { REPORT_KIND_LABEL, type ContentReport } from '../domain/reports';
 import type { Attachment, ChatSummary, ReportView, VoiceRecording } from '../data/chat/chatContext';
 import { foldTopics, topicsOf } from '../data/chat/chatList';
@@ -144,6 +145,10 @@ export function UnreadBadge({ n }: { n: number }) {
   );
 }
 
+function reportingInstant(value: string) {
+  return new Date(value).toISOString().slice(0,-1) + ((/\.(\d+)/.exec(value)?.[1] ?? '').padEnd(6,'0').slice(3,6));
+}
+
 export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
   const { me, data, today } = useClub();
   const chat = useChat();
@@ -152,6 +157,9 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
   useFocusEffect(useCallback(()=>{void refreshMutes();},[refreshMutes]));
   const social = useSocial();
   const [reportCount, setReportCount] = useState(0);
+  const [reportsIncomplete,setReportsIncomplete] = useState(false);
+  const countPorts = useRef({ chat, social });
+  useLayoutEffect(() => { countPorts.current = {chat,social}; }, [chat,social]);
   // Someone who might join gets no private chats until they're an FNG. Family get the Family chat only:
   // no private chats and no photo feeds.
   const family = isFamily(me);
@@ -178,21 +186,28 @@ export function ChatListScreen({ navigation }: TabScreen<'Chats'>) {
     useCallback(() => {
       let live = true;
       // Chat reports and reports of posts (listings, builds, nominations, workshops, profiles) count together.
-      Promise.all([chat.reports(), social.contentReports().catch(() => [])]).then(([a, b]) => live && setReportCount(a.length + b.length), () => undefined);
+      setReportCount(0); setReportsIncomplete(false);
+      const ports = countPorts.current;
+      Promise.allSettled([ports.chat.reports(), ports.social.contentReportQueue()]).then(([a,b]) => {
+        if (!live) return;
+        const queue = b.status==='fulfilled' ? b.value : null;
+        setReportCount((a.status === 'fulfilled' ? a.value.length : 0) + (queue?.ordinary.length ?? 0) + (queue?.knowledge.rows.length ?? 0));
+        setReportsIncomplete(a.status==='rejected' || queue?.knowledge.status!=='ready');
+      });
       return () => {
         live = false;
       };
-    }, [chat.reports, social.contentReports]), // eslint-disable-line react-hooks/exhaustive-deps
+    }, [me?.id, me?.approval, me?.status, chat.galleryRevision, chat.galleryRemoval.sessionKey, social.knowledgeShelf.revision]), // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   return (
     <Screen onRefresh={chat.refresh}>
-      {reportCount ? (
+      {reportCount || (reportsIncomplete && mayGroup) ? (
         <Card style={{ padding: 0 }}>
           <ListRow
             last
             left={<IconBadge icon="flag-outline" />}
-            title={`Reports to look at (${reportCount})`}
+            title={reportsIncomplete ? 'Check reports' : `Reports to look at (${reportCount})`}
             subtitle="Messages and posts members have flagged for the board."
             onPress={() => navigation.navigate('ChatReports')}
           />
@@ -1466,55 +1481,62 @@ function ChatReportsContent({ navigation }: RootScreen<'ChatReports'>) {
     return !!kind && kind !== 'direct' && kind !== 'group';
   };
   const social = useSocial();
-  const [reports, setReports] = useState<ReportView[] | null>(null);
-  // Member content rules: reports of listings, build updates, nominations, workshops and profiles
-  const [posts, setPosts] = useState<ContentReport[] | null>(null);
+  const [messages, setMessages] = useState<{ rows: ReportView[]; guard(): void } | null>(null);
+  const [content, setContent] = useState<{
+    rows: (ContentReport | KnowledgeReportSummary)[];
+    knowledgeStatus: KnowledgeQueue<ContentReport>['knowledge']['status'];
+    guard(): void;
+  } | null>(null);
+  const knowledgeStatus = content?.knowledgeStatus;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false); const deciding = useRef(false);
   const latest = useRef({ chat, social });
   useLayoutEffect(() => { latest.current = { chat, social }; }, [chat, social]);
   const generation = useRef(0);
-  const [queueGuard, setQueueGuard] = useState<() => void>(() => () => { throw new Error('Loading reports.'); });
   const load = useCallback(async () => {
-    const epoch = ++generation.current; setReports(null); setPosts(null); setError(null);
+    const epoch = ++generation.current; setMessages(null); setContent(null); setError(null);
     try {
       const owner = latest.current.chat.galleryRemoval.begin();
       const guard = () => { owner(); if (epoch !== generation.current) throw new Error('Open the reports again.'); };
-      const [a, b] = await Promise.all([latest.current.chat.reports(), latest.current.social.contentReports()]);
-      guard(); setReports(a); setPosts(b); setQueueGuard(() => guard);
+      const revision = latest.current.social.knowledgeShelf.revision;
+      const [a, b] = await Promise.allSettled([latest.current.chat.reports(), latest.current.social.contentReportQueue()]);
+      guard();
+      if (a.status === 'fulfilled') setMessages({ rows: a.value, guard });
+      if (b.status === 'fulfilled' && revision === latest.current.social.knowledgeShelf.revision) {
+        const { ordinary, knowledge } = b.value;
+        const rows = [...ordinary, ...knowledge.rows].sort((left, right) =>
+          reportingInstant(right.createdAt).localeCompare(reportingInstant(left.createdAt)));
+        setContent({ rows, knowledgeStatus: knowledge.status, guard() {
+          guard();
+          if (revision !== latest.current.social.knowledgeShelf.revision) throw new Error('Open the reports again.');
+        } });
+      }
+      if (a.status==='rejected' || b.status==='rejected') {
+        const cause = b.status==='rejected'?b.reason:a.status==='rejected'?a.reason:null;
+        setError(cause instanceof Error ? cause.message : 'Reports couldn’t be loaded. Try again.');
+      }
     } catch (e) { if (epoch === generation.current) setError(e instanceof Error ? e.message : 'Reports couldn’t be loaded. Try again.'); }
   }, []);
-  const reportScope = JSON.stringify([mode, me?.id, me?.approval, me?.status, data.positions, chat.galleryRemoval.sessionKey, chat.galleryRevision]);
+  const reportScope = JSON.stringify([mode, me?.id, me?.approval, me?.status, data.positions, chat.galleryRemoval.sessionKey, chat.galleryRevision, social.knowledgeShelf.revision]);
   useFocusEffect(useCallback(() => {
     void load();
-    return () => { generation.current++; setReports(null); setPosts(null); setError(null); };
+    return () => { generation.current++; setMessages(null); setContent(null); setError(null); };
   }, [load, reportScope])); // eslint-disable-line react-hooks/exhaustive-deps -- Authority/source changes must invalidate the focused queue.
   const name = (id: string | null) => chatMemberName(data.members.find((m) => m.id === id) ?? { roadName: null, fullName: 'Former member' });
-  const deal = async (id: string, remove: boolean) => {
+  const deal = async (guard: () => void, resolve: () => Promise<void>) => {
     if (deciding.current) return; deciding.current = true; setBusy(true);
     try {
-      queueGuard();
-      await chat.resolveReport(id, remove);
-      queueGuard();
+      guard();
+      await resolve();
+      guard();
       await load();
     } catch (e) {
-      try { queueGuard(); setError((e as Error).message); } catch { /* stale queue */ }
-    } finally { deciding.current = false; setBusy(false); }
-  };
-  const dealPost = async (id: string, remove: boolean) => {
-    if (deciding.current) return; deciding.current = true; setBusy(true);
-    try {
-      queueGuard();
-      await social.resolveContentReport(id, remove);
-      queueGuard();
-      await load();
-    } catch (e) {
-      try { queueGuard(); setError((e as Error).message); } catch { /* stale queue */ }
+      try { guard(); setError((e as Error).message); } catch { /* The initiating queue was retired. */ }
     } finally { deciding.current = false; setBusy(false); }
   };
   // Where Open goes for a reported post: the listing, the build, the award, the workshop or the member.
   const openPost = (r: ContentReport): (() => void) | null => {
-    if (r.kind === 'gallery_media') return () => { try { queueGuard(); navigation.navigate('ReviewGalleryRemoval', { reportId: r.id }); } catch { /* stale queue */ } };
+    if (r.kind === 'gallery_media') return () => navigation.navigate('ReviewGalleryRemoval', { reportId: r.id });
     if (r.kind === 'listing') return () => navigation.navigate('Listing', { listingId: r.targetId });
     if (r.kind === 'mechanic') return () => navigation.navigate('Mechanic', { mechanicId: r.targetId });
     if (r.kind === 'profile') return () => navigation.navigate('MemberDetail', { memberId: r.targetId });
@@ -1526,14 +1548,22 @@ function ChatReportsContent({ navigation }: RootScreen<'ChatReports'>) {
     const n = social.nominations.find((x) => x.id === r.targetId);
     return n ? () => navigation.navigate('Award', { awardId: n.awardId }) : null;
   };
-  const loaded = reports !== null && posts !== null;
+  const loaded = messages !== null && content !== null;
   return (
     <Screen onRefresh={load}>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {error ? <Button label="Retry" kind="secondary" onPress={load} /> : null}
       {!loaded && !error ? <Small>Loading…</Small> : null}
-      {loaded && !error && reports.length === 0 && posts.length === 0 ? <Notice tone="ok" title="All clear">No reports waiting.</Notice> : null}
-      {posts?.map((r) => {
+      {knowledgeStatus && knowledgeStatus!=='ready' ? <><Notice title={knowledgeStatus==='club_day_changed'?'The club day changed. Refresh to check again.':'Knowledge reports could not be checked.'} /><Button label="Check reports again" kind="secondary" onPress={load} /></> : null}
+      {loaded && !error && knowledgeStatus==='ready' && messages.rows.length === 0 && content.rows.length === 0 ? <Notice tone="ok" title="All clear">No reports waiting.</Notice> : null}
+      {content?.rows.map((r) => {
+        if (r.kind==='knowledge_entry') return <Card key={r.id}>
+          <Text style={type.name}>Member contribution</Text><Small>{formatAuDate(melbourneDate(r.createdAt))}</Small>
+          <Body>{r.concern}</Body><Small>Reported revision {r.reportedRevision}</Small>
+          <Button label="Review report" onPress={() => {
+            try {content.guard();navigation.navigate('KnowledgeReport',{reportId:r.id});} catch { /* retired queue */ }
+          }} />
+        </Card>;
         const open = openPost(r);
         const what = r.kind === 'profile' ? 'Profile' : REPORT_KIND_LABEL[r.kind];
         return (
@@ -1556,14 +1586,16 @@ function ChatReportsContent({ navigation }: RootScreen<'ChatReports'>) {
               icon="trash-outline"
               confirmNote={r.kind === 'gallery_media' ? 'It leaves the gallery, and the website if it’s there.' : r.kind === 'profile' ? 'Clears their bio. Suspending their access is under Manage member.' : 'Takes it down for everyone.'}
               disabled={busy}
-              onConfirm={() => dealPost(r.id, true)}
+              onConfirm={() => deal(content.guard, () => social.resolveContentReport(r.id, true))}
             />
-            <Button label="Leave it up" kind="secondary" disabled={busy} onPress={() => dealPost(r.id, false)} />
-            {open ? <Button label={r.kind === 'gallery_media' ? 'View item' : `Open the ${what.toLowerCase()}`} kind="quiet" icon="open-outline" disabled={busy} onPress={open} /> : null}
+            <Button label="Leave it up" kind="secondary" disabled={busy} onPress={() => deal(content.guard, () => social.resolveContentReport(r.id, false))} />
+            {open ? <Button label={r.kind === 'gallery_media' ? 'View item' : `Open the ${what.toLowerCase()}`} kind="quiet" icon="open-outline" disabled={busy} onPress={() => {
+              try { content.guard(); open(); } catch { /* retired queue */ }
+            }} /> : null}
           </Card>
         );
       })}
-      {reports?.map((r) => {
+      {messages?.rows.map((r) => {
         const title = chat.list.find((s) => s.conversation.id === r.conversation.id)?.title ?? 'Private chat';
         return (
           <Card key={r.id}>
@@ -1583,11 +1615,13 @@ function ChatReportsContent({ navigation }: RootScreen<'ChatReports'>) {
               Reported by {name(r.reporterId)}
               {r.reason ? `: “${r.reason}”` : ''}
             </Small>
-            <ConfirmButton label="Remove the message" confirmLabel="Yes, remove it" icon="trash-outline" disabled={busy} onConfirm={() => deal(r.id, true)} />
-            <Button label="Leave it up" kind="secondary" disabled={busy} onPress={() => deal(r.id, false)} />
+            <ConfirmButton label="Remove the message" confirmLabel="Yes, remove it" icon="trash-outline" disabled={busy} onConfirm={() => deal(messages.guard, () => chat.resolveReport(r.id, true))} />
+            <Button label="Leave it up" kind="secondary" disabled={busy} onPress={() => deal(messages.guard, () => chat.resolveReport(r.id, false))} />
             {/* The board dealing with a private chat or group (or a group's topic) isn't in it. */}
             {openable(r.conversation) ? (
-              <Button label="Open the chat" kind="quiet" icon="chatbubbles-outline" onPress={() => navigation.navigate('Chat', { chatId: r.conversation.id })} />
+              <Button label="Open the chat" kind="quiet" icon="chatbubbles-outline" onPress={() => {
+                try { messages.guard(); navigation.navigate('Chat', { chatId: r.conversation.id }); } catch { /* retired queue */ }
+              }} />
             ) : null}
           </Card>
         );

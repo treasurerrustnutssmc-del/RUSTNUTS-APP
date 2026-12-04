@@ -1,9 +1,10 @@
+import { PostgrestClient } from '@supabase/postgrest-js';
+import { StorageClient } from '@supabase/storage-js';
 import { KNOWLEDGE_RPC, type KnowledgeCommand, type KnowledgeRpcArgs } from '../../domain/knowledgeShelf';
 import { normaliseKnowledgeSearch } from '../../domain/knowledgeShelfRules';
-import { galleryTransport } from '../chat/galleryTransport';
 import { liveSessionIdFromAccessToken, type LiveSessionIdentity } from '../liveSessionIdentity';
 import { decodeCommand, decodeDocument, decodeEntry, decodeFile, decodePage, decodeQueue, decodeReport, uuid } from './api';
-import { assertKnowledgeCurrent, knowledgeSource } from './controller';
+import { assertKnowledgeCurrent, dispatchKnowledgeEffect, knowledgeSource } from './controller';
 
 type OwnerSession={user:{id:string};access_token:string};
 export interface LiveKnowledgeOptions {
@@ -34,19 +35,27 @@ export function createLiveKnowledge(o: LiveKnowledgeOptions){
     return checkOperation=>{
       const current=()=>{checkOperation();assertKnowledgeCurrent(!!actor && !!token && !!captured && captured() && o.modeCurrent() && o.trusted() &&
         o.owner()===actor && o.token()===token && o.identity.matches(actor,session));};
-      async function client(onDispatch?:()=>void){
+      async function request(service: 'rest/v1'|'storage/v1',onDispatch?:()=>void){
         current();
         const {data,error}=await o.getSession();
         current();assertKnowledgeCurrent(!error && data.session?.user.id===actor && data.session?.access_token===token &&
           liveSessionIdFromAccessToken(data.session?.access_token)===session);
-        return galleryTransport(o.url,o.key,token!,current,(input,init)=>{
-          current();const headers=new Headers(init?.headers??(input instanceof Request?input.headers:undefined));
-          assertKnowledgeCurrent(headers.get('Authorization')==='Bearer '+token);onDispatch?.();
-          return (o.fetcher??fetch)(input,init);
-        });
+        const configured=o.url.trim();
+        assertKnowledgeCurrent(/^https?:\/\//i.test(configured) && !!o.key);
+        const url=new URL(service,configured.endsWith('/')?configured:configured+'/').href;
+        const headers={apikey:o.key,Authorization:'Bearer '+token};
+        const guardedFetch:typeof fetch=(input,init)=>{
+          current();
+          const outgoing=new Headers(init?.headers??(input instanceof Request?input.headers:undefined));
+          assertKnowledgeCurrent(outgoing.get('Authorization')===headers.Authorization && outgoing.get('apikey')===headers.apikey);
+          const fetcher=o.fetcher??fetch;
+          return dispatchKnowledgeEffect(()=>fetcher(input,init),onDispatch);
+        };
+        return {url,headers,fetch:guardedFetch};
       }
       async function rpc<N extends keyof KnowledgeRpcArgs>(name:N,args:KnowledgeRpcArgs[N],dispatch?:()=>void){
-        const db=await client(dispatch);current();
+        const http=await request('rest/v1',dispatch);current();
+        const db=new PostgrestClient(http.url,{headers:http.headers,schema:'public',fetch:http.fetch});
         // VOLATILE RPCs use POST. An ambiguous command must be reconciled by the caller.
         const result=await db.rpc(name,args).retry(false);
         current();
@@ -66,15 +75,16 @@ export function createLiveKnowledge(o: LiveKnowledgeOptions){
         async reviewKnowledgeReport(id){if(!uuid(id))return missing;
           return decodeReport(await rpc(KNOWLEDGE_RPC.reviewReport,{p_report:id}),id);},
         async readKnowledgeQueue(){return decodeQueue(await rpc(KNOWLEDGE_RPC.queue,{}));},
-        async runKnowledgeCommand(command){
+        async runKnowledgeCommand(command,onDispatch){
           if(!validIds(command))return {status:'invalid'};
           let dispatched=false;
-          try{return decodeCommand(await rpc(KNOWLEDGE_RPC.command,{p_request:command},()=>{dispatched=true;}),command.operation);}
+          try{return decodeCommand(await rpc(KNOWLEDGE_RPC.command,{p_request:command},()=>{dispatched=true;onDispatch?.();}),command.operation);}
           catch(e){current();if(dispatched)return {status:'unconfirmed'};throw e;}
         },
         async signBoardPath(path){
-          const db=await client();current();
-          const signed=await db.storage.from('board-files').createSignedUrl(path,600);current();
+          const http=await request('storage/v1');current();
+          const storage=new StorageClient(http.url,http.headers,http.fetch);
+          const signed=await storage.from('board-files').createSignedUrl(path,600);current();
           if(signed.error||!signed.data?.signedUrl)throw new Error('This file is unavailable.');
           return signedDestination(signed.data.signedUrl,o.url,path);
         },

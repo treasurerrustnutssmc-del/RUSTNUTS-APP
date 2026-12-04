@@ -1,5 +1,5 @@
 import type { Member } from '../../domain/types';
-import { createClient } from '@supabase/supabase-js';
+import { frozenPostgrestTransport } from '../frozenPostgrestTransport';
 import { reportContentProblem } from '../../domain/reports';
 import { planFromJson } from './informalPlansApi';
 
@@ -14,9 +14,9 @@ export const planFetch = (current: () => boolean, fetcher: typeof fetch = fetch)
   if (!current()) throw changed();
   return fetcher(input, init);
 };
-/** No shared auth state. The final guard runs after the SDK awaits its captured token. */
+/** The final guard runs after asynchronous preparation of the frozen credential. */
 export function planTransport(url: string, key: string, token: string, current: () => boolean, fetcher: typeof fetch = fetch) {
-  return createClient(url, key, { accessToken: async () => token, global: { fetch: planFetch(current, fetcher) } });
+  return frozenPostgrestTransport(url, key, token, {fetcher: planFetch(current, fetcher)});
 }
 /** Auth events invalidate immediately, including A→B→A before React receives new member data. */
 export function createPlanAuthority(initialUser: string | null) {
@@ -27,7 +27,7 @@ export function createPlanAuthority(initialUser: string | null) {
     capture(memberCurrent: () => boolean) { const started = epoch; return () => started === epoch && memberCurrent(); },
   };
 }
-/** Pin the checked JWT: Supabase's internal token await must never substitute a later account. */
+/** Pin the checked JWT across request preparation and reject a retired result. */
 export async function planRpc(db: PlanClient, memberId: string, current: () => boolean, name: string, args: Record<string, unknown>): Promise<Result> {
   if (!current()) throw changed();
   const { data, error } = await db.auth.getSession();

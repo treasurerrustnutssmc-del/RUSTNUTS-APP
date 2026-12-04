@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { FrozenPostgrestTables } from './frozenPostgrestTransport';
 import { POLL_FIELDS, toMessage, type MessageRow } from './chat/liveChat';
 import type { Message } from '../domain/chat';
 import type { BookmarkRef, BookmarkTarget } from '../domain/memberBookmarks';
 
-export async function readPinnedSavedMessageRow(client: SupabaseClient, id: string, guard: () => void): Promise<Message | null> {
+export async function readPinnedSavedMessageRow(client: FrozenPostgrestTables, id: string, guard: () => void): Promise<Message | null> {
   guard();
   const {data,error} = await client.from('messages').select(POLL_FIELDS).eq('id',id).maybeSingle();
   guard();

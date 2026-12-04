@@ -84,7 +84,7 @@ function RulesText() {
 }
 
 /**
- * The rules. Before a member has agreed, this is the whole app: the rules, I agree, and the ways
+ * The agreement gate also lets eligible members browse the Knowledge shelf and find the ways
  * out (privacy policy, sign out, delete my account). Afterwards it's just the text.
  */
 export function PostingRulesScreen() {
@@ -136,6 +136,7 @@ export function PostingRulesScreen() {
       </Stack>
       {gate ? (
         <>
+          <Button label="Browse the Knowledge shelf" kind="secondary" onPress={() => navigation.navigate('KnowledgeShelf')} />
           <PrivacyPolicyRow />
           <Button label="Sign out" kind="secondary" icon="log-out-outline" onPress={() => signOut()} />
           <Button label="Delete my account" kind="quiet" onPress={() => navigation.navigate('DeleteAccount')} />

@@ -46,10 +46,10 @@ const cases = JSON.parse(readFileSync(join(root, 'supabase/tests/knowledge_shelf
 const literal = text => "'" + String(text).replaceAll("'", "''") + "'";
 const json = value => literal(JSON.stringify(value)) + '::jsonb';
 
-function rpcBridge(db, who, session = null) {
-  function asActor(statement) {
-    return sql(db, 'select ks_fixture.login(' + literal(who) + ',' + (session ? literal(session) : 'null') +
-      '); set role authenticated; ' + statement);
+function rpcBridge(db, who, session = null, before = ()=>'') {
+  function asActor(statement, operation) {
+    return sql(db, 'begin; '+(operation?before(operation):'')+'select ks_fixture.login(' + literal(who) + ',' + (session ? literal(session) : 'null') +
+      '); set local role authenticated; ' + statement+' commit;');
   }
   return {
     read(name) {
@@ -61,10 +61,10 @@ function rpcBridge(db, who, session = null) {
       asActor('select public.resolve_content_report(' + literal(id) + ',' + Boolean(remove) + ');');
     },
     knowledgeCommand(request) {
-      return JSON.parse(asActor('select public.knowledge_shelf_command(' + json(request) + ');'));
+      return JSON.parse(asActor('select public.knowledge_shelf_command(' + json(request) + ');',request.operation));
     },
     document(id,version) {
-      return JSON.parse(asActor('select public.knowledge_shelf_document(' + literal(id) + ',' + literal(version) + ');'));
+      return JSON.parse(asActor('select public.knowledge_shelf_document(' + literal(id) + ',' + literal(version) + ');','document'));
     },
     file(id) {
       return JSON.parse(asActor('select public.knowledge_shelf_file(' + literal(id) + ');'));
@@ -154,6 +154,91 @@ function legacyClient(db,predecessor) {
     console.log(db + ': frozen 628da104 decoder and both ordinary cards, current and missing session, positive authenticated moderation and identical restored queue');
     return {ordinary,mine,mixed,members,officer,member,predecessor,reporterStates};
   })();
+}
+
+// All mounted writes and fixture transitions use an independent copy of the restored history.
+async function mountedHistory(database, baseBridge, clock=false) {
+  const db=database+'_mounted';
+  assert.ok(/^knowledge_shelf_(fresh|upgrade|clock)_mounted$/.test(db));
+  sql('postgres','create database '+db+' template '+database+';');
+  try {
+    const id=k=>sql(db,'select ks_fixture.id('+literal(k)+');');
+    const docIds={policy:id('policy'),procedure:id('procedure'),p1:id('P1'),p2:id('P2'),p3:id('commencing'),r1:id('R1')};
+    const cut=day=>day==='D0'?'9000000000000000000':'1';
+    let armed=null, withdrawal=null;
+    function before(op) {
+      if (!armed || armed.op!==op) return '';
+      if(--armed.left===0)armed=null;
+      return "do $mounted$ begin perform setval('ks_fixture.cutoff',9000000000000000000); "+
+        "perform set_config('ks_fixture.mounted_rollover','armed',true); end $mounted$; ";
+    }
+    if(clock) {
+      sql(db,`insert into public.document_versions(id,document_id,number,label,body,approving_body,approved_on,commences_on)
+        values(ks_fixture.id('commencing'),ks_fixture.id('policy'),3,'P3','Next version','chapter_board','2026-12-03','2026-12-05');
+        alter function private.ks_day() rename to ks_prior_mounted_day;
+        create function private.ks_day() returns boolean language plpgsql volatile set search_path='' as $mounted$
+        begin
+          if current_setting('ks_fixture.mounted_rollover',true)='armed' then
+            if current_setting('ks_fixture.mounted_seen',true)='yes' then
+              perform setval('ks_fixture.cutoff',(extract(epoch from clock_timestamp())*1000000)::bigint);
+            else perform set_config('ks_fixture.mounted_seen','yes',true); end if;
+          end if;
+          return private.ks_prior_mounted_day();
+        end $mounted$;
+        revoke all on function private.ks_day() from public,anon,authenticated;`);
+    }
+    const owner=rpcBridge(db,'owner',null,before),officer=rpcBridge(db,'officer',null,before),member=rpcBridge(db,'reader',null,before);
+    const members=JSON.parse(sql(db,`select jsonb_agg(jsonb_build_object('id',m.id,'roadName',m.road_name,'fullName',m.full_name,
+      'fixtureRole',k,'sessionId',ks_fixture.id('session-'||k))) from unnest(array['owner','reader','officer','reporter','other']) k
+      join public.members m on m.id=ks_fixture.id(k);`));
+    const temporary=async(change,restore,work)=>{sql(db,change);try{return await work();}finally{sql(db,restore);}};
+    const methods={
+      prepareWithdrawal(){
+        assert.equal(withdrawal,null);
+        const requestId=id('mounted-new-target');
+        assert.equal(owner.knowledgeCommand({operation:'create',requestId,draft:{kind:'tip',title:'Two report fixture',note:'Current synthetic tip'}}).status,'applied');
+        const entryId=sql(db,'select entry_id from private.knowledge_receipts where request_id='+literal(requestId)+';');
+        const unrelatedReportId=officer.read('content_reports_v2').knowledge.rows[0].id;
+        for(const reporter of [officer,member])assert.equal(reporter.knowledgeCommand({operation:'report',entryId,expectedRevision:1,concern:'Posting rules concern'}).status,'applied');
+        const reportIds=JSON.parse(sql(db,'select jsonb_agg(id order by id) from public.content_reports where knowledge_target='+literal(entryId)+' and resolved_at is null;'));
+        assert.equal(reportIds.length,2);return withdrawal={entryId,revision:1,reportIds,unrelatedReportId};
+      },
+      withSuspendedMember(who,work){
+        assert.ok(['owner','reader'].includes(who)); const k=literal(id(who));
+        return temporary("update public.members set approval='suspended' where id="+k,"update public.members set approval='approved' where id="+k,work);
+      },
+      withOfficerSeatEnded(work){
+        const where=" where member_id=ks_fixture.id('officer')";
+        return temporary("update public.positions set ended_on=private.club_date(),ended_reason='stepped_down'"+where,
+          "update public.positions set ended_on=null,ended_reason=null"+where,work);
+      },
+      withOwnerOfficerBlock(work){
+        const condition="blocker_id=ks_fixture.id('owner') and blocked_id=ks_fixture.id('officer')";
+        if(sql(db,'select exists(select from public.member_blocks where '+condition+');')==='t')return work();
+        return temporary("insert into public.member_blocks(blocker_id,blocked_id) values(ks_fixture.id('owner'),ks_fixture.id('officer'))",
+          'delete from public.member_blocks where '+condition,work);
+      },
+      documentIds:docIds,
+      setDay(day){assert.ok(clock && ['D0','D1'].includes(day));sql(db,"select setval('ks_fixture.cutoff',"+cut(day)+');');},
+      armRollover(op,count=1){assert.ok(clock && ['document','sign','review'].includes(op) && [1,2].includes(count));armed={op,left:count};},
+      documentEvidence(){return JSON.parse(sql(db,`select jsonb_build_object(
+        'readerP2Signs',(select count(*) from public.document_signoffs where version_id=ks_fixture.id('P2') and member_id=ks_fixture.id('reader')),
+        'readerP3Signs',(select count(*) from public.document_signoffs where version_id=ks_fixture.id('commencing') and member_id=ks_fixture.id('reader')),
+        'reviewedOn',(select reviewed_on from public.documents where id=ks_fixture.id('policy')));`));},
+    };
+    const harness=(await import('../src/screens/knowledgeShelfMounted.testkit.cjs')).default;
+    const bridge={...baseBridge,owner,member,officer,members,mounted:methods};
+    if(clock) await harness.runKnowledgeShelfMountedClock(bridge);
+    else {
+      await harness.runKnowledgeShelfMounted(bridge);
+      assert.ok(withdrawal);
+      const k=literal(withdrawal.entryId);
+      assert.equal(sql(db,"select state from private.knowledge_entries where id="+k+';'),'withdrawn');
+      assert.equal(sql(db,"select count(*) from public.content_reports where knowledge_target="+k+" and resolved_at is not null and outcome='removed';"),'2');
+      assert.equal(sql(db,'select count(*) from private.knowledge_receipts where entry_id='+k+';'),'2');
+      assert.ok(officer.read('content_reports_v2').knowledge.rows.some(r=>r.id===withdrawal.unrelatedReportId));
+    }
+  } finally {sql('postgres','drop database '+db+';');}
 }
 
 function checkPredecessor(db) {
@@ -341,8 +426,7 @@ try {
         bridge.ordinary.length+' ordinary reports and '+bridge.mixed.knowledge.rows.length+' knowledge summaries; document, file and review checks passed.');
     }
     if(values.phase === 'mounted') {
-      const mounted = await import('../src/screens/knowledgeShelfMounted.testkit.cjs');
-      await mounted.default.runKnowledgeShelfMounted(bridge);
+      await mountedHistory(db,bridge);
     }
     await runConcurrency({bin,env,db,sql});
   }
@@ -351,6 +435,7 @@ try {
   sql(clock, migrations(files.filter(f => f >= slot)) + fixture('knowledge_shelf_upgrade') + fixture('knowledge_shelf_clock') +
     'create table ks_fixture.cases(data jsonb not null); insert into ks_fixture.cases values(' + json(cases) +
     '); grant select on ks_fixture.cases to authenticated;\n' + fixture('knowledge_shelf_test'));
+  if(values.phase==='mounted')await mountedHistory(clock,{},true);
   await runConcurrency({bin,env,db:clock,sql,clock:true});
   sql('postgres', 'drop database knowledge_shelf_clock;');
 } finally {

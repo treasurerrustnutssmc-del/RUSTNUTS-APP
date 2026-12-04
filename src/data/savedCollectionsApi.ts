@@ -5,7 +5,7 @@ import {
   type SavedCollectionIndex, type SavedCollectionRefusalCode, type SavedCollectionsApi
 } from '../domain/savedCollections';
 import type { GuardedAuthStorage } from './guardedAuthStorage';
-import { homeSafeTransport } from './homeSafeLive';
+import { frozenPostgrestTransport } from './frozenPostgrestTransport';
 import { liveSessionIdFromAccessToken } from './liveSessionIdentity';
 
 export class SavedCollectionError extends Error {
@@ -104,7 +104,7 @@ export function createSavedCollectionsApi(rpc: SavedRpc, guard: () => void = () 
   };
 }
 
-/** Capture before getSession. The SDK's async token selection rechecks the binding at the actual fetch. */
+/** Capture before getSession and recheck the binding at the actual fetch. */
 export function bindSavedClient(options: {
   ownerId: string | null; guard(): void; storage: Pick<GuardedAuthStorage, 'capture' | 'assertBearer' | 'sessionIdentity'>;
   getSession(): Promise<{ data: { session: { user: { id: string }; access_token: string } | null }; error: unknown }>;
@@ -142,7 +142,7 @@ export function bindSavedClient(options: {
       guard();
     };
     dispatch(new Headers({ Authorization: 'Bearer ' + token }));
-    return homeSafeTransport(options.url, options.key, token, dispatch);
+    return frozenPostgrestTransport(options.url, options.key, token, {guard: dispatch, retry: false});
   }
   let pinned: ReturnType<typeof open> | undefined;
   return {

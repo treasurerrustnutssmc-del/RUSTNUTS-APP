@@ -264,7 +264,12 @@ export type RootParams = {
   BoardFolder: { chapterId: string | null; role: PositionRole | null };
   OfficerContinuity: BoardFolderRef;
   OfficerPractice: undefined;
-  Document: { id: string; version?: string; saved?: boolean };
+  Document: { id: string; version?: string; saved?: boolean; source?: never } | {id:string;version:string;source:'knowledge';saved?:never};
+  KnowledgeShelf: undefined;
+  KnowledgeEntry: {entryId:string;expectedRevision:number};
+  KnowledgeFile: {fileId:string};
+  KnowledgeContribution: undefined | {entryId:string;expectedRevision:number};
+  KnowledgeReport: {reportId:string};
   NewDocument: undefined;
   PublishDocument: { id: string };
   DocumentApproval: { versionId: string };

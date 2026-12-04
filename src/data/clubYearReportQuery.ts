@@ -1,6 +1,6 @@
-import type {SupabaseClient} from '@supabase/supabase-js';
+import type {FrozenPostgrestTables} from './frozenPostgrestTransport';
 import type {ClubYearReportReader} from './clubYearReportSource';
-export function clubYearReportQueryReader(db:SupabaseClient,token:string,current:()=>void,options:import('./clubYearReportSource').ReportValidation={}):ClubYearReportReader{
+export function clubYearReportQueryReader(db:FrozenPostgrestTables,token:string,current:()=>void,options:import('./clubYearReportSource').ReportValidation={}):ClubYearReportReader{
  return async spec=>{
   current();let query=db.from(spec.table).select(spec.columns,{count:'exact'}).order('id');
   for(const [column,value] of Object.entries(spec.equals??{}))query=query.eq(column,value);

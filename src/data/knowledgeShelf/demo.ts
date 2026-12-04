@@ -10,7 +10,7 @@ import type { ClubData } from '../../domain/types';
 import { decodeDemoPage } from './api';
 import { demoBoardFileUrl } from '../boardFileActions';
 import { markDocumentReviewed, signDocument } from '../documentActions';
-import { assertKnowledgeCurrent, knowledgeSource, type KnowledgeDemoReaders } from './controller';
+import { assertKnowledgeCurrent, dispatchKnowledgeEffect, knowledgeSource, type KnowledgeDemoReaders } from './controller';
 
 interface Receipt { actor:string;requestId:string;entryId:string;digest:string; }
 type Report = KnowledgeStoredReport & {resolvedBy:string|null};
@@ -35,7 +35,7 @@ export function createDemoKnowledge(o: DemoOptions){
       current();const initial=sources(demo!,o.now());const result=project(initial);current();
       return initial.clubDay===melbourneDate(o.now())?result:{status:'club_day_changed' as const};
     }
-    function command(raw:KnowledgeCommand):KnowledgeCommandResult{
+    function command(raw:KnowledgeCommand,onDispatch?:()=>void):KnowledgeCommandResult{
       current();
       const now=o.now(), s=sources(demo!,now), actor=s.actorId, member=s.data.members.find(m=>m.id===actor)??null;
       if(!actor||erased.has(actor)||!isApprovedMember(member))return missing;
@@ -43,9 +43,10 @@ export function createDemoKnowledge(o: DemoOptions){
       if(!valid.valid)return {status:'invalid'};
       const c=valid.value;
       // Derive all changes before sampling the day a final time. Publishing only after that sample also preserves rollback.
-      const commit=(apply:()=>void):KnowledgeCommandResult=>{
+      const commit=(apply:()=>void, publish:typeof commitOwn=dispatchKnowledgeEffect):KnowledgeCommandResult=>{
         current();if(melbourneDate(o.now())!==s.clubDay)return {status:'club_day_changed'};
-        apply();return {status:'applied'};
+        publish(apply,onDispatch);
+        return {status:'applied'};
       };
       if(c.operation==='sign'||c.operation==='review'){
         const doc=knowledgeDocument(s,c.documentId,c.versionId);
@@ -53,10 +54,10 @@ export function createDemoKnowledge(o: DemoOptions){
         const ctx={data:settleActing(s.data,s.clubDay),me:member,today:s.clubDay,now};
         if(c.operation==='sign'){
           const {documentSignoffs}=signDocument(ctx,c.versionId);
-          return commit(()=>commitOwn(()=>o.commitDocument({...s.data,documentSignoffs})));
+          return commit(()=>o.commitDocument({...s.data,documentSignoffs}),commitOwn);
         }
         const {documents}=markDocumentReviewed(ctx,c.documentId);
-        return commit(()=>commitOwn(()=>o.commitDocument({...s.data,documents})));
+        return commit(()=>o.commitDocument({...s.data,documents}),commitOwn);
       }
       const requestId='requestId' in c?c.requestId:null;
       const digest=requestId?bytesToHex(sha256(utf8ToBytes(JSON.stringify(c)))):'';
@@ -93,7 +94,7 @@ export function createDemoKnowledge(o: DemoOptions){
         current();const start=sources(demo!,o.now()),ordinary=demo!.ordinary();const result=knowledgeQueue(start,ordinary);current();
         return start.clubDay===melbourneDate(o.now())?result:{ordinary,knowledge:{status:'club_day_changed',rows:[]}};
       },
-      async runKnowledgeCommand(c){return command(c);},
+      async runKnowledgeCommand(c,onDispatch){return command(c,onDispatch);},
       async signBoardPath(path){current();const url=demoBoardFileUrl(path);
         // Demo files can only open a device-selected local resource.
         assertKnowledgeCurrent(/^(?:blob:|content:\/\/|file:\/\/)/.test(url));return url;},

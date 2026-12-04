@@ -14,7 +14,12 @@ for(const match of fs.readFileSync(file,'utf8').matchAll(/from '([^']+)'/g))if(m
 let fail=true,revision=0;const navigations=[];
 const report={id:'report',kind:'gallery_media',targetId:'gallery',authorId:null,reporterId:'reader',snapshot:'Photo · Club life',reason:'Please review',createdAt:'2026-12-03T00:00:00Z',resolvedAt:null,resolvedBy:null,outcome:null};
 const chat={reports:async()=>[],conversation:()=>null,list:[],galleryRemoval:{sessionKey:0,begin:()=>{const r=revision;return()=>{if(r!==revision)throw new Error('account changed')}}}};
-const social={contentReports:async()=>{if(fail)throw new Error('Content queue offline');return [report]},buildUpdates:[],nominations:[],resolveContentReport:async()=>{}};
+const social={
+  knowledgeShelf:{get revision(){return revision;}},
+  async contentReportQueue(){return {ordinary:await this.contentReports(),knowledge:{status:'ready',rows:[]}};},
+  contentReports:async()=>{if(fail)throw new Error('Content queue offline');return [report]},
+  buildUpdates:[],nominations:[],resolveContentReport:async()=>{},
+};
 Object.assign(deps,{'react-native':{View:pass,Text:edge('Text'),StyleSheet:{create:x=>x},Platform:{OS:'web'}},'@react-navigation/native':focus,'react-native-safe-area-context':{},
  '../data/ClubStore':{useClub:()=>({me:{id:'board',approval:'approved',status:'full'},mode:'demo',data:{members:[],positions:[]}})},'../data/chat/ChatProvider':{useChat:()=>chat},'../data/social/SocialProvider':{useSocial:()=>social},
  '../domain/reports':req(path.join(process.cwd(),'src/domain/reports.ts')),'../domain/contrast':{pickReadable:()=>''},'../domain/dates':{formatAuDate:x=>x},'../domain/rides':{melbourneDate:x=>x},'../domain/chatMemberIdentity':{chatMemberName:m=>m.fullName},

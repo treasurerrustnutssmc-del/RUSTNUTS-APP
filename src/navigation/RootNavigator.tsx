@@ -1,3 +1,6 @@
+import { KnowledgeShelfScreen, KnowledgeEntryScreen, KnowledgeFileScreen } from '../screens/knowledgeShelf';
+import { KnowledgeContributionScreen } from '../screens/knowledgeContribution';
+import { KnowledgeReportScreen } from '../screens/knowledgeReport';
 import { AddToGalleryScreen } from '../screens/addToGallery';
 import { Ionicons } from '@expo/vector-icons';
 import { WebsiteAppScreen } from '../screens/websiteApp';
@@ -509,6 +512,18 @@ export function RootNavigator() {
             {/* Chat and posting rules: agreed once before the tabs open (App Review 1.2). Its own
                 route name, so once they agree the stack has no screen to keep and starts on Home. */}
             <Stack.Screen name="PostingRulesGate" component={PostingRulesScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="KnowledgeShelf" component={KnowledgeShelfScreen} options={{ title:'Knowledge shelf' }} />
+            <Stack.Screen name="KnowledgeEntry" component={KnowledgeEntryScreen} options={{ title:'Member contribution' }} />
+            <Stack.Screen name="KnowledgeFile" component={KnowledgeFileScreen} options={{ title:'Board file' }} />
+            <Stack.Screen name="KnowledgeContribution" component={KnowledgeContributionScreen} options={({route})=>({title:route.params?'Correct your contribution':'Share a tip or reference'})} />
+            <Stack.Screen name="KnowledgeReport" component={KnowledgeReportScreen} options={{title:'Review report'}} />
+            <Stack.Screen name="Documents" component={DocumentsScreen} options={{title:'Club documents'}} />
+            <Stack.Screen name="Document" navigationKey="beforePostingAgreement" component={DocumentScreen} options={{title:'Document'}} />
+            <Stack.Screen name="RoadRules" component={RoadRulesScreen} options={{ title: 'Road Rules' }} />
+            <Stack.Screen name="RoadRulesGuide" component={RoadRulesGuideScreen} options={{ title: 'Road Rules' }} />
+            <Stack.Screen name="RoadRulesRule" component={RoadRulesRuleScreen} options={{ title: 'Road Rules' }} />
+            <Stack.Screen name="RoadRulesDiagrams" component={RoadRulesDiagramsScreen} options={{ title: 'Diagrams' }} />
+            <Stack.Screen name="RoadRulesDiagram" component={RoadRulesDiagramScreen} options={{ title: 'Diagram' }} />
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ title: 'Privacy policy' }} />
             <Stack.Screen name="Support" component={SupportScreen} options={{ title: 'Support' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
@@ -713,6 +728,11 @@ export function RootNavigator() {
             <Stack.Screen name="PublishDocument" component={PublishDocumentScreen} options={{ title: 'Publish a version' }} />
             <Stack.Screen name="DocumentApproval" component={DocumentApprovalScreen} options={{ title: 'Record approval' }} />
             <Stack.Screen name="DocumentSignoffs" component={DocumentSignoffsScreen} options={{ title: 'Who’s signed' }} />
+            <Stack.Screen name="KnowledgeShelf" component={KnowledgeShelfScreen} options={{ title:'Knowledge shelf' }} />
+            <Stack.Screen name="KnowledgeEntry" component={KnowledgeEntryScreen} options={{ title:'Member contribution' }} />
+            <Stack.Screen name="KnowledgeFile" component={KnowledgeFileScreen} options={{ title:'Board file' }} />
+            <Stack.Screen name="KnowledgeContribution" component={KnowledgeContributionScreen} options={({route})=>({title:route.params?'Correct your contribution':'Share a tip or reference'})} />
+            <Stack.Screen name="KnowledgeReport" component={KnowledgeReportScreen} options={{title:'Review report'}} />
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
             <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
             <Stack.Screen name="ChosenReminders" component={ChosenRemindersScreen} options={{title:'Personal reminders'}}/>

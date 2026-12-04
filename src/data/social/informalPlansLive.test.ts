@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import { createClient } from '@supabase/supabase-js';
 import { planningClub } from '../../domain/planning.testkit';
 import { createPlanSubmissions } from './informalPlansApi';
+import { clubYearReportQueryReader } from '../clubYearReportQuery';
 import { createPlanAuthority, planRpc, planFetch, planTransport, reportPlanContent, type PlanClient } from './informalPlansLive';
 
 const session=(id:string)=>({data:{session:{user:{id},access_token:`token-${id}`}},error:null});
@@ -33,7 +35,7 @@ test('installed SDK cannot dispatch during internal token wait after A→B→A; 
   await entered.promise;authority.session('b');authority.session('a');token.resolve('token-a');
   await assert.rejects(result,/account changed/);assert.deepEqual(headers,[]);assert.equal(submissions.pending('a')?.requestId,'receipt-a');
 });
-test('production transport checks after the real SDK token await and keeps same-account requests working',async()=>{
+test('production transport checks queued authority changes at dispatch and keeps same-account requests working',async()=>{
   const authority=createPlanAuthority('a');const headers:string[]=[];
   const fetcher:typeof fetch=async(_url,init)=>{headers.push(new Headers(init?.headers).get('Authorization')??'');return new Response('"plan-id"',{headers:{'Content-Type':'application/json'}});};
   const db:PlanClient={auth:{getSession:async()=>session('a')},transport:(token,current)=>planTransport('https://synthetic.invalid','synthetic-key',token,current,fetcher)};
@@ -61,4 +63,103 @@ test('switch during live report lookup suppresses report dispatch',async()=>{
   const {db,calls}=client(async()=>session(me.id));const original=db.transport;
   db.transport=(token,current)=>({rpc:(name,args)=>{const query=original(token,current).rpc(name,args);const then=query.then.bind(query);query.then=(ok,bad)=>then(value=>{authority.session('b');return ok?.(value) as never;},bad);return query;}});
   await assert.rejects(reportPlanContent(db,me,authority.capture(()=>true),'p',''),/account changed/);assert.equal(calls.length,1);
+});
+
+test('plans HTTP transport refuses bearer substitution and keeps a lost POST receipt for an explicit retry',async()=>{
+  const calls:{name:string;body:Record<string,unknown>}[]=[];
+  let loseReply=true;
+  const fetcher:typeof fetch=async(url,init)=>{
+    const target=new URL(String(url)),headers=new Headers(init?.headers),body=JSON.parse(String(init?.body));
+    assert.equal(target.origin,'https://fixture.invalid');assert.equal(init?.method,'POST');
+    assert.equal(headers.get('content-profile'),'public');assert.equal(headers.get('apikey'),'plan-public');
+    const name=target.pathname.split('/').at(-1)!;
+    assert.equal(target.pathname,'/prefix/rest/v1/rpc/'+name);
+    calls.push({name,body});assert.equal(headers.get('authorization'),'Bearer token-a');
+    if(name==='create_informal_plan' && loseReply){loseReply=false;throw new Error('reply lost');}
+    return Response.json(name==='create_informal_plan'?'plan-id':[]);
+  };
+  const authority=createPlanAuthority('a'),current=authority.capture(()=>true);
+  const transport=(token:string,check:()=>boolean)=>planTransport('https://fixture.invalid/prefix/','plan-public',token,check,fetcher);
+  const db={auth:{getSession:async()=>session('a')},transport};
+  assert.deepEqual((await planRpc(db,'a',current,'informal_plans_page',{p_limit:10})).data,[]);
+  const submissions=createPlanSubmissions();
+  const submit=()=>submissions.submit('a',input,()=> 'original-receipt',current,async(request,saved)=>{
+    const result=await planRpc(db,'a',current,'create_informal_plan',{p_request:request,p_input:saved});
+    if(result.error)throw new Error(result.error.message);
+    return String(result.data);
+  });
+  await assert.rejects(submit(),/reply lost/);assert.equal(calls.length,2);
+  assert.equal(submissions.pending('a')?.requestId,'original-receipt');
+  assert.equal(await submit(),'plan-id');assert.equal(submissions.pending('a'),null);
+  assert.deepEqual(calls.map(call=>call.name),['informal_plans_page','create_informal_plan','create_informal_plan']);
+  assert.deepEqual(calls[1],calls[2]);assert.equal(calls[2].body.p_request,'original-receipt');
+  const override=await transport('token-a',current).rpc('informal_plan',{}).setHeader('Authorization','Bearer other');
+  assert.ok(override.error);assert.equal(calls.length,3);
+});
+
+test('plans HTTP transport retains guarded retries on a counted club-year table GET',async()=>{
+  const attempts:(string|null)[]=[];
+  let checked=0;
+  const db=planTransport('https://fixture.invalid/prefix','public-key','member-token',()=>{checked++;return true;},async(input,init)=>{
+    const url=new URL(String(input)),headers=new Headers(init?.headers);
+    assert.equal(url.pathname,'/prefix/rest/v1/club_history');assert.equal(init?.method,'GET');
+    assert.equal(headers.get('apikey'),'public-key');assert.equal(headers.get('authorization'),'Bearer member-token');
+    assert.equal(headers.get('accept-profile'),'public');assert.match(headers.get('prefer')??'',/count=exact/);
+    attempts.push(headers.get('x-retry-count'));
+    if(attempts.length===1)return new Response('busy',{status:503,headers:{'Retry-After':'0'}});
+    return Response.json([{id:'event'}],{headers:{'Content-Range':'0-0/1'}});
+  });
+  const read=clubYearReportQueryReader(db,'member-token',()=>{});
+  assert.deepEqual(await read({table:'club_history',columns:'id',offset:0,limit:10}),{rows:[{id:'event'}],count:1});
+  assert.deepEqual(attempts,[null,'1']);assert.equal(checked,2);
+});
+
+test('mounted Social auth subscription invalidates an in-flight plan read and unsubscribes once',async t=>{
+  const req=createRequire(__filename);
+  const h=req('../chosenRemindersProvider.testkit.cjs');
+  const {SocialContext}=h.req('./social/socialContext');
+  const {LiveSocialProvider}=h.req('./social/LiveSocialProvider');
+  const {ChatContext}=h.req('./chat/chatContext');
+  const {GalleryRemovalHubContext,createGalleryRemovalHub}=h.req('./galleryRemovalContext');
+  const {GalleryRegistryContext}=h.req('./chat/useGallerySessions');
+  const {createGalleryRegistryHub}=h.req('../domain/gallerySubmission');
+  const hub=createGalleryRemovalHub(), registry=createGalleryRegistryHub(), submissions=createPlanSubmissions();
+  const chat={blocks:[],reportedGalleryIds:[],albumContentRevision:0};
+  const planCalls:string[]=[];
+  t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL)=>{
+    const url=new URL(String(input));assert.equal(url.origin,'https://fixture.invalid');
+    if(url.pathname.endsWith('/rpc/informal_plan'))planCalls.push(url.pathname);
+    return Response.json([]);
+  });
+  let shown=false, social!:import('./socialContext').SocialContextValue;
+  function Tree(){
+    if(!shown)return null;
+    const probe=h.el(SocialContext.Consumer,null,(value:typeof social)=>{social=value;return null;});
+    return h.el(GalleryRemovalHubContext.Provider,{value:hub},h.el(GalleryRegistryContext.Provider,{value:registry},
+      h.el(ChatContext.Provider,{value:chat},h.el(LiveSocialProvider,{submissions},probe))));
+  }
+  const tree=await h.mount({screen:false,extra:Tree,loadGate:async()=>{}});
+  try{
+    await tree.flush();
+    const auth=h.req('./supabase').supabase().auth;
+    const subscribe=auth.onAuthStateChange.bind(auth);
+    type Listener=(event:string,session:{user:{id:string};access_token:string})=>void;
+    const registrations:Listener[]=[];let removals=0;
+    t.mock.method(auth,'onAuthStateChange',(cb:Listener)=>{
+      registrations.push(cb);
+      const {data}=subscribe(cb);
+      return {data:{subscription:{unsubscribe(){removals++;data.subscription.unsubscribe();}}}};
+    });
+    shown=true;tree.render();await tree.flush();
+    assert.equal(registrations.length,1);
+    const entered=deferred<void>(),release=deferred<void>();
+    t.mock.method(auth,'getSession',async()=>{entered.resolve();await release.promise;return {data:{session:tree.session},error:null};});
+    const pending=social.loadPlan('sample');await entered.promise;
+    h.flushSync(()=>{
+      registrations[0]('SIGNED_IN',session('other').data.session);
+      registrations[0]('SIGNED_IN',tree.session);
+    });
+    release.resolve();await assert.rejects(pending,/account changed/);assert.deepEqual(planCalls,[]);
+    shown=false;tree.render();assert.equal(removals,1);
+  }finally{tree.end();}
 });
