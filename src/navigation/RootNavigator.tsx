@@ -120,6 +120,7 @@ import { InformalPlansScreen, InformalPlanScreen, InformalPlanEditScreen } from 
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
 import { EditHistoryEntryScreen, EditHonourScreen, HistoryScreen } from '../screens/history';
 import { HistoryYearReportScreen } from '../screens/clubYearReportScreen';
+import { ArchivePhotoScreen, ArchiveTimelineScreen, ArchiveOffersScreen } from '../screens/archiveMaterial';
 import { AwardScreen, BraggingScreen, NominateScreen, OpenAwardScreen } from '../screens/brag';
 import { EditSponsorScreen, SponsorsScreen } from '../screens/sponsors'; // Sponsors
 import { PrivacyPolicyScreen } from '../screens/privacy'; // Privacy policy
@@ -731,6 +732,9 @@ export function RootNavigator() {
             <Stack.Screen name="BuildThread" component={BuildThreadScreen} options={{ title: 'Build' }} />
             <Stack.Screen name="PostBuildUpdate" component={PostBuildUpdateScreen} options={{ title: 'Post an update' }} />
             <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'History' }} />
+            <Stack.Screen name="ArchivePhoto" component={ArchivePhotoScreen} options={{ title: 'Archive details' }} />
+            <Stack.Screen name="ArchiveTimeline" component={ArchiveTimelineScreen} options={({ route }) => ({ title: route.params.kind === 'ride' ? 'Event timeline' : 'Archive photos' })} />
+            <Stack.Screen name="ArchiveOffers" component={ArchiveOffersScreen} options={{ title: 'Photo offers' }} />
             <Stack.Screen name="HistoryYearReport" component={HistoryYearReportScreen} options={{ title: 'Club year report' }} />
             <Stack.Screen
               name="EditHistoryEntry"

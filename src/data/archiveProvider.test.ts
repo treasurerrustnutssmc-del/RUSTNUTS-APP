@@ -62,6 +62,7 @@ const {
     historyError: string | null;
     albumRows?: Record<string, unknown>[];
     originals?: Map<string, Uint8Array>;
+    contentTypes?: Map<string, string>;
     club: ClubData;
     objectMissing: boolean;
     ordinaryOverride?: unknown;
@@ -938,4 +939,90 @@ test('an ordinary three-row page allows at most two concurrent Storage checks in
     assert.equal(started, 6);
     assert.deepEqual(maximum, [2, 2]);
   } finally { keeper.close(); owner.close(); globalThis.fetch = previous; }
+});
+
+test('all-off bound edit keeps withdrawn stop private and recovers its exact committed request', async () => {
+  const remote = server(),
+    previous = globalThis.fetch,
+    galleryId = id(6),
+    ref = { scope: 'own' as const, galleryId };
+  remote.club.ridePlans = [
+    {
+      rideId: id(3),
+      updatedBy: null,
+      updatedAt: '2026-12-03T09:00:00.123456Z',
+      stops: [{ kind: 'fuel', name: 'Prior reviewed stop', km: 12, time: null }],
+    },
+  ];
+  globalThis.fetch = remote.fetch;
+  const tree = mount('live', remote),
+    begin = () => tree.social.archive.begin(() => {});
+  try {
+    await tree.settle();
+    let session = begin();
+    const [stop] = await session.stops(galleryId, s);
+    const selected = { index: stop.index, planVersion: stop.planVersion };
+    const witness = await session.reviewOwn(galleryId, null, selected, s);
+    assert.ok(witness?.stop);
+    const privateInput = { ...input, historyOffer: false, pdfAllowed: false };
+    const initial = await session.save(
+      galleryId,
+      null,
+      randomUUID(),
+      { op: 'write', input: { ...privateInput, rideVisible: true, stop: selected }, affirmed: ['ride'], witness },
+      s,
+    );
+    await tree.settle();
+    session = begin();
+    const reduced = await session.save(galleryId, initial, randomUUID(), { op: 'reduce', remove: ['ride'] }, s);
+    await tree.settle();
+    session = begin();
+    const projected = await session.detail(ref, s);
+    assert.equal(projected?.input?.stop, null);
+    assert.ok(!JSON.stringify(projected).includes('Prior reviewed stop'));
+    const retained = await session.reviewOwn(galleryId, reduced, null, s, 'retained');
+    assert.ok(retained);
+    assert.equal(retained.stop, null);
+    assert.equal(await session.reviewOwn(galleryId, reduced, selected, s, 'retained'), null);
+    await assert.rejects(
+      session.save(
+        galleryId,
+        reduced,
+        randomUUID(),
+        { op: 'write', input, witness: retained, affirmed: ['history', 'pdf'] },
+        s,
+      ),
+    );
+    const command = {
+      op: 'write' as const,
+      input: { ...privateInput, photoCredit: 'New credit' },
+      witness: retained,
+      affirmed: [],
+    };
+    const change = randomUUID();
+    remote.after = async (route) => {
+      if (route === 'archive_save') {
+        remote.after = null;
+        throw Error('Synthetic lost reply');
+      }
+    };
+    await assert.rejects(session.save(galleryId, reduced, change, command, s), ArchiveWriteUncertain);
+    const writes = remote.calls.filter((c) => c.route === 'archive_save').length;
+    const checked = await session.detail(ref, s, { galleryId, expected: reduced, change, command });
+    assert.equal(checked?.receipt.status, 'matched');
+    assert.notEqual(checked?.receipt.version, reduced);
+    assert.equal(checked?.detail.input?.photoCredit, 'New credit');
+    assert.equal(checked?.detail.input?.stop, null);
+    assert.deepEqual(checked?.detail.controls, { rideVisible: false, historyOffer: false, pdfAllowed: false });
+    assert.equal(await session.save(galleryId, reduced, change, command, s), checked?.receipt.version);
+    assert.equal(remote.calls.filter((c) => c.route === 'archive_save').length, writes);
+    remote.version = 'changed';
+    assert.equal(await session.reviewOwn(galleryId, checked!.receipt.version, null, s, 'retained'), null);
+    remote.version = 'v1';
+    remote.gallery[1].path += '.replacement';
+    assert.equal(await session.reviewOwn(galleryId, checked!.receipt.version, null, s, 'retained'), null);
+  } finally {
+    tree.close();
+    globalThis.fetch = previous;
+  }
 });

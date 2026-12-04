@@ -164,7 +164,10 @@ export type RootParams = {
   /** From a ride wall: the ride, which may be older than the album picker's 30 days. */
   AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string; draftId?: string; sharedBatchId?: string } | undefined;
   RideWall: { rideId: string };
-  MediaViewer: { items?: FeedItem[]; index?: number; saved?: BookmarkMediaRef };
+  MediaViewer: { items?: FeedItem[]; index?: number; saved?: BookmarkMediaRef; galleryId?: string };
+  ArchivePhoto: { galleryId: string };
+  ArchiveTimeline: { kind: 'ride' | 'entry'; id: string };
+  ArchiveOffers: undefined;
   RequestGalleryRemoval: { galleryId: string };
   MyGalleryRemovalRequests: undefined;
   ReviewGalleryRemoval: { reportId: string };

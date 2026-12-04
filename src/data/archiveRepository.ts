@@ -1,7 +1,8 @@
 import { archiveObjectKey, cleanArchive, type ArchiveRef, type ArchiveSelectionRef, type ArchiveDetail, type ArchiveOwnDetail, type ArchiveOwnerCommand, type ArchiveCursor, type ArchivePageScope, type ArchiveSave, type ArchivePlacement, type SourceWitness, type ReviewedStop, type ArchiveStop, type ArchiveEntryDetail } from '../domain/archiveMaterial';
 import { isAlbumId, isAlbumInstant, type AlbumMode } from '../domain/albumExport';
 import { isRealIsoDate } from '../domain/dates';
-import { sameAlbumOriginal, type AlbumExportFiles, type AlbumOriginal } from './albumExportPorts';
+import { ALBUM_EXPORT_LIMITS, sameAlbumOriginal, type AlbumExportFiles, type AlbumOriginal } from './albumExportPorts';
+import { archiveInputGuard, mimeClaim } from './albumExportFiles.shared';
 import { observeArchivePhoto, ArchiveOriginalUnavailable, type ArchivePhotos, type ExactPhoto } from './chat/privatePhotoOriginal';
 import { readVerifiedArchiveJpeg, UnsupportedArchivePhoto, ARCHIVE_JPEG_BYTES, archiveJpegClaim } from './chat/archivePhotos';
 export type FrozenCommand = Readonly<ArchiveSave | ArchivePlacement>;
@@ -22,6 +23,8 @@ export type FigureProof = Readonly<{
   [figure]: true;
   originalBytes: number;
 }>;
+/** A Photos review receives only the measured length, MIME claim and sequential bytes. */
+export type OfferImageInput = { bytes: number; contentType: string | null; read(): Promise<Uint8Array | null> };
 export type ArchiveQuery = {
   scope: Exclude<ArchivePageScope, 'targets'>;
   target: string | null;
@@ -33,6 +36,8 @@ export type ArchiveProjection = Projection<ArchiveDetail>;
 type ForRef<R extends ArchiveRef> = Extract<ArchiveProjection, {
   scope: R['scope'];
 }>;
+// A bound form may reuse its words only against the saved original. A private edit also retains its reviewed stop.
+type OwnReviewMode = 'selected' | 'bound-form' | 'retained';
 type Receipt = {
   status: 'matched' | 'unconfirmed';
   version: string | null;
@@ -60,11 +65,12 @@ export interface ArchiveSession {
     next: ArchiveCursor | null;
   }>;
   stops(id: string, s: AbortSignal): Promise<ReviewedStop[]>;
-  reviewOwn(id: string, expected: string | null, stop: ArchiveStop | null, s: AbortSignal): Promise<SourceWitness | null>;
+  reviewOwn(id: string, expected: string | null, stop: ArchiveStop | null, s: AbortSignal, mode?: OwnReviewMode): Promise<SourceWitness | null>;
   save(id: string, expected: string | null, change: string, command: ArchiveOwnerCommand, s: AbortSignal): Promise<string>;
   place(id: string, ownerVersion: string, expected: string | null, change: string, historyId: string | null, s: AbortSignal): Promise<string>;
   check(year: number, refs: readonly ArchiveSelectionRef[], s: AbortSignal): Promise<Projection<ArchiveEntryDetail>[] | null>;
   openFigure(purpose: FigurePurpose, s: AbortSignal): Promise<FigureProof | null>;
+  readOfferOriginal(proof: FigureProof, s: AbortSignal, display: (input: OfferImageInput) => Promise<void>): Promise<() => Promise<void>>;
   readArchiveJpeg(proof: FigureProof, s: AbortSignal): Promise<{
     bytes: Uint8Array;
     width: number;
@@ -460,10 +466,38 @@ export function beginArchiveSession(options: {
     purpose: FigurePurpose;
     obs: Observed;
   }>();
-  const reviews = new WeakMap<SourceWitness, {
-    id: string;
-    expected: string | null;
-  }>();
+  // A mounted editor may reconcile a new fact version only while the original it opened still matches.
+  const formOrigins = new Map<string, SourceWitness>();
+  function takeFigure(proof: FigureProof, s: AbortSignal) {
+    current(s);
+    const held = proofs.get(proof);
+    if (!held) throw new ArchiveRefused();
+    proofs.delete(proof);
+    const recheck = async () => {
+      const checked = await resolve(held.purpose, s);
+      current(s);
+      if (
+        !checked ||
+        !same(checked.detail, held.obs.detail) ||
+        !same(checked.item, held.obs.item) ||
+        !sameAlbumOriginal(checked.original, held.obs.original)
+      )
+        throw new ArchiveRefused();
+    };
+    return { ...held, recheck };
+  }
+  const reviews = new WeakMap<
+    SourceWitness,
+    { id: string; expected: string | null; mode: OwnReviewMode; measured: SourceWitness }
+  >();
+  function wireOwnerCommand(command: ArchiveOwnerCommand): ArchiveOwnerCommand {
+    if (command.op !== 'write' || !command.witness) return command;
+    const held = reviews.get(command.witness);
+    if (held?.mode !== 'retained') return command;
+    if (command.affirmed.length || command.input.rideVisible || command.input.historyOffer || command.input.pdfAllowed)
+      throw new ArchiveRefused();
+    return { ...command, witness: held.measured };
+  }
   async function stops(id: string, s: AbortSignal) {
     const raw = await rpc('archive_stops', {
       p_gallery: id
@@ -471,29 +505,59 @@ export function beginArchiveSession(options: {
     valid(Array.isArray(raw) && raw.length <= 15);
     return raw.map(parseStop);
   }
-  async function reviewOwn(id: string, expected: string | null, stop: ArchiveStop | null, s: AbortSignal) {
-    const detail = await rawDetail({
-      scope: 'own',
-      galleryId: id
-    }, s);
+  async function reviewOwn(
+    id: string,
+    expected: string | null,
+    stop: ArchiveStop | null,
+    s: AbortSignal,
+    mode: OwnReviewMode = 'selected',
+  ) {
+    const detail = await rawDetail(
+      {
+        scope: 'own',
+        galleryId: id,
+      },
+      s,
+    );
     if (detail?.scope !== 'own' || detail.ownerVersion !== expected) return null;
+    if (mode !== 'selected' && (detail.state !== 'bound' || !detail.input || !detail.witness)) return null;
+    if (mode === 'retained' && stop !== null) return null;
+    const wanted = mode === 'retained' ? detail.witness!.stop : stop;
     const item = await photos.exact(id, s);
     current(s);
     if (!item || item.authorId !== owner) return null;
-    const selected = stop ? (await stops(id, s)).find(t => t.rideId === item.rideId && t.planVersion === stop.planVersion && t.index === stop.index) : null;
-    if (stop && !selected) return null;
+    const selected = wanted
+      ? (await stops(id, s)).find(
+          (t) => t.rideId === item.rideId && t.planVersion === wanted.planVersion && t.index === wanted.index,
+        )
+      : null;
+    if (wanted && !selected) return null;
     const original = await photos.inspect(item, s);
     current(s);
-    if (!same(detail, await rawDetail({
-      scope: 'own',
-      galleryId: id
-    }, s))) return null;
+    if (
+      !same(
+        detail,
+        await rawDetail(
+          {
+            scope: 'own',
+            galleryId: id,
+          },
+          s,
+        ),
+      )
+    )
+      return null;
     const witness = Object.freeze(witnessFor(item, original, selected ? Object.freeze(selected) : null));
-    reviews.set(witness, {
-      id,
-      expected
-    });
-    return witness;
+    if (mode !== 'selected') {
+      const saved = detail.witness!;
+      if (!same(saved, { ...witness, stop: mode === 'retained' ? witness.stop : saved.stop })) return null;
+      const opened = formOrigins.get(id);
+      if (mode === 'bound-form' && opened && !same(opened, { ...witness, stop: opened.stop })) return null;
+    }
+    // The withdrawn stop stays inside this capture even while a frozen write awaits its receipt.
+    const issued = mode === 'retained' ? Object.freeze({ ...witness, stop: null }) : witness;
+    reviews.set(issued, { id, expected, mode, measured: witness });
+    return issued;
   }
   async function write(name: string, args: Record<string, unknown>, s: AbortSignal) {
     current(s);
@@ -520,12 +584,16 @@ export function beginArchiveSession(options: {
       const initial = await rawDetail(ref, s),
         view = await visible(initial, s);
       if (!view || !same(initial, await rawDetail(ref, s))) return null;
+      if (initial?.scope === 'own' && initial.witness && view.scope === 'own' && view.input && !formOrigins.has(ref.galleryId)) {
+        formOrigins.set(ref.galleryId, initial.witness);
+      }
       if (ref.scope === 'offer') offers.set(ref.galleryId, ref);
       return view;
     }
+    const wire = 'command' in pending ? { ...pending, command: wireOwnerCommand(pending.command) } : pending;
     const raw = await rpc('archive_detail', {
       p_ref: ref,
-      p_pending: pending
+      p_pending: wire
     }, s);
     if (raw === null) return null;
     const body = record(raw);
@@ -536,7 +604,7 @@ export function beginArchiveSession(options: {
     const view = await visible(parseDetail(body.detail, ref, mode, today), s);
     return view && same(raw, await rpc('archive_detail', {
       p_ref: ref,
-      p_pending: pending
+      p_pending: wire
     }, s)) ? {
       detail: view,
       receipt: receipt as Receipt
@@ -615,10 +683,12 @@ export function beginArchiveSession(options: {
     },
     async save(id, expected, change, command, s) {
       current(s);
-      const request = copy(command);
+      const request = copy(wireOwnerCommand(command));
       if (command.op === 'write' && command.witness) {
         const issued = reviews.get(command.witness);
-        if (!issued || issued.id !== id || issued.expected !== expected || !same(command.witness, await reviewOwn(id, expected, command.witness.stop, s))) {
+        const fresh = issued && issued.id === id && issued.expected === expected
+          ? await reviewOwn(id, expected, command.witness.stop, s, issued.mode) : null;
+        if (!fresh || !same(issued?.measured, reviews.get(fresh)?.measured)) {
           const checked = await detail({
             scope: 'own',
             galleryId: id
@@ -689,21 +759,62 @@ export function beginArchiveSession(options: {
       });
       return proof;
     },
-    async readArchiveJpeg(proof, s) {
-      current(s);
-      const held = proofs.get(proof);
-      if (!held) throw new ArchiveRefused();
-      proofs.delete(proof);
-      const verify = async () => {
-        const checked = await resolve(held.purpose, s);
+    async readOfferOriginal(proof, s, display) {
+      const { purpose, obs, recheck } = takeFigure(proof, s);
+      if (purpose.scope !== 'offer' || obs.original.bytes > ALBUM_EXPORT_LIMITS.fileBytes) throw new ArchiveRefused();
+      const inspected = mimeClaim(obs.original.contentType);
+      if (inspected && !inspected.startsWith('image/')) throw new ArchiveRefused();
+      await recheck();
+      const ticket = await photos.acquire(obs.item, obs.original, s, recheck);
+      await recheck();
+      const reader = await options.open(ticket, archiveInputGuard(ticket, guard, s, recheck), s);
+      const abort = () => reader.abort();
+      s.addEventListener('abort', abort, { once: true });
+      let size = 0,
+        eof = false,
+        finished = false;
+      try {
         current(s);
-        if (!checked || !same(checked.detail, held.obs.detail) || !same(checked.item, held.obs.item) || !sameAlbumOriginal(checked.original, held.obs.original)) throw new ArchiveRefused();
-        return checked;
-      };
-      const recheck = async () => {
-        await verify();
-      };
-      const obs = held.obs;
+        if (!sameAlbumOriginal(reader.original, obs.original) || reader.expectedBytes !== obs.original.bytes)
+          throw new ArchiveRefused();
+        const contentType = mimeClaim(reader.contentType) ?? inspected;
+        if (contentType && !contentType.startsWith('image/')) throw new ArchiveRefused();
+        await display({
+          bytes: reader.expectedBytes,
+          contentType,
+          async read() {
+            current(s);
+            if (eof || finished) throw new ArchiveRefused();
+            const piece = await reader.read();
+            current(s);
+            if (piece === null) {
+              eof = true;
+              if (size !== reader.expectedBytes) throw new ArchiveRefused();
+            } else {
+              if (
+                !(piece instanceof Uint8Array) ||
+                !piece.length ||
+                piece.length > ALBUM_EXPORT_LIMITS.pieceBytes ||
+                piece.length > reader.expectedBytes - size
+              )
+                throw new ArchiveRefused();
+              size += piece.length;
+            }
+            return piece;
+          },
+        });
+        if (!eof) throw new ArchiveRefused();
+      } finally {
+        finished = true;
+        s.removeEventListener('abort', abort);
+        if (!eof) reader.abort();
+        await reader.close();
+      }
+      await recheck();
+      return recheck;
+    },
+    async readArchiveJpeg(proof, s) {
+      const { obs, recheck } = takeFigure(proof, s);
       if (obs.original.bytes > ARCHIVE_JPEG_BYTES || !archiveJpegClaim(obs.original.contentType)) {
         await recheck();
         throw new UnsupportedArchivePhoto();

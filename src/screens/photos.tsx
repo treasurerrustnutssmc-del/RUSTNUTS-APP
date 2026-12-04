@@ -6,7 +6,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useFocusEffect } from '@react-navigation/native';
 import { useHeaderHeight } from '@react-navigation/elements';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
 import { createGalleryRefresh } from '../data/galleryRefresh';
@@ -37,6 +37,8 @@ import { SaveItemButton } from '../ui/SaveItemButton';
 import { SavedContentStatus, useSavedContent } from '../ui/useSavedContent';
 import { useGalleryCurrentMedia } from '../ui/useGalleryCurrentMedia';
 import type { GalleryGuard } from '../domain/gallerySubmission';
+import type { ArchiveCapture } from '../ui/useArchiveSession';
+import type { OfferImageInput } from '../data/archiveRepository';
 
 const COLUMNS = 3;
 const albumWindow = Platform.OS === 'android' ? observeGalleryWindowFocus(AppState) : null;
@@ -295,6 +297,7 @@ function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & 
   useEffect(() => {
     if (wall) navigation.setOptions({ title: wall.ride.title });
   }, [navigation, wall]);
+  const currentActions = actions.guard();
   const header = <>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
@@ -303,6 +306,8 @@ function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & 
         <>
           <Small>{formatAuDate(melbourneDate(wall.ride.startsAt))}{wall.ride.location ? ` · ${wall.ride.location}` : ''}</Small>
           {canOpenAfterRide(me, wall.ride, data, today) ? <Button label="After the ride" kind="secondary" icon="checkmark-done-outline" onPress={() => navigation.navigate('AfterRide', { rideId: wall.ride.id })} /> : null}
+          {canAddToGallery(me) && wall.ride.id === route.params.rideId ? <Button label="Event timeline" kind="quiet" icon="time-outline"
+            onPress={() => { if (currentActions()) navigation.navigate('ArchiveTimeline', { kind: 'ride', id: wall.ride.id }); }} /> : null}
           {canAddToGallery(me) && wall.media.some(item => item.kind === 'photo') ? <Button label="Photo slideshow" kind="secondary" icon="play-outline" onPress={() => navigation.navigate('AlbumSlideshow', { rideId: wall.ride.id })} /> : null}
           {canAddToGallery(me) && canAddToGallery(data.members.find(person => person.id === me?.id) ?? null)
             && chat.ready && !loading && !loadError && !refreshError && !savedAt && wall.ride.id === route.params.rideId
@@ -314,8 +319,6 @@ function RideWallContent({ route, navigation, scope }: RootScreen<'RideWall'> & 
         </>
       ) : null}
     </>;
-  // Capture this render's lifetime; a retained handler must never mint fresh authority later.
-  const currentActions = actions.guard();
   const footer = wall ? <>
           {canAddToGallery(me) ? (
             <Button label="Add photos and videos" icon="add-circle-outline" onPress={() => navigation.navigate('AddToGallery', { rideId: wall.ride.id, rideTitle: wall.ride.title, rideStartsAt: wall.ride.startsAt })} />
@@ -388,19 +391,258 @@ function VideoPage({ item, width, height, active, signed }: { item: FeedItem; wi
   );
 }
 
-function PhotoPage({ item, width, height, onZoomed, signed }: { item: FeedItem; width: number; height: number; onZoomed: (zoomed: boolean) => void; signed?: MediaSource }) {
+function PhotoPage({
+  item,
+  width,
+  height,
+  onZoomed,
+  signed,
+  review,
+}: {
+  item: FeedItem;
+  width: number;
+  height: number;
+  onZoomed: (zoomed: boolean) => void;
+  signed?: MediaSource;
+  review?: { onLoad(): void; onError(): void };
+}) {
   const ordinary = useMediaSource(signed === undefined ? item.path : null);
   const source = signed ?? ordinary;
   return (
     <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
       {source !== null ? (
-        <ZoomablePhoto width={width} height={height} onZoomed={onZoomed} accessibilityLabel={item.gallery?.caption ?? 'Photo'}>
-          <Image source={asImage(source, item.path)} style={{ width, height }} contentFit="contain" />
+        <ZoomablePhoto
+          width={width}
+          height={height}
+          onZoomed={onZoomed}
+          accessibilityLabel={item.gallery?.caption ?? 'Photo'}
+        >
+          <Image
+            source={asImage(source, review ? undefined : item.path)}
+            style={{ width, height }}
+            contentFit="contain"
+            {...(review && { cachePolicy: 'none' as const, onLoad: review.onLoad, onError: review.onError })}
+          />
         </ZoomablePhoto>
       ) : (
         <ActivityIndicator color={colors.boneMute} />
       )}
     </View>
+  );
+}
+
+type ReviewedImage = { uri: string; release(): void };
+const activeReviewFiles = new Set<string>();
+async function prepareReviewImage(input: OfferImageInput, signal: AbortSignal): Promise<ReviewedImage> {
+  signal.throwIfAborted();
+  if (Platform.OS === 'web') {
+    const pieces: Uint8Array<ArrayBuffer>[] = [];
+    for (let piece = await input.read(); piece; piece = await input.read()) pieces.push(Uint8Array.from(piece));
+    signal.throwIfAborted();
+    const uri = URL.createObjectURL(new Blob(pieces, { type: input.contentType || 'application/octet-stream' }));
+    return { uri, release: () => URL.revokeObjectURL(uri) };
+  }
+  const { Directory, File, FileMode, Paths } = await import('expo-file-system');
+  const { randomUUID } = await import('expo-crypto');
+  signal.throwIfAborted();
+  const dir = new Directory(Paths.cache, 'archive-original-review');
+  dir.create({ idempotent: true });
+  const root = dir.uri.replace(/\/+$/, '') + '/';
+  const pattern =
+    /^review-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:jpg|png|webp|img)$/;
+  for (const old of dir.list()) {
+    if (old instanceof File && pattern.test(old.name) && old.uri === root + old.name && !activeReviewFiles.has(old.uri))
+      old.delete();
+  }
+  const extensions: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+  const name = 'review-' + randomUUID() + '.' + (extensions[input.contentType ?? ''] ?? 'img');
+  const file = new File(dir, name);
+  if (!pattern.test(name) || file.uri !== root + name) throw new Error();
+  file.create({ overwrite: false });
+  activeReviewFiles.add(file.uri);
+  const release = () => {
+    activeReviewFiles.delete(file.uri);
+    if (file.exists) file.delete();
+  };
+  try {
+    const handle = file.open(FileMode.WriteOnly);
+    try {
+      for (let piece = await input.read(); piece; piece = await input.read()) {
+        signal.throwIfAborted();
+        await handle.writeBytes(piece);
+      }
+    } finally {
+      handle.close();
+    }
+    signal.throwIfAborted();
+    if (file.size !== input.bytes) throw new Error();
+    return { uri: file.uri, release };
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+type OfferRef = Extract<import('../domain/archiveMaterial').ArchiveRef, { scope: 'offer' }>;
+type ReviewDisplay = { source: ReviewedImage; verify(): Promise<void>; active(): boolean; cancel(): void };
+export function ArchiveOriginalReview({
+  capture,
+  offer,
+  caption,
+  onReviewed,
+  onFailed,
+  onCancel,
+}: {
+  capture: ArchiveCapture;
+  offer: OfferRef;
+  caption: string | null;
+  onReviewed(): void;
+  onFailed(): void;
+  onCancel(): void;
+}) {
+  const read = useGalleryCurrentMedia([offer.galleryId]);
+  const item = read.items.find(
+    (row) => row.id === offer.galleryId && row.kind === 'photo' && row.gallery?.caption === caption,
+  );
+  const available = !!item && !read.loading && !read.error;
+  const { width, height } = useWindowDimensions();
+  const [display, setDisplay] = useState<ReviewDisplay | null>(null);
+  const [decoded, setDecoded] = useState<ReviewDisplay | null>(null);
+  const stop = useRef<(() => void) | null>(null);
+  const latest = useRef({ guard: read.guard, onFailed });
+  useLayoutEffect(() => {
+    latest.current = { guard: read.guard, onFailed };
+  });
+  const failed = !!read.error || (!read.loading && !item);
+  useLayoutEffect(() => {
+    if (!available) {
+      if (failed && capture.current()) latest.current.onFailed();
+      return;
+    }
+    const operation = new AbortController(),
+      signal = operation.signal;
+    // Capture the ordinary lookup guard that supplied this gallery row. Its authority cannot be renewed.
+    const guard = latest.current.guard;
+    const cancel = () => operation.abort();
+    stop.current = cancel;
+    const active = () => !signal.aborted && capture.current();
+    const check = () => {
+      if (!active()) throw new Error();
+      guard();
+    };
+    let image: ReviewedImage | undefined;
+    const release = () => {
+      const owned = image;
+      image = undefined;
+      try {
+        owned?.release();
+      } catch {
+        /* The next review sweeps interrupted private cache files. */
+      }
+    };
+    capture.signal.addEventListener('abort', cancel);
+    signal.addEventListener('abort', release);
+    void (async () => {
+      check();
+      const proof = await capture.session.openFigure(offer, signal);
+      check();
+      if (!proof) throw new Error();
+      const verifyOriginal = await capture.session.readOfferOriginal(proof, signal, async (input) => {
+        check();
+        image = await prepareReviewImage(input, signal);
+        check();
+      });
+      check();
+      if (!image) throw new Error();
+      setDisplay({
+        source: image,
+        active,
+        cancel,
+        verify: async () => {
+          check();
+          await verifyOriginal();
+          check();
+        },
+      });
+    })().catch(() => {
+      release();
+      if (active()) {
+        cancel();
+        latest.current.onFailed();
+      }
+    });
+    return () => {
+      cancel();
+      release();
+      stop.current = null;
+      capture.signal.removeEventListener('abort', cancel);
+    };
+  }, [available, failed, capture, offer]);
+  const visible = available && display?.active() ? display : null;
+  function fail(current: ReviewDisplay) {
+    if (current.active()) {
+      current.cancel();
+      onFailed();
+    }
+  }
+  async function accept(current: ReviewDisplay, returning: boolean) {
+    if (!current.active() || (returning && decoded !== current)) return;
+    try {
+      await current.verify();
+      if (!current.active()) return;
+      if (returning) {
+        current.cancel();
+        onReviewed();
+      } else setDecoded(current);
+    } catch {
+      fail(current);
+    }
+  }
+  const close = useCallback(() => {
+    stop.current?.();
+    onCancel();
+  }, [onCancel]);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!capture.current()) return false;
+      close();
+      return true;
+    });
+    return () => back.remove();
+  }, [capture, close]);
+  return (
+    <Screen>
+      {visible && item ? (
+        <PhotoPage
+          item={item}
+          width={Math.max(1, Math.min(width, MAX_CONTENT_WIDTH) - space.lg * 2)}
+          height={Math.max(100, height * 0.62)}
+          onZoomed={() => {}}
+          signed={visible.source.uri}
+          review={{
+            onLoad: () => {
+              void accept(visible, false);
+            },
+            onError: () => fail(visible),
+          }}
+        />
+      ) : (
+        <Small>Opening the original photograph…</Small>
+      )}
+      <Button
+        label="Return to photo offer"
+        disabled={!visible || decoded !== visible}
+        onPress={() => {
+          if (visible) void accept(visible, true);
+        }}
+      />
+      <Button label="Cancel original review" kind="quiet" onPress={close} />
+    </Screen>
   );
 }
 
@@ -430,7 +672,7 @@ function GalleryViewerPage({ item, width, height, active, onZoomed, guard }: {
 }
 
 /** Save, and for a gallery item its take-down, under the viewer. */
-function ViewerActions({ item, onOpenChat, onTakenDown, onRequestRemoval, guard = () => {}, savedEntry }: { item: FeedItem; onOpenChat: (chatId: string) => void; onTakenDown: () => void; onRequestRemoval: (id: string) => void; guard?: GalleryGuard; savedEntry?: boolean }) {
+function ViewerActions({ item, onOpenChat, onTakenDown, onRequestRemoval, onArchive, guard = () => {}, savedEntry }: { item: FeedItem; onOpenChat: (chatId: string) => void; onTakenDown: () => void; onRequestRemoval: (id: string) => void; onArchive: (id: string) => void; guard?: GalleryGuard; savedEntry?: boolean }) {
   const chat = useChat();
   const { me, data } = useClub();
   const { crew } = useSitePhotos();
@@ -487,6 +729,8 @@ function ViewerActions({ item, onOpenChat, onTakenDown, onRequestRemoval, guard 
           accessibilityLabel={item.kind === 'video' ? 'Save this video to your phone' : 'Save this photo to your phone'}
         />
         <SaveItemButton item={mediaBookmarkRef(item)} refreshOnFocus={!savedEntry} />
+        {item.gallery && item.kind === 'photo' && me?.id === item.authorId && canAddToGallery(me) ? <Button label="Archive details" kind="quiet" icon="time-outline"
+          onPress={() => { try { guard(); onArchive(item.id); } catch { /* retired gallery */ } }} /> : null}
         {item.conversationId ? (
           <Button label="Open the chat" kind="quiet" icon="chatbubbles-outline" onPress={() => onOpenChat(item.conversationId as string)} />
         ) : null}
@@ -509,8 +753,20 @@ function ViewerActions({ item, onOpenChat, onTakenDown, onRequestRemoval, guard 
 
 export function MediaViewerScreen(props: RootScreen<'MediaViewer'>) {
   return props.route.params.saved ? <SavedMediaViewer key={`${props.route.params.saved.kind}:${props.route.params.saved.targetId}`} {...props} /> :
+    props.route.params.galleryId ? <GalleryIdViewer key={props.route.params.galleryId} {...props} galleryId={props.route.params.galleryId} /> :
     props.route.params.items?.some(item => item.gallery) ? <CurrentGalleryViewer {...props} initialItems={props.route.params.items} /> :
       <MediaViewerContent {...props} initialItems={props.route.params.items ?? []} />;
+}
+
+function GalleryIdViewer(props: RootScreen<'MediaViewer'> & { galleryId: string }) {
+  const read = useGalleryCurrentMedia([props.galleryId]);
+  const item = read.items.find(row => row.id === props.galleryId && !!row.gallery);
+  if (read.loading || read.error || !item) return <Screen>
+    {read.loading ? <Small>Checking this item…</Small> : read.error ? <><Notice tone="warn">{read.error}</Notice><Button label="Retry" onPress={read.retry} /></> :
+      <Notice>This item is no longer available.</Notice>}
+    <Button label="Close" kind="quiet" onPress={() => props.navigation.goBack()} />
+  </Screen>;
+  return <MediaViewerContent {...props} initialItems={[item]} guard={read.guard} />;
 }
 
 function CurrentGalleryViewer(props: RootScreen<'MediaViewer'> & { initialItems: FeedItem[] }) {
@@ -587,6 +843,7 @@ function MediaViewerContent({ route, navigation, initialItems, guard }: RootScre
           savedEntry={!!route.params.saved}
           guard={guard}
           onRequestRemoval={galleryId => navigation.navigate('RequestGalleryRemoval', { galleryId })}
+          onArchive={galleryId => navigation.navigate('ArchivePhoto', { galleryId })}
           onOpenChat={(chatId) => navigation.popTo('Chat', { chatId })}
           onTakenDown={() => {
             const left = items.filter((m) => photoItemKey(m) !== photoItemKey(current));

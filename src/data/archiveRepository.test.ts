@@ -31,12 +31,12 @@ const scope = {
     ...pair
   },
   s = new AbortController().signal;
-function setup(options: { malformedLaterRow?: boolean; beforeExact?: () => Promise<void> } = {}) {
+function setup(options: { malformedLaterRow?: boolean; beforeExact?: () => Promise<void>; byteLength?: number } = {}) {
   let owner = 'owner',
     available = true,
     revision = 'r1',
     words = 'Owner words',
-    length = bytes.length,
+    length = options.byteLength ?? bytes.length,
     payload = bytes,
     grant = true,
     signs = 0,
@@ -113,6 +113,8 @@ function setup(options: { malformedLaterRow?: boolean; beforeExact?: () => Promi
             pdfAllowed: bound
           }
         };
+        const p = args.p_ref as {scope: string};
+        if (p.scope === 'offer') return grant ? { ...refRow(), ...p } : null;
         return grant ? refRow() : null;
       }
       throw Error('unexpected ' + name);
@@ -330,4 +332,75 @@ test('a malformed later selection row rejects the batch before any physical look
     assert.equal(calls, 0);
     assert.deepEqual(unhandled, []);
   } finally { process.off('unhandledRejection', collect); }
+});
+
+test('bound-form review refuses reusing words from another original while explicit replacement review remains possible', async () => {
+  const f = setup(),
+    repo = f.begin();
+  assert.ok(await repo.reviewOwn('gallery', id(1), null, s, 'bound-form'));
+  f.replace();
+  assert.equal(await repo.reviewOwn('gallery', id(1), null, s, 'bound-form'), null);
+  assert.equal(await repo.reviewOwn('gallery', id(1), null, s, 'retained'), null);
+  assert.ok(await repo.reviewOwn('gallery', id(1), null, s));
+});
+
+test('ordinary original review uses one current offer proof per capture and guards displayed bytes through return', async () => {
+  const offer = { ...pair, scope: 'offer' as const };
+  const drain = async (input: import('./archiveRepository').OfferImageInput) => {
+    assert.deepEqual(Object.keys(input).sort(), ['bytes', 'contentType', 'read']);
+    let total = 0;
+    for (let piece = await input.read(); piece; piece = await input.read()) total += piece.length;
+    assert.equal(total, input.bytes);
+  };
+  for (const boundary of [
+    'valid',
+    'foreign',
+    'copied',
+    'entry',
+    'before sign',
+    'after sign',
+    'eof',
+    'after display',
+    'no display',
+  ]) {
+    const f = setup(),
+      a = f.begin(),
+      proof = await a.openFigure(boundary === 'entry' ? scope : offer, s);
+    assert.ok(proof);
+    if (boundary === 'foreign') {
+      await assert.rejects(f.begin().readOfferOriginal(proof, s, drain));
+      assert.deepEqual(f.counts(), [0, 0]);
+      continue;
+    }
+    if (boundary === 'copied') {
+      await assert.rejects(a.readOfferOriginal({ ...proof }, s, drain));
+      assert.deepEqual(f.counts(), [0, 0]);
+      continue;
+    }
+    if (boundary === 'before sign') f.revoke();
+    if (boundary === 'after sign') f.atSign(f.replace);
+    if (boundary === 'eof') f.atEof(f.changeWords);
+    const reading = a.readOfferOriginal(proof, s, boundary === 'no display' ? async () => {} : drain);
+    if (boundary === 'valid' || boundary === 'after display') {
+      const verify = await reading;
+      await verify();
+      if (boundary === 'after display') {
+        f.hide();
+        await assert.rejects(verify());
+      }
+    } else await assert.rejects(reading);
+    const counts = ['entry', 'before sign'].includes(boundary) ? [0, 0] : boundary === 'after sign' ? [1, 0] : [1, 1];
+    assert.deepEqual(f.counts(), counts, boundary);
+    await assert.rejects(a.readOfferOriginal(proof, s, drain));
+    assert.deepEqual(f.counts(), counts);
+  }
+});
+
+test('ordinary offer proof exceeding the verified per-file limit cannot sign or acquire bytes', async () => {
+  const f = setup({ byteLength: 50 * 1024 * 1024 + 1 }),
+    session = f.begin(),
+    proof = await session.openFigure({ ...pair, scope: 'offer' }, s);
+  assert.ok(proof);
+  await assert.rejects(session.readOfferOriginal(proof, s, async () => assert.fail('Oversized original was opened')));
+  assert.deepEqual(f.counts(), [0, 0]);
 });

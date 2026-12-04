@@ -256,6 +256,7 @@ function server() {
       ...headers
     }
   });
+  const mediaType = (photo) => state.contentTypes?.get(photo.id) ?? (photo.kind === 'video' ? 'video/mp4' : 'image/jpeg');
   state.fetch = async (url, init) => {
     const u = new URL(String(url)),
       route = u.pathname.split('/').at(-1),
@@ -266,7 +267,7 @@ function server() {
       const photo=(state.albumRows??gallery).find(g=>u.pathname.endsWith('/'+g.path));
       if(!photo)throw Error('Unexpected synthetic byte route');
       const data=state.originals?.get(photo.id) ?? bytes;
-      return new Response(data,{headers:{etag:'"test"','content-length':String(data.length),'content-type':photo.kind==='video'?'video/mp4':'image/jpeg'}});
+      return new Response(data,{headers:{etag:'"test"','content-length':String(data.length),'content-type':mediaType(photo)}});
     }
     const subject = token && JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).sub,
       me = club.members.find(m => m.id === subject);
@@ -357,7 +358,7 @@ function server() {
         name: g.path,
         bucket_id: 'chat-media',
         size: (state.originals?.get(g.id) ?? bytes).length,
-        content_type: g.kind === 'video' ? 'video/mp4' : 'image/jpeg',
+        content_type: mediaType(g),
         version: state.versions.get(g.id) ?? state.version,
         etag: '"test"'
       });
