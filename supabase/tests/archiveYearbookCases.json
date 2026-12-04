@@ -1,0 +1,426 @@
+{
+  "today": "2026-12-04",
+  "originalReplacement": {
+    "objectId": "ac000000-0000-0000-0000-000000000023",
+    "bytes": 100,
+    "mime": "image/jpeg",
+    "initialRevision": "original-r1",
+    "replacementRevision": "replacement-r2",
+    "newText": "A newly supplied caption source"
+  },
+  "ids": {
+    "owner": "ad000000-0000-0000-0000-000000000001",
+    "reader": "ad000000-0000-0000-0000-000000000002",
+    "editor": "ad000000-0000-0000-0000-000000000003",
+    "keeper": "ad000000-0000-0000-0000-000000000004",
+    "expired": "ad000000-0000-0000-0000-000000000005",
+    "family": "ad000000-0000-0000-0000-000000000006",
+    "pending": "ad000000-0000-0000-0000-000000000007",
+    "erased": "ad000000-0000-0000-0000-000000000008",
+    "keeper2": "ad000000-0000-0000-0000-000000000009",
+    "blocked": "ad000000-0000-0000-0000-000000000010",
+    "reported": "ad000000-0000-0000-0000-000000000011",
+    "ride": "ad000000-0000-0000-0000-000000000012",
+    "history": "ad000000-0000-0000-0000-000000000013",
+    "gallery": "ad000000-0000-0000-0000-000000000014",
+    "history2": "ad000000-0000-0000-0000-000000000015"
+  },
+  "input": {
+    "date": null,
+    "time": null,
+    "photoCredit": null,
+    "source": null,
+    "accountKind": "document",
+    "account": "A private memory",
+    "narrator": null,
+    "rideVisible": false,
+    "order": null,
+    "stop": null,
+    "historyOffer": false,
+    "pdfAllowed": false
+  },
+  "scopeCases": [
+    {
+      "role": "owner",
+      "own": true,
+      "ride": true,
+      "entry": true,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "reader",
+      "own": false,
+      "ride": true,
+      "entry": true,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "editor",
+      "own": false,
+      "ride": true,
+      "entry": true,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "keeper",
+      "own": false,
+      "ride": true,
+      "entry": true,
+      "offer": true,
+      "pdf": true
+    },
+    {
+      "role": "expired",
+      "own": false,
+      "ride": true,
+      "entry": true,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "family",
+      "own": false,
+      "ride": false,
+      "entry": false,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "pending",
+      "own": false,
+      "ride": false,
+      "entry": false,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "erased",
+      "own": false,
+      "ride": false,
+      "entry": false,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "keeper2",
+      "own": false,
+      "ride": true,
+      "entry": true,
+      "offer": true,
+      "pdf": true
+    },
+    {
+      "role": "blocked",
+      "own": false,
+      "ride": false,
+      "entry": false,
+      "offer": false,
+      "pdf": false
+    },
+    {
+      "role": "reported",
+      "own": false,
+      "ride": false,
+      "entry": false,
+      "offer": false,
+      "pdf": false
+    }
+  ],
+  "dateCases": [
+    [
+      null,
+      "Capture date unknown"
+    ],
+    [
+      {
+        "on": "2021-01-01",
+        "precision": "year"
+      },
+      "2021"
+    ],
+    [
+      {
+        "on": "2021-03-01",
+        "precision": "month"
+      },
+      "March 2021"
+    ],
+    [
+      {
+        "on": "2020-02-29",
+        "precision": "day"
+      },
+      "29/02/2020"
+    ],
+    [
+      {
+        "on": "1965-01-01",
+        "precision": "year"
+      },
+      "1965"
+    ]
+  ],
+  "invalid": [
+    {
+      "date": {
+        "on": "2021-02-29",
+        "precision": "day"
+      }
+    },
+    {
+      "date": {
+        "on": "2021-03-02",
+        "precision": "month"
+      }
+    },
+    {
+      "date": {
+        "on": "2099-04-01",
+        "precision": "day"
+      }
+    },
+    {
+      "date": {
+        "on": "2021-01-01",
+        "precision": "year"
+      },
+      "time": "00:15"
+    },
+    {
+      "date": {
+        "on": "2020-02-29",
+        "precision": "day"
+      },
+      "time": "24:05"
+    },
+    {
+      "narrator": "Someone"
+    },
+    {
+      "order": 3
+    },
+    {
+      "pdfAllowed": true
+    },
+    {
+      "rideVisible": "false"
+    },
+    {
+      "extra": 1
+    }
+  ],
+  "vectors": [
+    {
+      "tuple": [
+        null,
+        "",
+        "é🛵",
+        true,
+        false,
+        9,
+        []
+      ],
+      "hex": "410000002c4e0000000053000000005300000006c3a9f09f9bb54200000001014200000001004900000001394100000000",
+      "sha256": "6f72a4df7325f8ae6b83ceec8b61df672aab498dce4c3132ca4d7f66e25f1856"
+    },
+    {
+      "tuple": [
+        1,
+        "ad000000-0000-0000-0000-000000000001",
+        "ad000000-0000-0000-0000-000000000014",
+        null,
+        "clear",
+        "ad000000-0000-0000-0000-000000000012",
+        "00000000-0000-0000-0000-000000000001",
+        []
+      ],
+      "hex": "41000000be490000000131530000002461643030303030302d303030302d303030302d303030302d303030303030303030303031530000002461643030303030302d303030302d303030302d303030302d3030303030303030303031344e000000005300000005636c656172530000002461643030303030302d303030302d303030302d303030302d303030303030303030303132530000002430303030303030302d303030302d303030302d303030302d3030303030303030303030314100000000",
+      "sha256": "2c56986da1c135ebbcc3c9926f35143c96470fa963f8ff0d853ce3218569a924"
+    },
+    {
+      "tuple": [
+        1,
+        "ad000000-0000-0000-0000-000000000001",
+        "ad000000-0000-0000-0000-000000000014",
+        null,
+        "clear",
+        "ad000000-0000-0000-0000-000000000012",
+        null,
+        []
+      ],
+      "hex": "410000009a490000000131530000002461643030303030302d303030302d303030302d303030302d303030303030303030303031530000002461643030303030302d303030302d303030302d303030302d3030303030303030303031344e000000005300000005636c656172530000002461643030303030302d303030302d303030302d303030302d3030303030303030303031324e000000004100000000",
+      "sha256": "6d2a7d2868973486c3d52af7be9c59e9d5dcea3004558beb753332323b9f1e84"
+    }
+  ],
+  "lifecycleCases": [
+    {
+      "name": "private",
+      "enabled": [],
+      "place": false,
+      "remove": [],
+      "ride": false,
+      "offer": false,
+      "entry": false,
+      "pdf": false
+    },
+    {
+      "name": "ride only",
+      "enabled": [
+        "ride"
+      ],
+      "place": false,
+      "remove": [],
+      "ride": true,
+      "offer": false,
+      "entry": false,
+      "pdf": false
+    },
+    {
+      "name": "offer only",
+      "enabled": [
+        "history"
+      ],
+      "place": false,
+      "remove": [],
+      "ride": false,
+      "offer": true,
+      "entry": false,
+      "pdf": false
+    },
+    {
+      "name": "linked without PDF",
+      "enabled": [
+        "history"
+      ],
+      "place": true,
+      "remove": [],
+      "ride": false,
+      "offer": true,
+      "entry": true,
+      "pdf": false
+    },
+    {
+      "name": "all grants",
+      "enabled": [
+        "ride",
+        "history",
+        "pdf"
+      ],
+      "place": true,
+      "remove": [],
+      "ride": true,
+      "offer": true,
+      "entry": true,
+      "pdf": true
+    },
+    {
+      "name": "remove PDF only",
+      "enabled": [
+        "ride",
+        "history",
+        "pdf"
+      ],
+      "place": true,
+      "remove": [
+        "pdf"
+      ],
+      "ride": true,
+      "offer": true,
+      "entry": true,
+      "pdf": false
+    },
+    {
+      "name": "remove ride only",
+      "enabled": [
+        "ride",
+        "history",
+        "pdf"
+      ],
+      "place": true,
+      "remove": [
+        "ride"
+      ],
+      "ride": false,
+      "offer": true,
+      "entry": true,
+      "pdf": true
+    },
+    {
+      "name": "remove History and PDF",
+      "enabled": [
+        "ride",
+        "history",
+        "pdf"
+      ],
+      "place": true,
+      "remove": [
+        "history"
+      ],
+      "ride": true,
+      "offer": false,
+      "entry": false,
+      "pdf": false
+    },
+    {
+      "name": "remove all",
+      "enabled": [
+        "ride",
+        "history",
+        "pdf"
+      ],
+      "place": true,
+      "remove": [
+        "ride",
+        "history"
+      ],
+      "ride": false,
+      "offer": false,
+      "entry": false,
+      "pdf": false
+    }
+  ],
+  "commandVector": {
+    "change": "ab000000-0000-0000-0000-000000000001",
+    "command": {
+      "op": "write",
+      "input": {
+        "date": {
+          "on": "1965-01-01",
+          "precision": "year"
+        },
+        "time": null,
+        "photoCredit": "  Café 🛵  ",
+        "source": null,
+        "accountKind": "document",
+        "account": "A private memory",
+        "narrator": null,
+        "rideVisible": true,
+        "order": 7,
+        "stop": null,
+        "historyOffer": true,
+        "pdfAllowed": true
+      },
+      "witness": {
+        "galleryId": "ad000000-0000-0000-0000-000000000014",
+        "uploadedBy": "ad000000-0000-0000-0000-000000000001",
+        "kind": "photo",
+        "path": "gallery/ad000000-0000-0000-0000-000000000001/photo.jpg",
+        "postedAt": "2021-03-01T04:05:06.123456+00:00",
+        "rideId": "ad000000-0000-0000-0000-000000000012",
+        "rideTitle": "First ride",
+        "caption": "Original",
+        "objectKey": "[\"live\",\"synthetic\",100,\"image/jpeg\",\"version\",\"one\",null]",
+        "stop": null
+      },
+      "affirmed": [
+        "pdf",
+        "history",
+        "ride"
+      ]
+    },
+    "digest": "dcbd0d1c8ddb4fb61f9005a31385269548da44d6864119438642f4f420a7fcbc"
+  }
+}

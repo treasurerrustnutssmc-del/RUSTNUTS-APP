@@ -978,4 +978,21 @@ for feature in guest_host_recognition repeat_ride saved_source_extensions galler
   fi
 done
 
+# Archive Task 1 checks a complete current replay and the exact populated schema predecessor.
+for branch in fresh upgrade; do
+  database="archive_yearbook_${branch}"
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for f in "$ROOT"/supabase/migrations/*.sql; do
+    if [[ "$branch" == upgrade && "$(basename "$f")" == "20271101340000_archive_yearbook.sql" ]]; then
+      PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" --seed-predecessor
+    fi
+    "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  archive_args=()
+  if [[ "$branch" == upgrade ]]; then archive_args+=(--verify-predecessor); fi
+  PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" "${archive_args[@]}"
+done
+
 echo 'ALL DATABASE CHECKS PASSED'
