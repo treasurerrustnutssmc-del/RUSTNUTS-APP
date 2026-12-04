@@ -63,16 +63,54 @@ function rpcBridge(db, who, session = null) {
     knowledgeCommand(request) {
       return JSON.parse(asActor('select public.knowledge_shelf_command(' + json(request) + ');'));
     },
+    document(id,version) {
+      return JSON.parse(asActor('select public.knowledge_shelf_document(' + literal(id) + ',' + literal(version) + ');'));
+    },
+    file(id) {
+      return JSON.parse(asActor('select public.knowledge_shelf_file(' + literal(id) + ');'));
+    },
+    entry(id,revision) {
+      assert.ok(revision===null||Number.isInteger(revision));
+      return JSON.parse(asActor('select public.knowledge_shelf_entry(' + literal(id) + ',' + (revision??'null') + ');'));
+    },
+    review(id) {
+      return JSON.parse(asActor('select public.knowledge_shelf_review_report(' + literal(id) + ');'));
+    },
     page(request) {
       return JSON.parse(asActor('select public.knowledge_shelf_page(' + json(request) + ');'));
     },
   };
 }
 
+// Each transition has its own positive control and restores the original fixture before the next probe.
+function reporterAuthorityCases(db) {
+  const read = () => rpcBridge(db,'reader').read('my_open_reports').sort((a,b) =>
+    a.kind.localeCompare(b.kind) || a.target_id.localeCompare(b.target_id));
+  const positive = read();
+  assert.deepEqual(positive.map(r => r.kind), ['message','profile','profile']);
+  assert.equal(sql(db,"delete from auth.sessions where id=ks_fixture.id('session-reader') returning user_id=ks_fixture.id('reader');"),'t');
+  let retired, ineligible;
+  try { retired = read(); }
+  finally { sql(db,"insert into auth.sessions(id,user_id) values(ks_fixture.id('session-reader'),ks_fixture.id('reader'));"); }
+  assert.deepEqual(read(),positive);
+  assert.equal(sql(db,"update public.members set approval='suspended' where id=ks_fixture.id('reader') and approval='approved' returning true;"),'t');
+  try { ineligible = read(); }
+  finally { sql(db,"update public.members set approval='approved' where id=ks_fixture.id('reader');"); }
+  assert.deepEqual(read(),positive);
+  for(const refs of [positive,retired,ineligible]) for(const row of refs) {
+    assert.deepEqual(Object.keys(row).sort(),['kind','target_id']);
+    assert.ok(row.kind==='message' || row.kind==='profile');
+  }
+  return {positive,retired,ineligible};
+}
+
 function legacyClient(db,predecessor) {
   const officer = rpcBridge(db,'officer'), member = rpcBridge(db,'reader');
   const members = JSON.parse(sql(db, "select jsonb_agg(jsonb_build_object('id',id,'roadName',road_name,'fullName',full_name)) from public.members where road_name is not null;"));
   const ordinary = officer.read('content_reports'), mine = member.read('my_open_reports'), mixed = officer.read('content_reports_v2');
+  const reporterStates = reporterAuthorityCases(db);
+  assert.equal(sql(db,"select exists(select from public.content_reports where kind='knowledge_entry' and reporter_id=ks_fixture.id('reader') and resolved_at is null);"),'t');
+  if (predecessor) assert.deepEqual(reporterStates,predecessor.reporterStates);
   assert.deepEqual(mixed.ordinary,ordinary);
   assert.deepEqual(mine.map(r => r.kind).sort(), ['message','profile','profile']);
   assert.equal(mine.find(r => r.kind === 'message').target_id,sql(db,"select ks_fixture.id('ordinary-message');"));
@@ -114,7 +152,7 @@ function legacyClient(db,predecessor) {
     assert.deepEqual(officer.read('content_reports_v2'),mixed);
     assert.deepEqual(member.read('content_reports_v2'),{ordinary:[],knowledge:{status:'unavailable',rows:[]}});
     console.log(db + ': frozen 628da104 decoder and both ordinary cards, current and missing session, positive authenticated moderation and identical restored queue');
-    return {ordinary,mine,mixed,members,officer,member,predecessor};
+    return {ordinary,mine,mixed,members,officer,member,predecessor,reporterStates};
   })();
 }
 
@@ -262,6 +300,7 @@ try {
   console.log(regressions + ': complete performance suite and both acting catalogue assertions passed');
   sql(regressions,fixture('lost_property_test'));
   console.log(regressions + ': established lost-property and profile moderation delegates passed');
+  let freshReporterStates;
   for (const history of ['fresh','upgrade']) {
     const db = 'knowledge_shelf_' + history;
     sql('postgres', 'create database ' + db + ' template knowledge_shelf_prefix;');
@@ -279,7 +318,7 @@ try {
     let predecessor = null;
     if(history === 'upgrade') {
       sql(db,seed);
-      predecessor = {ordinary:rpcBridge(db,'officer').read('content_reports'),mine:rpcBridge(db,'reader').read('my_open_reports')};
+      predecessor = {ordinary:rpcBridge(db,'officer').read('content_reports'),mine:rpcBridge(db,'reader').read('my_open_reports'),reporterStates:reporterAuthorityCases(db)};
       sql(db,change);
     } else sql(db,change+seed);
     sql(db,fixture('test_defaults'));
@@ -288,9 +327,18 @@ try {
     console.log(sql(db, 'create table ks_fixture.cases(data jsonb not null); insert into ks_fixture.cases values(' + json(cases) +
       '); grant select on ks_fixture.cases to authenticated;\n' + fixture('knowledge_shelf_test')));
     const bridge = await legacyClient(db,predecessor);
+    if (history === 'fresh') freshReporterStates = bridge.reporterStates;
+    else {
+      assert.deepEqual(freshReporterStates,predecessor.reporterStates);
+      const {positive,retired,ineligible} = predecessor.reporterStates;
+      console.log('Legacy reporter references matched the predecessor on fresh and populated histories: ' +
+        positive.length+' current, '+retired.length+' after session retirement, '+ineligible.length+' after suspension; both restorations passed.');
+    }
     if(values.phase === 'provider' || values.phase === 'mounted') {
       const provider = await import('../src/data/knowledgeShelf/provider.testkit.cjs');
       await provider.default.runKnowledgeShelfProvider(bridge);
+      console.log(db + ': mounted LiveClub and LiveSocial decoded SQL through SDK POST, ' +
+        bridge.ordinary.length+' ordinary reports and '+bridge.mixed.knowledge.rows.length+' knowledge summaries; document, file and review checks passed.');
     }
     if(values.phase === 'mounted') {
       const mounted = await import('../src/screens/knowledgeShelfMounted.testkit.cjs');

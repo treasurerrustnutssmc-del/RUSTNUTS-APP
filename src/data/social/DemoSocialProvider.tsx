@@ -27,8 +27,10 @@ import { DemoGalleryModerationContext, useDemoReportRevision, useGalleryRemovalH
 import { useLostPropertyHub } from '../lostPropertyHub';
 import { reportLostPropertyDemo, resolveLostPropertyDemo } from '../lostPropertyReports';
 
+import { useKnowledgeBinding } from '../knowledgeShelf/controller';
+
 export function DemoSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
-  const { data, me, today, demoClearBio } = useClub();
+  const { data, me, today, demoClearBio, knowledgeShelfSource } = useClub();
   const lending = useLendingHub();
   const lostProperty = useLostPropertyHub();
   const reportHub = useGalleryRemovalHub();
@@ -99,7 +101,16 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
     return DEMO_MEDIA[rest] ?? rest;
   }, []);
 
+  const knowledgeShelf = useKnowledgeBinding(knowledgeShelfSource, {
+    blocks: () => allDemoBlocks,
+    ordinary: () => act.contentReportsFor(me,{...socialRef.current,contentReports:[...reportHub.reports.get(),...lending.demoReports(),...lostProperty.demoReports()]},data).map(r => {
+      const { id, kind, targetId, authorId, reporterId, reason, snapshot, createdAt, resolvedAt, resolvedBy, outcome } = r;
+      return lostProperty.boardReport(lending.boardReport({ id, kind, targetId, authorId, reporterId, reason, snapshot, createdAt, resolvedAt, resolvedBy, outcome }));
+    }),
+  }, JSON.stringify(allDemoBlocks));
+  const contentReportQueue = () => knowledgeShelf.begin(() => true).readKnowledgeQueue();
   const value: SocialContextValue = {
+    knowledgeShelf, contentReportQueue,
     archive:{revision:archiveRevision,begin(screenGuard){
       if(!me || !archiveStore || !archiveRead)throw new ArchiveRefused();
       // Acting authority follows the club's Melbourne wall day, even before its midnight render.
@@ -242,10 +253,7 @@ export function DemoSocialProvider({ children, submissions }: { children: React.
       }
       setSocial(act.reportContent(ctx(), kind, targetId, reason).social);
     },
-    contentReports: async () => act.contentReportsFor(me,{...socialRef.current,contentReports:[...reportHub.reports.get(),...lending.demoReports(),...lostProperty.demoReports()]},data).map(r => {
-      const { id, kind, targetId, authorId, reporterId, reason, snapshot, createdAt, resolvedAt, resolvedBy, outcome } = r;
-      return lostProperty.boardReport(lending.boardReport({ id, kind, targetId, authorId, reporterId, reason, snapshot, createdAt, resolvedAt, resolvedBy, outcome }));
-    }),
+    contentReports: async () => (await contentReportQueue()).ordinary,
     resolveContentReport: async (id, remove) => {
       if (reportHub.reports.get().some(r => r.id === id && r.kind === 'gallery_media')) {
         reportGuard();

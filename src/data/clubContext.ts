@@ -108,6 +108,7 @@ export interface RouteInput {
 }
 
 export interface ClubContextValue {
+  knowledgeShelfSource: import('./knowledgeShelf/controller').KnowledgeSource;
   mode: 'demo' | 'live';
   isDemo: boolean;
   /** True until the first load finishes. */

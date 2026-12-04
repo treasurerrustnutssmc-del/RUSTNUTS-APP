@@ -109,7 +109,9 @@ import { isReviewerCode, isReviewerEmail } from '../domain/reviewer'; // Store r
 import { appMode } from './reviewMode';
 // Lane E: offline
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { createLiveKnowledge } from './knowledgeShelf/live';
+import { connectKnowledgeActivity } from './knowledgeShelf/controller';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config';
 import { authStorageKeys, createClubCache, isConnectionError, startupUser } from './offlineCache';
 // Lane E: notifications
@@ -192,6 +194,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   /** Whose data is on screen, the signed-in person, and whether it's the saved copy (read in callbacks). */
   const showing = useRef<string | null>(null);
   const currentUser = useRef<string | null>(null);
+  const authGeneration = useRef(0); // Invalidates awaited actions, including A → B → A switches.
   const charitySource = useRef({ data: EMPTY_DATA, owner: null as string | null, generation: 0 });
   const assetTrust = useRef({ valid: false, token: null as string | null });
   const [assetSource] = useState(() => ({ ...createAssetSource(),
@@ -203,10 +206,26 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
     source: () => charitySource.current.generation,
     owner: () => currentUser.current, session: () => accountAuthStorage().sessionIdentity.revision(), newId: randomUUID,
   }));
+  const [knowledgeShelfSource] = useState(() => createLiveKnowledge({
+    url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, owner: charityRuntime.owner,
+    generation: charityRuntime.session, trusted: assetSource.trusted, token: assetSource.token,
+    modeCurrent: () => appMode.liveDataOn(), identity: accountAuthStorage().sessionIdentity,
+    getSession: () => supabase().auth.getSession(),
+  }));
+  useLayoutEffect(() => {
+    const stopActivity = connectKnowledgeActivity(knowledgeShelfSource, {
+      currentState: AppState.currentState ?? null,
+      addEventListener: (event, listener) => AppState.addEventListener(event, listener),
+    });
+    const stopAuth = accountAuthStorage().sessionIdentity.subscribe(knowledgeShelfSource.retire);
+    const stopMode = appMode.onSwitch(knowledgeShelfSource.retire);
+    return () => { stopMode(); stopAuth(); stopActivity(); };
+  }, [knowledgeShelfSource]);
   // Publish owner and recipient access before React can batch accepted directory changes.
   // The two functional updates below affect only document bodies or notification preferences.
   const setData = useCallback((next: React.SetStateAction<ClubData>, uid = currentUser.current) => {
     if (typeof next !== 'function') {
+      knowledgeShelfSource.retire();
       assetSource.publish(next);
       continuityChanges.publish();
       albumContent.publish(next);
@@ -214,8 +233,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       homeSafe.publishDirectory(next.members, uid);
     }
     setRaw(next);
-  }, [albumContent, homeSafe, continuityChanges, assetSource]);
-  const authGeneration = useRef(0); // Invalidates awaited document actions, including A → B → A switches.
+  }, [albumContent, homeSafe, continuityChanges, assetSource, knowledgeShelfSource]);
   const onSavedCopy = useRef(false);
   const knownPrefs = useRef<NotificationPrefs | null | undefined>(undefined); // Lane E: notifications
   const showSaved = useCallback((uid: string, saved: { data: ClubData; savedAt: string }) => {
@@ -292,10 +310,11 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       }
       assetTrust.current.valid = false;
       assetSource.retire();
+      knowledgeShelfSource.retire();
       setLoadError(friendlyError(e as { message?: string }).message);
       return false;
     }
-  }, [showSaved, setData, reminderDirectory, assetSource]);
+  }, [showSaved, setData, reminderDirectory, assetSource, knowledgeShelfSource]);
 
   // Follow the sign-in state, and load whatever this person is allowed to see.
   useEffect(() => {
@@ -347,7 +366,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       if (event !== 'INITIAL_SESSION' || initialRevision === storage.sessionIdentity.revision()) {
         const token = session?.access_token ?? null;
-        if (assetTrust.current.token !== token) { assetTrust.current.token = token; assetSource.retire(); }
+        if (assetTrust.current.token !== token) { assetTrust.current.token = token; assetSource.retire(); knowledgeShelfSource.retire(); }
         storage.observeAuthSession(session);
       }
       homeSafe.session(session?.user.id ?? null);
@@ -380,7 +399,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
       authGeneration.current++;
       sub.subscription.unsubscribe();
     };
-  }, [reload, showSaved, forget, homeSafe, assetSource]);
+  }, [reload, showSaved, forget, homeSafe, assetSource, knowledgeShelfSource]);
 
   // Acting roles: a stint of the viewer's that has ended since the rows on screen were loaded (at
   // midnight with the app open, or before a copy saved on the phone was opened) changes what they may
@@ -446,6 +465,7 @@ export function LiveClubProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value: ClubContextValue = {
+    knowledgeShelfSource,
     mode: 'live',
     isDemo: false,
     loading: !started || view === 'loading',

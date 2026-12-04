@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { createDemoKnowledge } from '../knowledgeShelf/demo';
+import { DemoBlockContext } from '../chat/demoBlockContext';
+import { SocialContext, type SocialContextValue } from '../social/socialContext';
 import { test } from 'node:test';
 import React from 'react';
 import ts from 'typescript';
@@ -19,6 +22,10 @@ const now='2026-12-03T00:00:00Z';
 function fixture(){
   let data=buildDemoData(new Date(now));data={...data,members:data.members.map(m=>({...m,postingRulesAcceptedOn:'2026-12-03'}))};let me=data.members.find(m=>m.id==='m-spanner')!;let blocks:any[]=[];
   const lifetime = createDemoHomeSafeLifetime(me, data.members);
+  const {source: knowledgeShelfSource} = createDemoKnowledge({
+    owner: () => me.id, generation: lifetime.identityRevision, modeCurrent: () => true,
+    read: () => data, now: () => now, newId: randomUUID, commitDocument: next => { data = next; },
+  });
   const actor = (id: string) => {
     me = data.members.find(member => member.id === id)!;
     lifetime.select(id);
@@ -30,35 +37,37 @@ function fixture(){
     DemoGalleryModerationContext:{Provider:'gallery'},
     useGalleryRemovalCapability:(_owner:unknown,api:unknown,begin:unknown)=>({...api as object,begin,resume:()=>null})};
   const source=readFileSync(new URL('../social/DemoSocialProvider.tsx',import.meta.url),'utf8');const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
-  function mount(){let index=0;const slots:any[]=[];const cleanups:(()=>void)[]=[];let lastValue:any;const hooks={
-    useState(initial:any){const i=index++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],(v:any)=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
-    useRef(v:any){return hooks.useState(()=>({current:v}))[0];},useLayoutEffect(fn:any){fn();},useCallback:(fn:any)=>fn,useContext:()=>blocks,
-    useEffect(fn:any){const i=index++;if(!(i in slots)){slots[i]=true;const cleanup=fn();if(cleanup)cleanups.push(cleanup);}},
-    useSyncExternalStore(subscribe:(fn:()=>void)=>()=>void,read:()=>unknown){
-      const i=index++;
-      if(!(i in slots)){
-        slots[i]=read();
-        cleanups.push(subscribe(()=>{const next=read();if(!Object.is(slots[i],next)){slots[i]=next;render();}}));
-      }
-      return slots[i];
-    },
-    createElement:(_type:any,props:any,...children:any[])=>props?.value?.reportContent?props.value:children[0],
-  };const real=createRequire(new URL('../social/DemoSocialProvider.tsx',import.meta.url));const exports:any={};
-  new Function('require','exports',compiled)((name:string)=>name==='react'?{...hooks,default:hooks}:name==='../clubContext'?{useClub:()=>({me,data,today:'2026-12-03'})}:
-    name==='../reviewMode'?{demoSession:{now:()=>new Date(now)}}:name==='../chat/ChatProvider'?{useChat:()=>({blocks})}:
-    name==='../chat/demoMedia'?{DEMO_MEDIA:{}}:name==='../chat/demoBlockContext'?{DemoBlockContext:'blocks'}:
-    name==='../lending/LendingHub'?{useLendingHub:()=>hub,DemoLendingReportsContext:{Provider:'reports'}}:
-    name==='../lostPropertyHub'?{useLostPropertyHub:()=>lostProperty}:
-    name==='../galleryRemovalContext'?galleryContext:
-    name==='./socialContext'?{SocialContext:{Provider:'social'}}:real(name),exports);
-    function render(){index=0;lastValue=exports.DemoSocialProvider({children:null,submissions:{pending:()=>null}});return lastValue;}
-    return Object.assign(render,{published:()=>lastValue,unmount:()=>{cleanups.forEach(fn=>fn());}});
-  }
-  function mountChat() {
+  function socialContainer() {
     const win = { HTMLIFrameElement: class {} };
     const doc = Object.assign(new EventTarget(), { nodeType: 9, defaultView: win, activeElement: null });
     const container = Object.assign(new EventTarget(), { ownerDocument: doc, nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml' });
     Object.assign(doc, { documentElement: container }); Object.assign(globalThis, { window: win });
+    return container;
+  }
+  function mount() {
+    const real = createRequire(new URL('../social/DemoSocialProvider.tsx',import.meta.url));
+    const exports: { DemoSocialProvider?: React.ComponentType<React.PropsWithChildren<{submissions: unknown}>> } = {};
+    const dependencies: Record<string, unknown> = {
+      react: { ...React, default: React },
+      '../clubContext': { useClub: () => ({ me, data, today: '2026-12-03', knowledgeShelfSource }) },
+      '../reviewMode': { demoSession: { now: () => new Date(now) } },
+      '../chat/ChatProvider': { useChat: () => ({ blocks }) }, '../chat/demoMedia': { DEMO_MEDIA: {} },
+      '../lending/LendingHub': { useLendingHub: () => hub, DemoLendingReportsContext: React.createContext([]) },
+      '../lostPropertyHub': { useLostPropertyHub: () => lostProperty }, '../galleryRemovalContext': galleryContext,
+    };
+    new Function('require','exports',compiled)((name:string)=>Object.hasOwn(dependencies,name)?dependencies[name]:real(name),exports);
+    const { flushSync } = real('react-dom'), root = real('react-dom/client').createRoot(socialContainer());
+    let published!: SocialContextValue;
+    function Probe() { const value = React.useContext(SocialContext)!; React.useLayoutEffect(() => { published = value; }); return null; }
+    function render() {
+      flushSync(() => root.render(React.createElement(DemoBlockContext.Provider, { value: blocks },
+        React.createElement(exports.DemoSocialProvider!, { submissions: {pending:()=>null} }, React.createElement(Probe)))));
+      return published;
+    }
+    return Object.assign(render, { published() { flushSync(()=>{}); return published; }, unmount() { flushSync(()=>root.unmount()); } });
+  }
+  function mountChat() {
+    const container = socialContainer();
     const accepted = createDemoGuestPassSource(data), album = createAlbumExportLocalContent(data);
     const ChatContext = React.createContext<ChatContextValue | null>(null);
     let published!: ChatContextValue;

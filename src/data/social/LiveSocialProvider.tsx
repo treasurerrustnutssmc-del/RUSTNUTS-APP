@@ -109,7 +109,7 @@ import {
   type OtherClubRow,
 } from './liveSocial';
 import { SocialContext, type SocialContextValue } from './socialContext';
-import { reportContentProblem, type ContentReport, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
+import { reportContentProblem, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
 import { findReportTarget } from './demoSocialActions';
 import { helpPostFromRow, helpPostPageFromJson, helpPostQueryArgs, helpPostSaveArgs, helpPostStatusArgs } from './helpPostsApi';
 import { reportLendingLive } from '../lending/lendingReports';
@@ -119,16 +119,7 @@ import { useLostPropertyHub } from '../lostPropertyHub';
 import { reportLostPropertyLive } from '../lostPropertyReports';
 import { myRideJobsTransport } from '../myRideJobsLive';
 import { useChat } from '../chat/chatContext';
-
-/** A content report as content_reports() hands it over. */
-interface ContentReportJson {
-  id: string; kind: ReportKind; target_id: string; author_id: string | null; reporter_id: string; reason: string | null;
-  snapshot: string; created_at: string;
-}
-const toContentReport = (r: ContentReportJson): ContentReport => ({
-  id: r.id, kind: r.kind, targetId: r.target_id, authorId: r.author_id ?? '', reporterId: r.reporter_id, reason: r.reason,
-  snapshot: r.snapshot, createdAt: r.created_at, resolvedAt: null, resolvedBy: null, outcome: null,
-});
+import { useKnowledgeBinding } from '../knowledgeShelf/controller';
 
 // The social tables and actions aren't in the generated types, so they go through an untyped client.
 const db = () => supabase() as unknown as SupabaseClient;
@@ -156,7 +147,9 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
   const chat = useChat();
   const lending = useLendingHub();
   const lostProperty = useLostPropertyHub();
-  const { me, data: club, today } = useClub();
+  const { me, data: club, today, knowledgeShelfSource } = useClub();
+  const knowledgeShelf = useKnowledgeBinding(knowledgeShelfSource, undefined, JSON.stringify(chat.blocks));
+  const contentReportQueue = () => knowledgeShelf.begin(() => true).readKnowledgeQueue();
   const [ready, setReady] = useState(false);
   const [helpPostsRevision, setHelpPostsRevision] = useState(0);
   const [plansRevision, setPlansRevision] = useState(0);
@@ -358,6 +351,7 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
   }, [load]);
 
   const value: SocialContextValue = {
+    knowledgeShelf, contentReportQueue,
     archive:{revision:archiveRevision,begin(screenGuard){
       if(!me || memberProblem(me))throw new ArchiveRefused();
       const captured=archiveLifetime.capture(archiveProjection),owned=storage.capture(),sdk=db();
@@ -620,13 +614,7 @@ export function LiveSocialProvider({ children, submissions }: { children: React.
       await call('report_content', { p_kind: kind, p_target: targetId, p_reason: reason });
       await loadMyReports();
     },
-    contentReports: async () => {
-      if (!approved) return [];
-      const current = planOwner();
-      const rows = await planCall('content_reports', {}, current);
-      if (!current()) throw new Error('Your account changed. Open the reports again.');
-      return ((rows ?? []) as ContentReportJson[]).map(toContentReport);
-    },
+    contentReports: async () => (await contentReportQueue()).ordinary,
     resolveContentReport: async (id, remove) => {
       const current=planOwner();await planCall('resolve_content_report', { p_report: id, p_remove: remove },current);
       if(!current())throw new Error('Your account changed. Open the reports again.');

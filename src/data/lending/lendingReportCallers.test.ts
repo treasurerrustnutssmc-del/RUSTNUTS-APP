@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { createDemoKnowledge } from '../knowledgeShelf/demo';
 import { createRequire } from 'node:module';
 import React from 'react';
 import { buildDemoData } from '../demoData';
@@ -29,9 +30,14 @@ test('mounted demo moderation timestamps a reservation cancellation after creati
   const resolvedAt='2026-12-04T13:00:00.100Z';
   let wall=createdAt;
   const club=buildDemoData(seed);
-  const data={...club,members:club.members.map(m=>({...m,postingRulesAcceptedOn:'2026-12-03'}))};
+  let data: typeof club={...club,members:club.members.map(m=>({...m,postingRulesAcceptedOn:'2026-12-03'}))};
   const member=(id:string)=>data.members.find(m=>m.id===id)!;
   let me=member('m-spanner');
+  let generation = 0;
+  function selectMember(id:string) {
+    if (id !== me.id) generation++;
+    me = member(id);
+  }
   const lostProperty=createLostPropertyHub(()=>seed);
   const gallery=createGalleryRemovalHub();
   const demoSession={now:()=>seed};
@@ -55,8 +61,13 @@ test('mounted demo moderation timestamps a reservation cancellation after creati
   const lending=load<typeof import('./LendingHub')>('./LendingHub.tsx',{
     'expo-crypto':crypto,'../reviewMode':{demoSession},
   },WallClock);
+  const {source: knowledgeShelfSource} = createDemoKnowledge({
+    owner: () => me.id, generation: () => generation, modeCurrent: () => true,
+    read: () => data, now: () => seed.toISOString(), newId: randomUUID,
+    commitDocument: next => { data = next; },
+  });
   const {DemoSocialProvider}=load<typeof import('../social/DemoSocialProvider')>('../social/DemoSocialProvider.tsx',{
-    '../clubContext':{useClub:()=>({me,data,today:'2026-12-03'})},
+    '../clubContext':{useClub:()=>({me,data,today:'2026-12-03',knowledgeShelfSource})},
     '../chat/ChatProvider':{useChat:()=>({blocks:[]})},
     '../chat/demoMedia':{DEMO_MEDIA:{}},
     '../lending/LendingHub':lending,
@@ -101,7 +112,7 @@ test('mounted demo moderation timestamps a reservation cancellation after creati
     assert.equal(hub.state.loans[0].createdAt,createdAt);
     await social.reportContent('lending_item',itemId,'Check this listing');
 
-    me=member('m-rusty');
+    selectMember('m-rusty');
     render();
     const report=(await social.contentReports()).find(r=>r.targetId===itemId);
     assert.ok(report);
@@ -116,7 +127,7 @@ test('mounted demo moderation timestamps a reservation cancellation after creati
     assert.equal(hub.demoReports().find(r=>r.id===report.id)?.resolvedAt,resolvedAt);
     assert.equal(hub.demoReports().find(r=>r.id===report.id)?.outcome,'removed');
 
-    me=member('m-spanner');
+    selectMember('m-spanner');
     render();
     context();
     const privateRecord=hub.store.listMyReservations({scope:'history'}).items[0];

@@ -50,6 +50,8 @@ export interface ContentReport {
   outcome: 'removed' | 'dismissed' | null;
 }
 
+export type BoardReportRow = ContentReport | import('./knowledgeShelf').KnowledgeReportSummary;
+
 /** Something the member has reported that the board hasn't dealt with yet (hidden from them). */
 export interface OpenReportRef {
   /** A chat message, or one of the content kinds. */

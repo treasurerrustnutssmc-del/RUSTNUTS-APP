@@ -18,6 +18,8 @@ import type { PlanAnswer, PlanInput, PlanPage, PlanQuery, PlanView } from '../..
 import type { PlanSubmission } from './informalPlansApi';
 
 export interface SocialContextValue {
+  knowledgeShelf: import('../knowledgeShelf/controller').KnowledgeShelf;
+  contentReportQueue(): Promise<import('../../domain/knowledgeShelf').KnowledgeQueue<ContentReport>>;
   /** False until the first load arrives. */
   ready: boolean;
   plansRevision: number;

@@ -9,6 +9,7 @@ import { buildDemoData } from '../data/demoData';
 import { createDemoGuestPassSource, DemoGuestPassSource } from '../data/demoGuestPassSource';
 import { createGuardedAuthStorage } from '../data/guardedAuthStorage';
 import { createClubCache } from '../data/offlineCache';
+import { createAppMode } from '../data/appMode';
 import { friendlyError } from '../data/friendlyError';
 import { createDemoHomeSafeLifetime, createLiveHomeSafeLifetime, DemoHomeSafeLifetime, LiveHomeSafeLifetime } from '../data/homeSafeLifetime';
 import { createMaintenanceExportNativeTransport } from '../data/maintenanceExportNativeTransport';
@@ -379,7 +380,9 @@ test('offline startup restores ordinary Board navigation for the saved owner wit
     },
   } }) });
   substitute('../data/liveData', { loadClub: unexpected });
-  substitute('../data/reviewMode', { demoSession: { now: () => new Date(now) }, liveDataOn: () => true });
+  const appMode = createAppMode(disk, true);
+  await appMode.load();
+  substitute('../data/reviewMode', { appMode, demoSession: { now: () => new Date(now) }, liveDataOn: appMode.liveDataOn });
   for (const path of ['reportPdfFile', 'chat/media', 'guestCharityApi', 'pushDevice']) substitute('../data/' + path, {});
   const { LiveClubProvider }: typeof import('../data/LiveClubProvider') = require('../data/LiveClubProvider');
   const { LendingHubProvider }: typeof import('../data/lending/LendingHub') = require('../data/lending/LendingHub');

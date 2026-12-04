@@ -50,6 +50,10 @@ import { createHubBedWaitlistDemoStore } from './hubBedWaitlistDemo';
 import { HubBedWaitlistDemoContext } from './hubBedWaitlistDemoContext';
 import { createOfficerPractice, OfficerPracticeContext } from './officerPractice';
 
+import { AppState } from 'react-native';
+import { createDemoKnowledge } from './knowledgeShelf/demo';
+import { connectKnowledgeActivity } from './knowledgeShelf/controller';
+
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const lending = useLendingHub();
   const assets = useClubAssetsHub();
@@ -114,6 +118,24 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     return () => { offSource(); offErase(); };
   }, [guestPassSource, homeSafe, waitlist]);
   const mounted = useRef(false);
+  const [knowledgeStore] = useState(() => createDemoKnowledge({
+    owner: homeSafe.selectedPersonaId, generation: () => charitySession.generation,
+    modeCurrent: () => mounted.current && !charitySession.ended && appMode.reviewing() === reviewing,
+    read: guestPassSource.read, now: () => demoSession.now().toISOString(), newId: Crypto.randomUUID,
+    commitDocument: next => setData(next),
+  }));
+  useLayoutEffect(() => {
+    const {source} = knowledgeStore;
+    const stopActivity = connectKnowledgeActivity(source, {
+      currentState: AppState.currentState ?? null,
+      addEventListener: (event, listener) => AppState.addEventListener(event, listener),
+    });
+    const stopSource = guestPassSource.subscribe(source.retire);
+    const stopIdentity = homeSafe.subscribeIdentity(source.retire);
+    const stopErase = homeSafe.onErase(knowledgeStore.eraseAccount);
+    const stopMode = appMode.onSwitch(source.retire);
+    return () => { stopMode(); stopErase(); stopIdentity(); stopSource(); stopActivity(); };
+  }, [guestPassSource, homeSafe, knowledgeStore]);
   const [practice] = useState(() => createOfficerPractice({
     read: guestPassSource.read, commit: next => setData(next), discard: guestPassSource.publish,
     now: () => new Date().toISOString(), selected: homeSafe.selectedPersonaId, capturePersona: homeSafe.capturePersona,
@@ -187,6 +209,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {}, []);
 
   const value: ClubContextValue = {
+    knowledgeShelfSource: knowledgeStore.source,
     mode: 'demo',
     isDemo: true,
     loading: false,

@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import React from 'react';
+import {randomUUID} from 'node:crypto';
+import { createDemoKnowledge } from './knowledgeShelf/demo';
+import { DemoBlockContext } from './chat/demoBlockContext';
+import { SocialContext, type SocialContextValue } from './social/socialContext';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import ts from 'typescript';
@@ -32,27 +37,38 @@ function demoFixture(){
   const lending=createLendingHubState({now:()=>now,newId:()=> 'new-report',sha256:async value=>value});
   const notice={id:'notice',rideId:data.rides[0].id,ownerId:'m-torque',kind:'found' as const,description:'One glove',state:'open' as const,revision:1,createdAt:now,updatedAt:now,takenDownAt:null};
   lostProperty.state.notices.push(notice);
-  function mount(){
-    let index=0;const slots:any[]=[];const cleanups:(()=>void)[]=[];
-    const hooks={
-      useState(initial:any){const i=index++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],(value:any)=>{slots[i]=typeof value==='function'?value(slots[i]):value;}];},
-      useRef:(value:any)=>hooks.useState(()=>({current:value}))[0],useLayoutEffect:(fn:any)=>fn(),useCallback:(fn:any)=>fn,useContext:()=>blocks,
-      useEffect(fn:any){const i=index++;if(!(i in slots)){slots[i]=true;const cleanup=fn();if(cleanup)cleanups.push(cleanup);}},
-      useSyncExternalStore:(_subscribe:any,read:any)=>read(),
-      createElement:(_type:any,props:any,...children:any[])=>props?.value?.reportContent?props.value:children[0],
-    };
-    const file=new URL('./social/DemoSocialProvider.tsx',import.meta.url);const real=createRequire(file);const exports:any={};
-    const dependencies:Record<string,unknown>={react:{...hooks,default:hooks},'../clubContext':{useClub:()=>({me,data,today:'2026-12-03'})},
-      '../reviewMode':{demoSession:{now:()=>instant}},'../chat/ChatProvider':{useChat:()=>({blocks})},'../chat/demoMedia':{DEMO_MEDIA:{}},
-      '../chat/demoBlockContext':{DemoBlockContext:'blocks'},'../lending/LendingHub':{useLendingHub:()=>lending,DemoLendingReportsContext:{Provider:'reports'}},
+  let personaGeneration = 0;
+  const {source: knowledgeShelfSource} = createDemoKnowledge({
+    owner: () => me.id, generation: () => personaGeneration, modeCurrent: () => true,
+    read: () => data, now: () => now, newId: randomUUID, commitDocument: next => { data = next; },
+  });
+  function mount() {
+    const win = { HTMLIFrameElement: class {} };
+    const doc = Object.assign(new EventTarget(), { nodeType: 9, defaultView: win, activeElement: null });
+    const container = Object.assign(new EventTarget(), { ownerDocument: doc, nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml' });
+    Object.assign(doc, { documentElement: container }); Object.assign(globalThis, { window: win });
+    const file = new URL('./social/DemoSocialProvider.tsx',import.meta.url), real = createRequire(file);
+    const exports: { DemoSocialProvider?: React.ComponentType<React.PropsWithChildren<{submissions: unknown}>> } = {};
+    const dependencies: Record<string,unknown> = {
+      react: { ...React, default: React }, '../clubContext': {useClub:()=>({me,data,today:'2026-12-03',knowledgeShelfSource})},
+      '../reviewMode':{demoSession:{now:()=>instant}}, '../chat/ChatProvider':{useChat:()=>({blocks})}, '../chat/demoMedia':{DEMO_MEDIA:{}},
+      '../lending/LendingHub':{useLendingHub:()=>lending,DemoLendingReportsContext:React.createContext([])},
       '../lostPropertyHub':{useLostPropertyHub:()=>lostProperty},
       '../galleryRemovalContext':{useGalleryRemovalHub:()=>({reports:galleryReports}),useDemoReportRevision:()=>0,DemoGalleryModerationContext:{}},
-      './socialContext':{SocialContext:{Provider:'social'}}};
+    };
     const compiled=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
-    new Function('require','exports',compiled)((name:string)=>dependencies[name]??real(name),exports);
-    return {render(){index=0;return exports.DemoSocialProvider({children:null,submissions:{pending:()=>null}});},unmount(){cleanups.forEach(fn=>fn());}};
+    new Function('require','exports',compiled)((name:string)=>Object.hasOwn(dependencies,name)?dependencies[name]:real(name),exports);
+    const {flushSync}=real('react-dom'),root=real('react-dom/client').createRoot(container);
+    let published!: SocialContextValue;
+    function Probe(){const value=React.useContext(SocialContext)!;React.useLayoutEffect(()=>{published=value;});return null;}
+    function render(){
+      flushSync(()=>root.render(React.createElement(DemoBlockContext.Provider,{value:blocks},
+        React.createElement(exports.DemoSocialProvider!,{submissions:{pending:()=>null}},React.createElement(Probe)))));
+      return published;
+    }
+    return {render,unmount(){flushSync(()=>root.unmount());}};
   }
-  return {lostProperty,lending,notice,mount,actor(id:string){me=data.members.find(m=>m.id===id)!;},replace(){me={...me};},block(){blocks=[{blockerId:'m-torque',blockedId:'m-spanner'}];},revokeBoard(){data={...data,positions:[]};}};
+  return {lostProperty,lending,notice,mount,actor(id:string){if(id!==me.id)personaGeneration++;me=data.members.find(m=>m.id===id)!;},replace(){me={...me};},block(){blocks=[{blockerId:'m-torque',blockedId:'m-spanner'}];},revokeBoard(){data={...data,positions:[]};}};
 }
 test('actual demo report merges into existing member and board queues and survives social remount',async()=>{
   const h=demoFixture();const first=h.mount();await first.render().reportContent('lost_property','notice','Check this');
