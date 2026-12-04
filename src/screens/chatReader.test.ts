@@ -58,7 +58,7 @@ test('the reader says what is on screen, in the same words the bubble shows', ()
   const msg = message();
   const spoken = block(msg, 'const spoken = ', ';\n');
   assert.match(spoken, /ios\s*\?\s*messageSpoken\(/, 'built only on iPhone');
-  assert.match(spoken, /author: showAuthor && !nameLinks \? authorSpoken\(author, data\) : undefined/, 'the name only when it is no button of its own');
+  assert.match(spoken, /author: showAuthor && !nameLinks \? authorSpoken\(author, data, chatMemberName\(author\)\) : undefined/, 'the same chat name, only when it is no button of its own');
   assert.match(spoken, /quote: m\.replyToId \? \{ name: replied \? nameOf\(replied\.authorId\) : '', words: quoteWords\(replied\) \} : undefined/);
   assert.match(spoken, /media: m\.media/);
   assert.match(spoken, /body: m\.body/);

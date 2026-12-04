@@ -10,6 +10,8 @@ import { APP_LINK_HOST, APP_LINK_PATH } from './domain/appLinks';
 const expo = JSON.parse(readFileSync(join(__dirname, '../app.json'), 'utf8')).expo;
 const eas = JSON.parse(readFileSync(join(__dirname, '../eas.json'), 'utf8'));
 const pkg = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8'));
+// Windows Python installers expose python; python3 may be only a Microsoft Store alias.
+const python = process.platform === 'win32' ? 'python' : 'python3';
 
 type PluginEntry = string | [string, Record<string, unknown>?];
 const plugins: PluginEntry[] = expo.plugins;
@@ -192,7 +194,7 @@ test('the key secret is turned back into a clean .p8 however it was pasted, and 
   const dir = mkdtempSync(join(tmpdir(), 'asc-'));
   const write = (value: string) => {
     const out = join(dir, 'AuthKey.p8');
-    const r = spawnSync('python3', [script, out], { env: { ...process.env, ASC_API_KEY_P8: value }, encoding: 'utf8' });
+    const r = spawnSync(python, [script, out], { env: { ...process.env, ASC_API_KEY_P8: value }, encoding: 'utf8' });
     return { ...r, out };
   };
   for (const pasted of [
@@ -219,17 +221,27 @@ test('the TestFlight upload stops with a clear message until the App Store Conne
   assert.match(wf, /ascAppId/);
 });
 
-test('the TestFlight upload sends one finished store build, by its id, after checking its privacy manifests', () => {
+test('selected iOS submission metadata and CLI fixtures pass in the regular app suite', () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT; // A child test runner must not inherit the parent worker marker.
+  const result = spawnSync(process.execPath, ['--test', join(__dirname, '../.github/scripts/select-ios-submission-build.test.mjs')], { encoding: 'utf8', env });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const executed = Number(result.stdout.match(/\btests (\d+)/)?.[1]);
+  assert.ok(executed >= 24, 'the nested runner actually executes the metadata and CLI fixtures');
+});
+
+test('the TestFlight upload uses a selected build from the exact checkout after privacy checks', () => {
   const wf = readFileSync(join(__dirname, '../.github/workflows/store-build.yml'), 'utf8');
-  // --latest can pick a build that is still running; a finished one is picked and sent by id instead.
-  assert.match(wf, /eas build:list[^\n]*--status finished/);
-  assert.match(wf, /eas build:list[^\n]*--build-profile production/, 'never an ios-simulator build');
-  assert.match(wf, /eas submit[^\n]*--id "\$BUILD_ID"/);
-  assert.doesNotMatch(wf, /eas submit[^\n]*--latest/);
-  assert.match(wf, /eas build:list[^\n]*--platform ios/);
+  assert.match(wf, /ios_build_id/, 'the operator chooses a concrete build');
+  assert.match(wf, /select-ios-submission-build\.mjs --check-id "\$SELECTED_BUILD_ID"/);
+  assert.match(wf, /eas build:view "\$SELECTED_BUILD_ID" --json/);
+  assert.match(wf, /git rev-parse HEAD/, 'compare with the actual workflow checkout');
+  assert.match(wf, /select-ios-submission-build\.mjs/);
+  assert.doesNotMatch(wf, /eas build:list|eas submit[^\n]*--latest/, 'no newest-build fallback');
+  const validate = wf.indexOf('ios-selected.json');
   const check = wf.indexOf('check-ipa-privacy.py');
-  assert.ok(check > 0 && check < wf.search(/eas submit[^\n]*--id/), 'the check runs before the upload');
-  assert.match(wf, /newer iPhone build is still building/, 'never sends an older build while a newer one is building');
+  const submit = wf.search(/eas submit[^\n]*--id "\$BUILD_ID"/);
+  assert.ok(validate > 0 && validate < check && check < submit, 'validate selection, check the artifact, then upload that ID');
 });
 
 test('an ipa missing a privacy manifest App Store Connect asks for is stopped before upload', () => {
@@ -240,14 +252,14 @@ test('an ipa missing a privacy manifest App Store Connect asks for is stopped be
   const ipa = (files: string[]) => {
     const out = join(dir, `t${n++}.ipa`);
     const make = spawnSync(
-      'python3',
+      python,
       ['-c', 'import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1],"w") as z:\n  [z.writestr(f,"x") for f in sys.argv[2:]]', out, ...files],
       { encoding: 'utf8' },
     );
     assert.equal(make.status, 0, make.stderr);
     return out;
   };
-  const check = (path: string) => spawnSync('python3', [script, path], { encoding: 'utf8' });
+  const check = (path: string) => spawnSync(python, [script, path], { encoding: 'utf8' });
   const app = 'Payload/Rustnuts.app/';
   const good = [
     `${app}Rustnuts`,
@@ -369,6 +381,8 @@ test('the app privacy manifest declares every data type on the App Store privacy
   // Club-chat photos the crew puts on the public website count as the developer's own marketing.
   const purposes: Record<string, string[]> = {
     [`${p}PhotosorVideos`]: [`${purpose}AppFunctionality`, `${purpose}DeveloperAdvertising`],
+    [`${p}ProductInteraction`]: [`${purpose}AppFunctionality`, `${purpose}Analytics`],
+    [`${p}OtherDiagnosticData`]: [`${purpose}AppFunctionality`, `${purpose}Analytics`],
   };
   assert.deepEqual(collected.map((c) => c.NSPrivacyCollectedDataType).sort(), Object.keys(linked).sort());
   for (const c of collected) {

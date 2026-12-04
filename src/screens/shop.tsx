@@ -13,7 +13,7 @@ import { formatCents, parseDollars } from '../domain/fees';
 import { melbourneDate } from '../domain/rides';
 import {
   STATES, STATUS_LABEL, cartSubtotal, designProblem, handedOverStatus, memberStatusLine, orderTotalCents, orderableDesigns, runsShop, seesShopOrder, shippingCents,
-  shopOrderRef, signedInProblem, type DeliveryInput,
+  shopOrderRef, signedInProblem, isShopOrderArchived, routineShopOrders, type DeliveryInput,
 } from '../domain/shop';
 import { keepsBooks } from '../domain/ledger';
 import { seesShopAdmin, shopQueues } from '../domain/shopAdmin';
@@ -42,7 +42,7 @@ export const lineOptions = (l: Pick<ShopOrderLine, 'size' | 'colour' | 'qty'>): 
   [l.size, l.colour, `×${l.qty}`].filter((x): x is string => !!x).join(' · ');
 
 const myShopOrders = (me: { id: string }, data: ClubData): ShopOrder[] =>
-  (data.shopOrders ?? []).filter((o) => o.memberId === me.id).sort((a, b) => b.orderedAt.localeCompare(a.orderedAt));
+  routineShopOrders(data.shopOrders ?? []).filter((o) => o.memberId === me.id).sort((a, b) => b.orderedAt.localeCompare(a.orderedAt));
 
 // ---------------------------------------------------------------------------
 // On the Merch tab
@@ -442,7 +442,7 @@ function HowToPayShop({ order }: { order: ShopOrder }) {
 }
 
 export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
-  const { me, data, today, cancelShopOrder, payShopOrder, handOverShopOrder, markShopOrderAtSupplier, resendShopOrder, refresh } = useClub();
+  const { me, data, today, cancelShopOrder, setShopOrderArchived, payShopOrder, handOverShopOrder, markShopOrderAtSupplier, resendShopOrder, refresh } = useClub();
   const order = (data.shopOrders ?? []).find((o) => o.id === route.params.orderId && seesShopOrder(me, o, data));
   // Opened from a "New shop order" alert, the order is newer than what the app loaded: fetch it once.
   const [looking, setLooking] = useState(!order);
@@ -475,6 +475,7 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
   const failed = msg?.tone === 'danger' ? msg.text : null;
   const fail = (key: string) => (last === key ? failed : null);
   const runs = runsShop(me, data);
+  const archived = isShopOrderArchived(order);
   const keeper = keepsBooks(me, null, data.positions);
   const canCancel = (mine && (order.status === 'held' || order.status === 'sent')) || (runs && !mine && (order.status === 'held' || order.status === 'sent'));
   const cents = parseDollars(amount);
@@ -546,6 +547,38 @@ export function ShopOrderScreen({ route }: RootScreen<'ShopOrder'>) {
       </Card>
 
       {mine && order.status === 'sent' ? <HowToPayShop order={order} /> : null}
+
+      {archived ? (
+        <Notice tone="info" title="Archived cancelled order">
+          Hidden from routine order lists. Its history is kept; the shop can restore it.
+        </Notice>
+      ) : null}
+      {runs && order.status === 'cancelled' ? (
+        <Stack gap={space.sm}>
+          {archived ? (
+            <ActionWithReason
+              label="Restore to order list"
+              icon="refresh-outline"
+              busy={busy === 'archive'}
+              reason={fail('archive')}
+              onPress={() => run('archive', () => setShopOrderArchived(order.id, false), 'Restored to the order list. It remains cancelled.')}
+            />
+          ) : (
+            <>
+              <ConfirmButton
+                label="Archive cancelled order"
+                icon="archive-outline"
+                kind="secondary"
+                confirmLabel="Yes, archive it"
+                confirmNote="Hides this cancelled order from routine lists. Its history stays, and you can restore it under Archived cancelled orders."
+                onConfirm={() => run('archive', () => setShopOrderArchived(order.id, true), 'Archived. Its history is kept and you can restore it here.')}
+              />
+              {busy === 'archive' ? <Small>Archiving…</Small> : null}
+              {fail('archive') ? <Notice tone="danger">{fail('archive')}</Notice> : null}
+            </>
+          )}
+        </Stack>
+      ) : null}
 
       {order.status === 'held' && runs ? (
         <>

@@ -3,15 +3,20 @@
 // message without a round trip. New and changed messages arrive through Realtime.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { addProblem as galleryAddProblem, GALLERY_FOLDER } from '../../domain/gallery';
-import { chatTitle, EDIT_TOO_LATE, editProblem, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
+import { chatTitle, EDIT_TOO_LATE, editProblem, memberProblem, postProblem, withParent, type Block, type Conversation, type Message } from '../../domain/chat';
 import { cleanAnswers, endPollProblem, startPollProblem, voteProblem } from '../../domain/chatPolls';
 import { NotAllowedError, useClub } from '../clubContext';
-import { friendlyError, supabase } from '../supabase';
+import { appMode } from '../reviewMode';
+import { createHomeSafeLiveApi } from '../homeSafeLive';
+import { assertHomeSafeCurrent, LiveHomeSafeLifetime, type HomeSafeCapability } from '../homeSafeLifetime';
+import type { HomeSafeGuard } from './homeSafeApi';
+import { accountAuthStorage, friendlyError, supabase } from '../supabase';
 import {
   ChatContext,
+  receiptChatMember,
   type Attachment,
   type ChatContextValue,
   type ChatSummary,
@@ -19,7 +24,10 @@ import {
   type MediaSource,
 } from './chatContext';
 import { sortSummaries, withoutBlocked } from './chatList';
+import { photoPageRequest } from './photoCursor';
+import { createGallerySearchApi } from './gallerySearchApi';
 import {
+  MESSAGE_FIELDS, POLL_FIELDS,
   goneMedia,
   mergeMessages,
   toConversation,
@@ -41,13 +49,25 @@ import {
 } from './liveChat';
 import type { SeenRead } from '../../domain/chatSeen';
 import { prepareUpload, prepareVoiceUpload, type Upload } from './media';
+import { galleryOwnerAction } from './galleryOwnerAction';
+import { galleryTransport } from './galleryTransport';
+import { beginLiveAlbumExport, beginLiveArchivePhotos, type LiveOptions } from './albumExportLive';
+import { useAlbumContentRevision } from './albumExportSource';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
+import { submitGalleryBatch, type GallerySubmissionClient } from './gallerySubmissionApi';
+import { useGallerySessions } from './useGallerySessions';
+import { GALLERY_ACCOUNT_CHANGED, type GalleryGuard } from '../../domain/gallerySubmission';
 import { clearChatNotifications } from '../clearChatNotifications';
+import { createGalleryRemovalApi } from '../galleryRemovalApi';
+import * as Crypto from 'expo-crypto';
+import { createGalleryUploadNamespace } from '../../domain/galleryUploadJournal';
+import { galleryUploadRuntime } from '../galleryUploadRuntime';
+import { createGalleryUploadStage } from './galleryUploadStage';
+import { validateGalleryRecoveryOwner } from './galleryRecoveryOwner';
+import { useGalleryRemovalCapability, useGalleryRemovalHub } from '../galleryRemovalContext';
 
 const PAGE = 40;
 const BUCKET = 'chat-media';
-const MESSAGE_FIELDS = '*, message_media(*), message_reactions(*)';
-// From the chat polls paste on, each message also brings its poll (one to one).
-const POLL_FIELDS = `${MESSAGE_FIELDS}, message_polls(message_id, question, multi, closed_at, closed_by, message_poll_options(id, position, label), message_poll_votes(option_id, member_id))`;
 // Before the polls paste there's no poll table, and the app says so instead of trying.
 const POLLS_OFF = 'Polls aren’t switched on yet. Try again later.';
 // A signed address keeps working until it runs out, even after the photo is removed, so they're
@@ -94,11 +114,27 @@ function uploadError(error: { message?: string; statusCode?: string }, contentTy
   return friendlyError(error);
 }
 
+type ReceiptChatRead<T> = {
+  started: number;
+  published: number;
+  evidence?: { current: HomeSafeGuard; value: T };
+};
+
+function publishReceiptChatRead<T>(read: ReceiptChatRead<T>, serial: number, current: HomeSafeGuard, value: T) {
+  if (serial <= read.published || !current()) return;
+  read.published = serial;
+  read.evidence = { current, value };
+}
+
 export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const { data: club, me } = useClub();
   const [rawList, setRawList] = useState<Omit<ChatSummary, 'title'>[]>([]);
   const [ready, setReady] = useState(false);
-  const [pages, setPages] = useState<Record<string, Message[]>>({});
+  // Reads commit to this snapshot before React schedules its corresponding view.
+  const [visibility, setVisibility] = useState(() => ({ pages: {} as Record<string, Message[]>, blocks: [] as Block[],
+    reportedMessageIds: [] as string[], reportedGalleryIds: [] as string[] }));
+  const accepted = useRef(visibility);
+  const { pages, blocks, reportedMessageIds, reportedGalleryIds } = visibility;
   // Edits are on once the club's database sends edited_at with its messages (the chat edit paste).
   const editsOn = useMemo(() => Object.values(pages).some((msgs) => msgs.some((m) => m.editedAt !== undefined)), [pages]);
   const [older, setOlder] = useState<Record<string, boolean>>({});
@@ -106,66 +142,176 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   // visit misses what came in since, and Open where I left off counts back from the newest.
   const [fresh, setFresh] = useState<Record<string, boolean>>({});
   const [seen, setSeen] = useState<Record<string, SeenRead[]>>({});
-  const [blocks, setBlocks] = useState<Block[]>([]);
-  // Member content rules: messages I've reported that the board hasn't dealt with yet.
-  const [reportedMessageIds, setReportedMessageIds] = useState<string[]>([]);
+  const [galleryEpoch, setGalleryEpoch] = useState(0);
+  const removalHub = useGalleryRemovalHub();
   // Chats opened from somewhere other than the list (a ride outside its week, a photo, a report).
   const [extra, setExtra] = useState<Record<string, Conversation>>({});
+  // Receipts require current list and block evidence. The auxiliary ordinary-chat cache may outlive a row.
+  const receiptListRead = useRef<ReceiptChatRead<Conversation[]>>({ started: 0, published: 0 });
+  const receiptBlockRead = useRef<ReceiptChatRead<Block[]>>({ started: 0, published: 0 });
+  const assetBlocks = useRef({ serial: 0, revision: 0, signature: null as string | null, current: (): boolean => false });
+  const [, showAssetBlocks] = useState(0);
+  const acceptAssetBlocks = useCallback((serial: number, guard: () => boolean, rows: Block[] | null) => {
+    const field = assetBlocks.current;
+    if (serial < field.serial || !guard()) return;
+    const signature = rows === null ? null : JSON.stringify(rows);
+    const changed = signature !== field.signature || !field.current();
+    field.serial = serial; field.signature = signature; field.current = guard;
+    if (changed) { field.revision++; showAssetBlocks(field.revision); }
+  }, []);
   const openChats = useRef(new Map<string, number>());
-  const listed = useRef(new Set<string>());
+  const listed = useRef(new Map<string, string | null>());
   const urls = useRef(new Map<string, { url: Promise<string>; until: number }>());
   const previews = useRef(new Map<string, { preview: LinkPreview | null; until: number }>());
   const meId = me?.id ?? null;
 
-  const loadList = useCallback(async () => {
+  const lifetime = useContext(LiveHomeSafeLifetime);
+  if (!lifetime) throw new Error('Live chat needs the live club lifetime.');
+  const sessionKey = useSyncExternalStore(lifetime.subscribe, lifetime.revision, lifetime.revision);
+  const gallerySessionKey = useSyncExternalStore(lifetime.subscribeIdentity, lifetime.identityRevision, lifetime.identityRevision);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const offMode = appMode.onSwitch(lifetime.end);
+    return () => { mounted.current = false; offMode(); };
+  }, [lifetime]);
+  const [homeSafeLive] = useState(() => createHomeSafeLiveApi({
+    url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, auth: db().auth,
+    storage: accountAuthStorage(), scope: lifetime.scope,
+  }));
+  const captureHomeSafe = useCallback(() => {
+    const storageAndSession = homeSafeLive.capture();
+    return () => mounted.current && lifetime.matches(meId, sessionKey) && storageAndSession();
+  }, [homeSafeLive, lifetime, meId, sessionKey]);
+  const beginRemoval = useCallback(() => {
+    const identity = lifetime.captureIdentity(); const storage = accountAuthStorage().capture();
+    const guard = () => {
+      if (!mounted.current || !lifetime.owns(meId) || lifetime.identityRevision() !== gallerySessionKey || !identity()) throw new Error(GALLERY_ACCOUNT_CHANGED);
+      storage();
+      const problem = memberProblem(lifetime.currentRecipient(me ?? undefined) ?? null); if (problem) throw new Error(problem);
+    };
+    guard(); return guard;
+  }, [lifetime, me, meId, gallerySessionKey]);
+  const galleryProjection = JSON.stringify([reportedGalleryIds, blocks, club.positions, reportedMessageIds,
+    Object.values(pages).flatMap(messages => messages.filter(m => m.removedAt).map(m => m.id))]);
+  const albumContent = useAlbumContentRevision(galleryProjection);
+  const retireAlbum = albumContent.retire;
+  const publishVisibility = useCallback((next: typeof visibility, changed: boolean) => {
+    accepted.current = next;
+    if (changed) retireAlbum();
+    setVisibility(next);
+  }, [retireAlbum]);
+  const refreshGalleryCache = useCallback(() => { urls.current.clear(); setGalleryEpoch(n => n + 1); }, []);
+  const invalidateGallery = useCallback(() => { retireAlbum(); refreshGalleryCache(); }, [retireAlbum, refreshGalleryCache]);
+  useEffect(() => lifetime.onErase(id => removalHub.registry.forget(id)), [lifetime, removalHub]);
+
+  const loadList = useCallback(async (current?: HomeSafeGuard) => {
+    const read = receiptListRead.current;
+    const serial = ++read.started;
+    const receiptCurrent = captureHomeSafe();
     const rows = (await rpc<ChatListJson[]>('chat_list')) ?? [];
-    listed.current = new Set(rows.map((r) => r.id));
-    setRawList(rows.map(toSummaryParts));
+    if (current && !current()) return;
+    const summaries = rows.map(toSummaryParts);
+    publishReceiptChatRead(read, serial, receiptCurrent, summaries.map(summary => summary.conversation));
+    const lastRemoved = new Map(rows.map(row => [row.id, row.kind === 'ride' && row.last?.removed ? row.last.id : null]));
+    if ([...lastRemoved].some(([chatId, id]) => id && listed.current.get(chatId) !== id)) retireAlbum();
+    listed.current = lastRemoved;
+    setRawList(summaries);
     setReady(true);
-  }, []);
+  }, [captureHomeSafe, retireAlbum]);
 
   const loadMyReports = useCallback(async () => {
-    const mine = (await rpc<{ kind: string; target_id: string }[]>('my_open_reports').catch(() => [])) ?? [];
-    setReportedMessageIds(mine.filter((r) => r.kind === 'message').map((r) => r.target_id));
-  }, []);
+    const current = captureHomeSafe();
+    const mine = (await rpc<{ kind: string; target_id: string }[]>('my_open_reports')) ?? [];
+    if (!current()) return;
+    const before = accepted.current;
+    const messages = mine.filter(r => r.kind === 'message').map(r => r.target_id).sort();
+    const gallery = mine.filter(r => r.kind === 'gallery_media').map(r => r.target_id).sort();
+    if (JSON.stringify(messages) !== JSON.stringify(before.reportedMessageIds) || JSON.stringify(gallery) !== JSON.stringify(before.reportedGalleryIds))
+      publishVisibility({ ...before, reportedMessageIds: messages, reportedGalleryIds: gallery }, true);
+  }, [captureHomeSafe, publishVisibility]);
+  const removalApi = useMemo(() => {
+    // The factory retains begin/checkOwner; it never reads current authority during render.
+    // eslint-disable-next-line react-hooks/refs
+    const api = createGalleryRemovalApi({ ownerId: meId ?? '', url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY,
+      begin: beginRemoval, checkOwner: async guard => {
+        guard(); const { data, error } = await db().auth.getSession(); guard();
+        if (error || !data.session || data.session.user.id !== meId) throw new Error(GALLERY_ACCOUNT_CHANGED);
+        return { id: data.session.user.id, accessToken: data.session.access_token };
+      } });
+    return { ...api, request: async (...args: Parameters<typeof api.request>) => {
+      const status = await api.request(...args);
+      const before = accepted.current;
+      if (!status.outcome && !before.reportedGalleryIds.includes(status.targetId)) {
+        publishVisibility({ ...before, reportedGalleryIds: [...before.reportedGalleryIds, status.targetId].sort() }, false);
+      }
+      invalidateGallery(); return status;
+    } };
+  }, [meId, beginRemoval, invalidateGallery, publishVisibility]);
+  const galleryRemoval = useGalleryRemovalCapability(meId, removalApi, beginRemoval, gallerySessionKey);
   const loadBlocks = useCallback(async () => {
-    const { data, error } = await db().from('member_blocks').select('blocker_id, blocked_id');
-    if (error) throw friendlyError(error);
-    setBlocks((data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id })));
-  }, []);
+    const read = receiptBlockRead.current;
+    const serial = ++read.started;
+    const receiptCurrent = captureHomeSafe();
+    const identity = lifetime.captureIdentity();
+    const assetCurrent = () => mounted.current && lifetime.owns(meId) && identity();
+    if (!assetCurrent()) return;
+    const { data, error } = await Promise.resolve(db().from('member_blocks').select('blocker_id, blocked_id'))
+      .catch(error => ({ data: null, error }));
+    if (!assetCurrent() || serial < assetBlocks.current.serial) return;
+    if (error) { acceptAssetBlocks(serial, assetCurrent, null); throw friendlyError(error); }
+    const rows = (data ?? []).map((b: { blocker_id: string; blocked_id: string }) => ({ blockerId: b.blocker_id, blockedId: b.blocked_id }))
+      .sort((a: Block, b: Block) => a.blockerId.localeCompare(b.blockerId) || a.blockedId.localeCompare(b.blockedId));
+    acceptAssetBlocks(serial, assetCurrent, data ? rows : null);
+    if (data) publishReceiptChatRead(read, serial, receiptCurrent, rows);
+    const before = accepted.current;
+    if (JSON.stringify(rows) !== JSON.stringify(before.blocks)) publishVisibility({ ...before, blocks: rows }, true);
+  }, [captureHomeSafe, publishVisibility, lifetime, meId, acceptAssetBlocks]);
+
+  const publishMessages = useCallback((chatId: string, incoming: Message[]) => {
+    const before = accepted.current, previous = before.pages[chatId] ?? [];
+    const byId = new Map(previous.map(m => [m.id, m]));
+    const changed = incoming.some(message => {
+      const old = byId.get(message.id);
+      if (!!message.removedAt !== !!old?.removedAt) return true;
+      return !!old?.media.length && (old.authorId !== message.authorId || old.createdAt !== message.createdAt ||
+        JSON.stringify(old.media) !== JSON.stringify(message.media));
+    });
+    for (const path of goneMedia(previous, incoming)) urls.current.delete(path);
+    publishVisibility({ ...before, pages: { ...before.pages, [chatId]: mergeMessages(previous, incoming) } }, changed);
+  }, [publishVisibility]);
 
   // Whether the club's database has polls yet: unknown until a page has asked.
   const pollsLive = useRef<boolean | null>(null);
-  const loadPage = useCallback(async (chatId: string, before?: string) => {
+  const loadPage = useCallback(async (chatId: string, before?: string, current?: HomeSafeGuard) => {
     const ask = (fields: string) => {
       let query = db().from('messages').select(fields).eq('conversation_id', chatId);
       if (before) query = query.lt('created_at', before);
       return query.order('created_at', { ascending: false }).limit(PAGE);
     };
     let { data, error } = await ask(pollsLive.current === false ? MESSAGE_FIELDS : POLL_FIELDS);
+    if (current && !current()) return;
     if (error && pollsLive.current !== false && noPolls(error)) {
       // Before the polls paste the embed is refused: ask again without it.
       ({ data, error } = await ask(MESSAGE_FIELDS));
+      if (current && !current()) return;
       if (!error) pollsLive.current = false;
     } else if (!error && pollsLive.current === null) pollsLive.current = true;
     if (error) throw friendlyError(error);
     const incoming = ((data ?? []) as unknown as MessageRow[]).map(toMessage);
-    setPages((p) => {
-      for (const path of goneMedia(p[chatId] ?? [], incoming)) urls.current.delete(path);
-      return { ...p, [chatId]: mergeMessages(p[chatId] ?? [], incoming) };
-    });
+    publishMessages(chatId, incoming);
     // The first page says whether there's more behind it; later pages say when the start is reached.
     setOlder((o) => (before || o[chatId] === undefined ? { ...o, [chatId]: incoming.length === PAGE } : o));
     if (!before) setFresh((f) => (f[chatId] ? f : { ...f, [chatId]: true }));
-  }, []);
+  }, [publishMessages]);
 
   // One message afresh (a poll after a vote), wherever it is in the chat: the newest page may not reach it.
   const loadOne = useCallback(async (chatId: string, messageId: string) => {
     const { data, error } = await db().from('messages').select(POLL_FIELDS).eq('id', messageId).maybeSingle();
+    if (!error && !data) retireAlbum();
     if (error || !data) return loadPage(chatId);
-    const fresh = toMessage(data as unknown as MessageRow);
-    setPages((p) => ({ ...p, [chatId]: mergeMessages(p[chatId] ?? [], [fresh]) }));
-  }, [loadPage]);
+    publishMessages(chatId, [toMessage(data as unknown as MessageRow)]);
+  }, [loadPage, publishMessages, retireAlbum]);
 
   const loadConversation = useCallback(async (chatId: string) => {
     let { data, error } = await db().from('conversations').select(TOPIC_FIELDS).eq('id', chatId).maybeSingle();
@@ -296,9 +442,9 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
   const chatOf = (messageId: string) =>
     Object.entries(pages).find(([, msgs]) => msgs.some((m) => m.id === messageId))?.[0];
 
-  const upload = async (chatId: string, file: Upload, uploaded: string[]): Promise<string> => {
+  const upload = async (chatId: string, file: Upload, uploaded: string[], client = db()): Promise<string> => {
     const path = uploadName(chatId, file.contentType);
-    const { error } = await db().storage.from(BUCKET).upload(path, file.bytes, { contentType: file.contentType, upsert: false });
+    const { error } = await client.storage.from(BUCKET).upload(path, file.bytes, { contentType: file.contentType, upsert: false });
     if (error) throw uploadError(error, file.contentType);
     uploaded.push(path);
     return path;
@@ -340,8 +486,23 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     await after(chatId);
   };
 
-  // One request per file however many tiles ask at once.
+  const checkGalleryOwner = useCallback(async (guard: GalleryGuard) => {
+    guard();
+    const { data, error } = await db().auth.getSession();
+    guard();
+    if (error || data.session?.user.id !== me?.id) throw new Error(GALLERY_ACCOUNT_CHANGED);
+    return galleryTransport(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, data.session!.access_token, guard);
+  }, [me?.id]);
+
+  // One request per chat file; gallery always checks current storage access.
   const mediaUrl = useCallback(async (path: string): Promise<MediaSource> => {
+    if (path.startsWith(`${GALLERY_FOLDER}/`)) {
+      const guard = beginRemoval();
+      const client = await checkGalleryOwner(guard); guard();
+      const { data, error } = await client.storage.from(BUCKET).createSignedUrl(path, URL_LIFE_S); guard();
+      if (error || !data) throw friendlyError(error);
+      return data.signedUrl;
+    }
     if (path.startsWith('https://')) return path;
     const kept = urls.current.get(path);
     if (kept && kept.until > Date.now()) return kept.url;
@@ -355,7 +516,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     urls.current.set(path, { url, until: Date.now() + URL_KEEP_MS });
     url.catch(() => urls.current.delete(path));
     return url;
-  }, []);
+  }, [beginRemoval, checkGalleryOwner]);
 
   const linkPreview = useCallback(async (url: string): Promise<LinkPreview | null> => {
     const kept = previews.current.get(url);
@@ -369,7 +530,126 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
 
   const reports = useCallback(async () => ((await rpc<ReportJson[]>('chat_reports')) ?? []).map(toReport), []);
 
+  const [uploadRuntime] = useState(galleryUploadRuntime);
+  const uploadRevision = useSyncExternalStore(uploadRuntime.subscribe, uploadRuntime.revision, uploadRuntime.revision);
+  const uploadNamespace = useMemo(() => meId ? createGalleryUploadNamespace(SUPABASE_URL, meId) : null, [meId]);
+  const durable = useMemo(() => {
+    if (!uploadRuntime.adapters || !uploadNamespace) return undefined;
+    return { namespace: uploadNamespace, ...uploadRuntime.adapters,
+      stage: createGalleryUploadStage({ namespace: uploadNamespace, files: uploadRuntime.adapters.files, client: checkGalleryOwner,
+        digest: async bytes => Array.from(new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes)), n => n.toString(16).padStart(2, '0')).join('') }),
+      validateRecovery: async (guard: GalleryGuard) => {
+        await validateGalleryRecoveryOwner({ url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, session: async () => {
+          guard(); const { data, error } = await db().auth.getSession(); guard();
+          return !error && data.session ? { ownerId: data.session.user.id, token: data.session.access_token } : null;
+        } }, meId!, guard);
+      },
+    };
+  }, [uploadRuntime, uploadNamespace, checkGalleryOwner, meId]);
+  const { gallerySession, galleryUnsettled, galleryRecovery } = useGallerySessions(me, true, {
+    begin: id => {
+      if (id !== meId) throw new Error(GALLERY_ACCOUNT_CHANGED);
+      const identity = beginRemoval();
+      return uploadNamespace ? uploadRuntime.capture(uploadNamespace, identity) : identity;
+    },
+    durable,
+    validate: async (draft, guard) => {
+      const client = await checkGalleryOwner(guard); guard();
+      const cant = galleryAddProblem(me, { ...draft, count: draft.files.length }, null);
+      if (cant) throw new NotAllowedError(cant);
+      if (draft.requireRecentAlbum && draft.rideId) {
+        const { data: albums, error } = await client.rpc('gallery_albums'); guard();
+        if (error) throw friendlyError(error);
+        if (!Array.isArray(albums)) throw new Error('Albums could not be checked. Try again.');
+        if (!albums.some(album => album.id === draft.rideId)) throw new Error('That album is no longer available. Choose an album again.');
+      }
+    },
+    stage: async (file, guard) => {
+      const uploaded: string[] = [];
+      try {
+        const prepared = await galleryOwnerAction(guard, checkGalleryOwner, () => prepareUpload(file.media)); guard();
+        const folder = `${GALLERY_FOLDER}/${me!.id}`;
+        const path = await galleryOwnerAction(guard, checkGalleryOwner, client => upload(folder, prepared.file, uploaded, client)); guard();
+        const poster_path = prepared.poster ? await galleryOwnerAction(guard, checkGalleryOwner, client => upload(folder, prepared.poster!, uploaded, client)) : null; guard();
+        return { kind: file.media.kind, path, poster_path, width: Math.round(prepared.file.width), height: Math.round(prepared.file.height),
+          duration_ms: file.media.durationMs === null ? null : Math.round(file.media.durationMs) };
+      } catch (error) {
+        // Publication has not started: only this failed file's known unlisted pieces may be tidied.
+        try { await galleryOwnerAction(guard, checkGalleryOwner, async client => { if (uploaded.length) await client.storage.from(BUCKET).remove(uploaded); }); } catch { /* The new account must never clean the old one's files. */ }
+        throw error;
+      }
+    },
+    publish: async (attempt, guard) => {
+      return galleryOwnerAction(guard, checkGalleryOwner, client => submitGalleryBatch(client as unknown as GallerySubmissionClient, attempt));
+    },
+    discard: async (items, guard) => {
+      const paths = items.flatMap(item => [item.path, ...(item.poster_path ? [item.poster_path] : [])]);
+      const { error } = await galleryOwnerAction(guard, checkGalleryOwner, async client => client.storage.from(BUCKET).remove(paths));
+      guard(); if (error) throw friendlyError(error);
+    },
+  }, `${gallerySessionKey}:${uploadRevision}`);
+
+  const homeSafe = useMemo<HomeSafeCapability>(() => {
+    const operationGuard = (tap?: HomeSafeGuard) => {
+      const provider = captureHomeSafe();
+      return () => provider() && (!tap || tap());
+    };
+    return {
+      sessionKey, capture: captureHomeSafe,
+      async sendHomeSafe(intent, tap) {
+        const current = operationGuard(tap);
+        const receipt = await homeSafeLive.sendHomeSafe(intent, current);
+        assertHomeSafeCurrent(current);
+        // The transaction already returned its receipt. Updating ordinary views is best effort.
+        void loadList(current).catch(() => {});
+        for (const item of receipt.items) {
+          if (item.conversationId && openChats.current.has(item.conversationId)) {
+            void loadPage(item.conversationId, undefined, current).catch(() => {});
+          }
+        }
+        return receipt;
+      },
+      async checkHomeSafe(requestId, tap) {
+        const current = operationGuard(tap);
+        const receipt = await homeSafeLive.checkHomeSafe(requestId, current);
+        assertHomeSafeCurrent(current);
+        return receipt;
+      },
+    };
+  }, [sessionKey, homeSafeLive, captureHomeSafe, loadList, loadPage]);
+
+  const photoOptions = (rideId: string | null): LiveOptions => {
+    const participation = beginRemoval(), session = lifetime.captureSessionIdentity(), content = albumContent.capture(rideId);
+    const storage = accountAuthStorage(), sdk=db();
+    return { ownerId: meId ?? '', identity: storage.sessionIdentity, assertBearer: storage.assertBearer,
+      url: SUPABASE_URL, key: SUPABASE_PUBLISHABLE_KEY, getSession: () => sdk.auth.getSession(),
+      localCredits: content, guard: () => { participation(); content.guard(); assertHomeSafeCurrent(session); } };
+  };
+
   const value: ChatContextValue = {
+    homeSafe,
+    beginAlbumExport: (rideId, screenGuard) => beginLiveAlbumExport(photoOptions(rideId), rideId, screenGuard),
+    beginArchivePhotos: screenGuard => beginLiveArchivePhotos(photoOptions(null), screenGuard),
+    captureAssetBlockEvidence: () => {
+      const field = assetBlocks.current, revision = field.revision;
+      return () => field.revision === revision && field.signature !== null && field.current();
+    },
+    refreshAssetBlockEvidence: loadBlocks,
+    resolveReceiptChat: item => {
+      const list = receiptListRead.current.evidence;
+      const blocks = receiptBlockRead.current.evidence;
+      if (!captureHomeSafe()() || !list?.current() || !blocks?.current()) return null;
+      const recipient = lifetime.currentRecipient(club.members.find(member => member.id === item.recipientId));
+      return receiptChatMember(item, me, recipient, blocks.value, list.value.find(chat => chat.id === item.conversationId));
+    },
+    gallerySession,
+    galleryUnsettled,
+    galleryRecovery,
+    galleryRemoval,
+    galleryRevision: `${galleryEpoch}:${galleryProjection}`,
+    albumContentRevision: albumContent.revision,
+    reportedGalleryIds,
+    invalidateGallery,
     ready,
     list,
     unreadTotal: list.reduce((sum, s) => sum + s.unread, 0),
@@ -377,6 +657,31 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     reportedMessageIds,
     conversation,
     messages: (chatId) => withoutBlocked(pages[chatId] ?? [], blocks, meId).filter((m) => !reportedMessageIds.includes(m.id)),
+    lookupMessage: async (messageId) => {
+      // Read independently: merging a lone old message would make loadOlder skip the gap before it.
+      const { data, error } = await db().from('messages').select(POLL_FIELDS).eq('id', messageId).maybeSingle();
+      if (error) throw friendlyError(error);
+      if (!data) { retireAlbum(); return null; }
+      const message = toMessage(data as unknown as MessageRow);
+      if (accepted.current.pages[message.conversationId]?.some(m => m.id === message.id)) {
+        publishMessages(message.conversationId, [message]);
+      } else if (message.removedAt) retireAlbum();
+      return message.removedAt || reportedMessageIds.includes(messageId) ||
+        blocks.some(block => block.blockerId === meId && block.blockedId === message.authorId) ? null : message;
+    },
+    lookupMedia: async ref => {
+      if (ref.kind === 'gallery_media') {
+        const guard = beginRemoval();
+        const client = await checkGalleryOwner(guard); guard();
+        const { data: raw, error } = await client.rpc('bookmark_source_media', { p_kind: ref.kind, p_target: ref.targetId }); guard();
+        if (error) throw friendlyError(error);
+        if (raw === null) retireAlbum();
+        return raw ? toFeedItem({ ...raw as FeedJson, author_id: (raw as FeedJson).author_id ?? '' }) : null;
+      }
+      const raw = await rpc<FeedJson | null>('bookmark_source_media', { p_kind: ref.kind, p_target: ref.targetId });
+      if (raw === null) retireAlbum();
+      return raw ? toFeedItem({ ...raw, author_id: raw.author_id ?? '' }) : null;
+    },
     hasOlder: (chatId) => older[chatId] ?? false,
     pageLoaded: (chatId) => fresh[chatId] === true,
     seenReads: (chatId) => seen[chatId],
@@ -389,6 +694,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     send,
     remove: async (messageId) => {
       await rpc('remove_message', { p_message: messageId });
+      albumContent.retire();
       await after(chatOf(messageId));
     },
     editsOn,
@@ -437,10 +743,20 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     },
     report: async (messageId, reason) => {
       await rpc('report_message', { p_message: messageId, p_reason: reason });
+      albumContent.retire();
       await loadMyReports();
     },
     setBlock: async (memberId, blocked) => {
+      const current = captureHomeSafe(), identity = lifetime.captureIdentity();
       await rpc('set_block', { p_member: memberId, p_blocked: blocked });
+      acceptAssetBlocks(++receiptBlockRead.current.started, () => mounted.current && identity(), null);
+      albumContent.retire();
+      if (current()) {
+        // Reads that began before the accepted mutation cannot re-authorize a receipt link.
+        const read = receiptBlockRead.current;
+        read.published = ++read.started;
+        read.evidence = undefined;
+      }
       await Promise.all([loadBlocks(), loadList()]);
     },
     openDirect: async (memberId) => {
@@ -498,9 +814,14 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     reports,
     resolveReport: async (reportId, remove) => {
       await rpc('resolve_report', { p_report: reportId, p_remove: remove });
+      albumContent.retire();
       await loadList();
     },
-    photos: async (before) => ((await rpc<FeedJson[]>('club_photos', { p_before: before ?? null, p_limit: 60 })) ?? []).map(toFeedItem),
+    photos: async (before) => {
+      const request = photoPageRequest(before);
+      return ((await rpc<FeedJson[]>(request.name, request.args)) ?? []).map(toFeedItem);
+    },
+    ...createGallerySearchApi(rpc),
     rideWalls: async () => {
       const walls = await rpc<{ ride: RideJson; chat_id: string | null; count: number; cover: FeedJson | null }[]>('ride_walls');
       return (walls ?? []).map((w) => ({ ride: toRide(w.ride), chatId: w.chat_id, count: w.count, cover: w.cover && toFeedItem(w.cover) }));
@@ -536,15 +857,26 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       }
     },
     removeGalleryItem: async (id) => {
-      await rpc('remove_gallery_item', { p_id: id });
+      const guard = beginRemoval(); const client = await checkGalleryOwner(guard); guard();
+      const { error } = await client.rpc('remove_gallery_item', { p_id: id }); guard();
+      if (error) throw friendlyError(error);
+      invalidateGallery();
     },
-    galleryForSite: async () => ((await rpc<FeedJson[]>('gallery_for_site')) ?? []).map(toGalleryItem),
-    galleryAlbums: async () =>
-      ((await rpc<{ id: string; title: string; starts_at: string }[]>('gallery_albums')) ?? []).map((r) => ({
-        id: r.id, title: r.title, startsAt: r.starts_at, cancelledAt: null,
-      })),
+    galleryForSite: async () => {
+      const guard = beginRemoval(); const client = await checkGalleryOwner(guard); guard();
+      const { data, error } = await client.rpc('gallery_for_site'); guard();
+      if (error) throw friendlyError(error);
+      return ((data ?? []) as FeedJson[]).map(toGalleryItem);
+    },
+    galleryAlbums: async guard => galleryOwnerAction(guard, checkGalleryOwner, async client => {
+      const { data: albums, error } = await client.rpc('gallery_albums'); guard();
+      if (error) throw friendlyError(error);
+      if (!Array.isArray(albums)) throw new Error('Albums could not be loaded. Try again.');
+      return albums.map((r: { id: string; title: string; starts_at: string }) => ({ id: r.id, title: r.title, startsAt: r.starts_at, cancelledAt: null }));
+    }),
     approveGalleryForSite: async (id, caption) => {
       await rpc('approve_gallery_for_site', { p_id: id, p_caption: caption });
+      albumContent.retire();
     },
     declineGalleryForSite: async (id) => {
       await rpc('decline_gallery_for_site', { p_id: id });
@@ -552,6 +884,7 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
     mediaUrl,
     linkPreview,
     refresh: async () => {
+      refreshGalleryCache();
       await Promise.all([loadList(), loadBlocks(), loadMyReports(), ...[...openChats.current.keys()].map((id) => loadPage(id))]);
     },
   };

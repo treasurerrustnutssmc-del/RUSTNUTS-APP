@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PGBIN="$(dirname "$(ls /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)")"
 WORK="$(mktemp -d)"
 PORT="${TEST_DB_PORT:-54329}"
+G06_TEST_CLUSTER_MARKER="$(node -p "'g06-fixture-' + require('node:crypto').randomBytes(16).toString('hex')")"
 trap '"$PGBIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 run_pg() {
@@ -18,7 +19,7 @@ run_pg() {
 }
 
 run_pg "'$PGBIN/initdb' -D '$WORK/data' -A trust -U postgres >/dev/null"
-run_pg "'$PGBIN/pg_ctl' -D '$WORK/data' -o '-p $PORT -k $WORK -c listen_addresses=' -l '$WORK/log' start -w >/dev/null"
+run_pg "'$PGBIN/pg_ctl' -D '$WORK/data' -o '-p $PORT -k $WORK -c listen_addresses= -c cluster_name=$G06_TEST_CLUSTER_MARKER' -l '$WORK/log' start -w >/dev/null"
 
 PSQL=(psql -h "$WORK" -p "$PORT" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -c "create database rustnuts" >/dev/null
@@ -212,6 +213,16 @@ done
 "${PSQL[@]}" -d rustnuts_chat_push_stack -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_chat_push_stack -f "$ROOT/supabase/tests/chat_push_stack_test.sql"
 
+# Per-chat mute privacy, queued dispatch, expiry and parent/topic inheritance.
+"${PSQL[@]}" -c "create database rustnuts_chat_mutes" >/dev/null
+"${PSQL[@]}" -d rustnuts_chat_mutes -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_chat_mutes -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_chat_mutes -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_chat_mutes -f "$ROOT/supabase/tests/chat_mutes_test.sql"
+"${PSQL[@]}" -d rustnuts_chat_mutes -f "$ROOT/supabase/tests/chat_mutes_concurrency_test.sql"
+
 # "Seen by" on chat messages, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_chat_seen" >/dev/null
 "${PSQL[@]}" -d rustnuts_chat_seen -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -229,6 +240,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/chat_tags_test.sql"
+"${PSQL[@]}" -d rustnuts_chat_tags -f "$ROOT/supabase/tests/chat_identity_mentions_test.sql"
 
 # Chat polls, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_chat_polls" >/dev/null
@@ -548,6 +560,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/public_rides_test.sql"
+"${PSQL[@]}" -d rustnuts_public_rides -f "$ROOT/supabase/tests/public_ride_labels_test.sql"
 
 # Rides made in the app (save_ride, set_ride_called_off), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_app_rides" >/dev/null
@@ -557,6 +570,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/app_rides_test.sql"
+"${PSQL[@]}" -d rustnuts_app_rides -f "$ROOT/supabase/tests/ride_labels_test.sql"
 # Rides ridden in legs, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_ride_legs" >/dev/null
 "${PSQL[@]}" -d rustnuts_ride_legs -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -623,6 +637,31 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_test.sql"
+"${PSQL[@]}" -d rustnuts_gallery -f "$ROOT/supabase/tests/gallery_cursor_test.sql"
+# Search and older ride albums use isolated gallery fixtures.
+"${PSQL[@]}" -c "create database rustnuts_gallery_search" >/dev/null
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_gallery_search -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_gallery_search -f "$ROOT/supabase/tests/gallery_search_test.sql"
+# Private Saved references have their own permission and lifecycle fixtures.
+"${PSQL[@]}" -c "create database rustnuts_member_bookmarks" >/dev/null
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_member_bookmarks -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_member_bookmarks -f "$ROOT/supabase/tests/member_bookmarks_test.sql"
+# Public charity discovery and booking remain separate from membership/declarations.
+"${PSQL[@]}" -c "create database rustnuts_guest_charity" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_guest_charity -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_charity -f "$ROOT/supabase/tests/guest_charity_events_test.sql"
 # Website visitor counts (site-api), on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_site_visits" >/dev/null
 "${PSQL[@]}" -d rustnuts_site_visits -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
@@ -656,6 +695,7 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/shop_test.sql"
+"${PSQL[@]}" -d rustnuts_shop -f "$ROOT/supabase/tests/shop_archive_test.sql"
 
 # The club shop's product pictures, on a fresh copy of the schema.
 "${PSQL[@]}" -c "create database rustnuts_shop_pictures" >/dev/null
@@ -829,5 +869,237 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 "${PSQL[@]}" -d rustnuts_agenda_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
 "${PSQL[@]}" -d rustnuts_agenda_requests -f "$ROOT/supabase/tests/agenda_requests_test.sql"
+
+# Guest event capability passes and approved guest meet-ups, on an isolated schema.
+"${PSQL[@]}" -c "create database rustnuts_guest_event_passes" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_guest_event_passes -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_guest_event_passes -f "$ROOT/supabase/tests/guest_event_passes_test.sql"
+
+# Member requests and offers, including expiry and both directions of member blocking.
+"${PSQL[@]}" -c "create database rustnuts_help_requests" >/dev/null
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  "${PSQL[@]}" -d rustnuts_help_requests -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
+
+# New reader/writer lifecycles use separate fixtures on the full current schema.
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist charity_place_wait lending_reservations saved_collections; do
+  database="rustnuts_${feature}"
+  if [[ "$feature" == home_safe ]]; then
+    database=home_safe_runner
+  fi
+  if [[ "$feature" == gallery_removal_requests ]]; then
+    database=gallery_removal_runner
+  fi
+  if [[ "$feature" == lost_property ]]; then
+    database=lostproperty_runner
+  fi
+  if [[ "$feature" == maintenance_attachments ]]; then
+    database=maintenance_attachments_runner
+  fi
+  if [[ "$feature" == hub_bed_waitlist ]]; then
+    database=hub_bed_waitlist_runner
+  fi
+  if [[ "$feature" == charity_place_wait ]]; then
+    database=charity_place_wait_runner
+  fi
+  if [[ "$feature" == lending_reservations ]]; then
+    database=lending_reservations_runner
+  fi
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for f in "$ROOT"/supabase/migrations/*.sql; do
+    "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  if [[ "$feature" == maintenance_attachments ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/maintenance_attachments.sql"
+  elif [[ "$feature" == hub_bed_waitlist ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/hub_bed_waitlist.sql"
+  elif [[ "$feature" == charity_place_wait ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/charity_place_wait.sql"
+  else
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/${feature}_test.sql"
+  fi
+  if [[ "$feature" == saved_collections ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-saved-collections-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == guest_host_recognition ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_host_recognition_concurrency_test.sql"
+  fi
+  if [[ "$feature" == gallery_submission ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-gallery-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == gallery_removal_requests ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-gallery-removal-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == guest_ride_buddy ]]; then
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/guest_ride_buddy_concurrency_test.sql"
+  fi
+  if [[ "$feature" == informal_plans ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-informal-plan-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == bike_maintenance ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/bike-maintenance-concurrency.mts" "$database"
+  fi
+  if [[ "$feature" == lending_library ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-lending-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == lending_reservations ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/test-lending-reservations-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == home_safe ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/home-safe-concurrency.mjs" "$database"
+  fi
+  if [[ "$feature" == ride_jobs ]]; then
+    PGHOST="$WORK" PGPORT="$PORT" node "$ROOT/scripts/rideJobsRaceCheck.mjs" "$PGBIN/psql" "$database"
+  fi
+  if [[ "$feature" == maintenance_costs ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/maintenanceCostsConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == maintenance_attachments ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/maintenanceAttachmentsConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == hub_bed_waitlist ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/hubBedWaitlistConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == charity_place_wait ]]; then
+    if [[ -n "${TEST_WEBSITE_CHECKOUT:-}" ]]; then
+      PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/charity-place-wait-integration.mts" "$database" "$TEST_WEBSITE_CHECKOUT"
+    else
+      echo 'Paired website waiting-list journey not run: set TEST_WEBSITE_CHECKOUT for that integration gate'
+    fi
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/charityPlaceWaitConcurrency.testkit.ts" "$database"
+  fi
+  if [[ "$feature" == lost_property ]]; then
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/src/data/lostPropertyConcurrency.testkit.ts" "$database"
+  fi
+done
+
+# Seed actual pre-collection saves and an erased auth account, then apply precisely the collection migration.
+collection_migration=20271101350000_saved_collections.sql
+database=rustnuts_saved_collections_upgrade
+"${PSQL[@]}" -c "create database $database" >/dev/null
+"${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  [[ "$(basename "$f")" < "$collection_migration" ]] || break
+  "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+done
+"${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+"${PSQL[@]}" -d "$database" -v upgrade_seed=1 -f "$ROOT/supabase/tests/saved_collections_test.sql" >/dev/null
+"${PSQL[@]}" -d "$database" --single-transaction -f "$ROOT/supabase/migrations/$collection_migration" >/dev/null
+"${PSQL[@]}" -d "$database" -v upgrade_check=1 -f "$ROOT/supabase/tests/saved_collections_test.sql"
+
+# Archive Task 1 checks a complete current replay and the exact populated schema predecessor.
+for branch in fresh upgrade; do
+  database="archive_yearbook_${branch}"
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for f in "$ROOT"/supabase/migrations/*.sql; do
+    if [[ "$branch" == upgrade && "$(basename "$f")" == "20271101340000_archive_yearbook.sql" ]]; then
+      PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" --seed-predecessor
+    fi
+    "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  archive_args=()
+  if [[ "$branch" == upgrade ]]; then archive_args+=(--verify-predecessor); fi
+  PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" "${archive_args[@]}"
+done
+
+# Joint decisions require populated archive grants and a different actor/edition fixture.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on"
+  for branch in fresh upgrade; do
+    database="archive_yearbook_joint_${branch}"
+    "${PSQL[@]}" -c "create database $database" >/dev/null
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+    previous=
+    for f in "$ROOT"/supabase/migrations/*.sql; do
+      if [[ "$branch" == upgrade && "$(basename "$f")" == "20271101370000_archive_yearbook_joint_check.sql" ]]; then
+        [[ "$previous" == 20271101360000_chosen_reminders.sql ]]
+        PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" --seed-joint-predecessor
+      fi
+      "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+      previous="$(basename "$f")"
+    done
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/archive-yearbook-db.mts" "$database" --joint
+  done
+)
+
+# D09 uses one clean current database and one populated at the exact pre-D09 boundary.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on"
+  reminder_predecessor=20271101350000_saved_collections.sql
+  reminder_migration=20271101360000_chosen_reminders.sql
+  for branch in fresh upgrade; do
+    database="chosen_reminders_1204_$branch"
+    "${PSQL[@]}" -c "create database $database" >/dev/null
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+    previous=
+    for f in "$ROOT"/supabase/migrations/*.sql; do
+      name="$(basename "$f")"
+      if [[ "$name" == "$reminder_migration" && "$branch" == upgrade ]]; then
+        [[ "$previous" == "$reminder_predecessor" ]]
+        "${PSQL[@]}" -d "$database" -v upgrade_seed=1 -f "$ROOT/supabase/tests/chosen_reminders_test.sql"
+      fi
+      "${PSQL[@]}" -d "$database" -f "$f" >/dev/null
+      previous="$name"
+    done
+    "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+    reminder_args=()
+    if [[ "$branch" == upgrade ]]; then reminder_args+=(-v upgrade_check=1); fi
+    "${PSQL[@]}" -d "$database" "${reminder_args[@]}" -f "$ROOT/supabase/tests/chosen_reminders_test.sql"
+    PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/chosen-reminders-db.mts" "$database"
+  done
+)
+
+# G04 upgrade compares a populated predecessor and role-bound legacy reads in the same psql session.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on" PGCLIENTENCODING=UTF8
+  database=club_assets_service_1204_upgrade
+  slot="$ROOT/supabase/migrations/20271101380000_club_assets.sql"
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for migration in "$ROOT"/supabase/migrations/*.sql; do
+    [[ "$migration" < "$slot" ]] || break
+    "${PSQL[@]}" -d "$database" -f "$migration" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" \
+    -f "$ROOT/supabase/tests/club_assets_upgrade_before.sql" -f "$slot" -f "$ROOT/supabase/tests/club_assets_upgrade_after.sql"
+)
+
+# G04 custody, read privacy, receipt recovery and observed transaction interleavings on a full fresh chain.
+(
+  export PGOPTIONS="-c plpgsql.check_asserts=on" PGCLIENTENCODING=UTF8
+  database=club_assets_1204_fresh
+  "${PSQL[@]}" -c "create database $database" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/supabase_stub.sql" >/dev/null
+  for migration in "$ROOT"/supabase/migrations/*.sql; do
+    "${PSQL[@]}" -d "$database" -f "$migration" >/dev/null
+  done
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/test_defaults.sql" >/dev/null
+  "${PSQL[@]}" -d "$database" -f "$ROOT/supabase/tests/club_assets_test.sql"
+  if [[ "${CLUB_ASSETS_MOUNTED:-0}" == 1 ]]; then
+    # Keep the browser fixture and committed-row assertions isolated from the legacy parity replay.
+    (
+      "${PSQL[@]}" -c "create database club_assets_1204_mounted template club_assets_1204_fresh" >/dev/null
+      database=club_assets_1204_mounted
+      PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/qualify-club-assets.mts" "$database"
+    )
+  fi
+  PSQL="$PGBIN/psql" PGHOST="$WORK" PGPORT="$PORT" node --import tsx "$ROOT/scripts/test-club-assets-concurrency.mjs" "$database"
+)
+
+# Run both G06 histories on this canonical disposable cluster.
+G06_TEST_CLUSTER_MARKER="$G06_TEST_CLUSTER_MARKER" PGBIN="$PGBIN" PGHOST="$WORK" PGPORT="$PORT" \
+  node "$ROOT/scripts/knowledge-shelf-db.mjs" --cluster-dir "$WORK" --phase mounted
 
 echo 'ALL DATABASE CHECKS PASSED'

@@ -5,6 +5,7 @@
 // invite_club, answer_invite and archive_invite apply the same checks, with the same words, in the
 // same order.
 
+import { externalRideLabel, hasRideLabel } from './rideLabels';
 import { managesChapterRides } from './access';
 import { managesRide } from './crew';
 import { rideChapterId } from './attendance';
@@ -262,7 +263,7 @@ export function inviteInProblem(
   if (input.rideId !== null && !(existing && existing.rideId === input.rideId)) {
     const ride = data.rides.find((r) => r.id === input.rideId);
     if (!ride) return RIDE_GONE;
-    if (ride.category !== 'supported' && ride.category !== 'non_nuts') return RIDE_WRONG_LABEL;
+    if (externalRideLabel(ride) === null) return RIDE_WRONG_LABEL;
     if (ride.cancelledAt) return RIDE_CANCELLED;
     if (melbourneDate(ride.startsAt) !== input.eventOn) return RIDE_OTHER_DAY;
     if (live(invites).some((i) => i.direction === 'in' && i.rideId === ride.id && i.id !== input.id)) return RIDE_TAKEN;
@@ -271,7 +272,7 @@ export function inviteInProblem(
 }
 
 /** The club's own rides: a chapter's or the whole club's, not another club's. */
-const OUR_RIDES: RideCategory[] = ['north', 'west', 'club'];
+
 
 /** Why `me` can't invite this club to this ride, or null when they can. */
 export function inviteOutProblem(
@@ -286,7 +287,7 @@ export function inviteOutProblem(
   if (notIn) return notIn;
   const ride = data.rides.find((r) => r.id === input.rideId);
   if (!ride) return RIDE_GONE;
-  if (!OUR_RIDES.includes(ride.category)) return NOT_OUR_RIDE;
+  if (externalRideLabel(ride) !== null) return NOT_OUR_RIDE;
   if (ride.cancelledAt) return RIDE_CANCELLED;
   if (lastDay(ride) < today) return RIDE_PASSED;
   if (!managesRide(me, ride, data)) return NOT_RIDE_INVITER;
@@ -352,7 +353,7 @@ export function calendarState(invite: ClubInvite, invites: ClubInvite[], rides: 
   if (invite.direction !== 'in' || invite.answer !== 'yes' || !invite.calendarLabel) return { kind: 'none' };
   const taken = new Set(live(invites).filter((i) => i.id !== invite.id && i.rideId).map((i) => i.rideId));
   const suggestions = rides
-    .filter((r) => r.category === invite.calendarLabel && !r.cancelledAt && melbourneDate(r.startsAt) === invite.eventOn && !taken.has(r.id))
+    .filter((r) => hasRideLabel(r, invite.calendarLabel!) && !r.cancelledAt && melbourneDate(r.startsAt) === invite.eventOn && !taken.has(r.id))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return { kind: 'add', label: CALENDAR_LABEL_NAME[invite.calendarLabel], suggestions };
 }

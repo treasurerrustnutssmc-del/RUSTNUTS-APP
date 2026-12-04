@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { notificationTarget } from '../domain/notifications';
 import type { RootParams } from '../navigation/types';
+import { useChosenReminderSource } from './chosenRemindersContext';
 
 // A tap is opened once, even if the screens are rebuilt (someone signs in again) and ask again.
 const opened = new Set<string>();
@@ -27,16 +28,31 @@ if (Platform.OS !== 'web') {
 function TapListener() {
   const navigation = useNavigation<NativeStackNavigationProp<RootParams>>();
   const response = Notifications.useLastNotificationResponse();
+  const source = useChosenReminderSource();
   useEffect(() => {
     if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const id = response.notification.request.identifier;
     if (opened.has(id)) return;
-    opened.add(id);
-    Notifications.clearLastNotificationResponseAsync().catch(() => {});
-    if (Date.now() - (tappedAt.get(id) ?? Date.now()) > FRESH_MS) return;
+    noteTap(response);
     const target = notificationTarget(response.notification.request.content.data);
-    if (target) navigation.navigate(target.screen, target.params as never);
-  }, [response, navigation]);
+    const consume = () => {
+      if (opened.has(id)) return;
+      // A navigation listener may still hold this response after Expo has received the next tap.
+      // Clearing acts on the native last response, so consume only the still-current default action.
+      const latest = Notifications.getLastNotificationResponse();
+      if (latest?.notification.request.identifier !== id || latest.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      const destination = notificationTarget(latest.notification.request.content.data);
+      if (destination?.screen === 'ChosenReminders' && (!source || source.demo || !source.current() ||
+        !navigation.getState()?.routeNames.includes('ChosenReminders'))) return;
+      opened.add(id);
+      Notifications.clearLastNotificationResponseAsync().catch(() => {});
+      const stale = Date.now() - tappedAt.get(id)! > FRESH_MS;
+      if (destination?.screen === 'ChosenReminders') navigation.navigate('ChosenReminders',stale ? {entry:'invalid'} : destination.params);
+      else if (!stale && destination) navigation.navigate(destination.screen, destination.params as never);
+    };
+    consume();
+    if (target?.screen === 'ChosenReminders' && !opened.has(id)) return navigation.addListener('state', consume);
+  }, [response, navigation, source]);
   return null;
 }
 

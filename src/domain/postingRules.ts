@@ -82,6 +82,7 @@ export const POSTING_RULES_SECTIONS: RulesSection[] = [
     id: 'your-posts',
     heading: 'Your posts',
     blocks: [
+      'On the Knowledge shelf, share your own note and identify the source of a reference. Members can report incorrect or out-of-date advice or a posting rules concern. Reporting hides the entry from that member. The board can inspect the current entry, dismiss the report or remove the entry.',
       'What you post is yours, and you’re responsible for it. The club can remove any post that breaks these rules, and a board member can remove anything in a chat they look after. Reported messages are kept for the board to see even after they’re removed.',
       'When someone in a chat taps Catch me up, that chat’s newest messages, with who wrote them and when, go to Anthropic (Claude), the club’s AI provider, to write them a short summary that isn’t kept.',
       'The club’s constitution and its Road Rules apply as well. Nothing here overrides them.',

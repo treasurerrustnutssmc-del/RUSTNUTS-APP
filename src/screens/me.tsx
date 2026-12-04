@@ -6,6 +6,7 @@ import { QuickButtons } from './homeCards';
 import { compassFor } from '../domain/compass';
 import { dateHintWith, formatAuDate, parseAuDate, describeExpiry, typeDate } from '../domain/dates';
 import { positionTitles, roleChipTexts } from '../domain/home';
+import { homeSafeOwnerProblem } from '../domain/homeSafe';
 import { LICENCE_LABEL, ROLE_LABEL } from '../domain/labels';
 import { displayName, hasEarnedDisc, initials } from '../domain/profile';
 import { StandingCard } from './attendance';
@@ -160,6 +161,12 @@ export function MeScreen({ navigation }: TabScreen<'Me'>) {
       <StandInPanels panels={standInPanels(me, data, today)} />
       {me.approval === 'approved' ? (
         <Card style={{ padding: 0, gap: 0 }}>
+          <ListRow left={<IconBadge icon="bookmark-outline" />} title="Saved" subtitle="Your private collection for later"
+            onPress={() => navigation.navigate('Saved')} />
+          {me.status !== 'family' ? <ListRow left={<IconBadge icon="calendar-outline" />} title="My plans" subtitle="Your rides, crew duties and open jobs"
+            onPress={() => navigation.navigate('MyPlans')} /> : null}
+          {!homeSafeOwnerProblem(me) ? <ListRow left={<IconBadge icon="chatbubble-outline" />} title="I'm home safe" subtitle="Message people you choose"
+            onPress={() => navigation.navigate('HomeSafe')} /> : null}
           <ListRow
             last
             left={<IconBadge icon="card-outline" tone="red" />}
@@ -247,7 +254,8 @@ export function MeScreen({ navigation }: TabScreen<'Me'>) {
                       />
                     );
                   })}
-                  <ListRow last left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+                  <ListRow left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+                  <ListRow last left={<IconBadge icon="build-outline" />} title="Service history" subtitle="Only you" onPress={() => navigation.navigate('BikeMaintenance')} />
                 </Card>
               </>
             ) : null}
@@ -470,7 +478,7 @@ export function EditProfileScreen({ navigation }: RootScreen<'EditProfile'>) {
 
 export function EditBikeScreen({ route, navigation }: RootScreen<'EditBike'>) {
   const toast = useToast();
-  const { data, saveBike, removeBike, setBikeRange } = useClub();
+  const { me, data, saveBike, removeBike, setBikeRange } = useClub();
   const bike = route.params.bikeId ? data.bikes.find((b) => b.id === route.params.bikeId) : undefined;
   const reg = bike ? data.registrations.find((r) => r.bikeId === bike.id) : undefined;
   const [make, setMake] = useState(bike?.make ?? '');
@@ -559,11 +567,12 @@ export function EditBikeScreen({ route, navigation }: RootScreen<'EditBike'>) {
         </Card>
       ) : null}
       <Button label={bike ? 'Save bike' : 'Add bike'} icon="checkmark" onPress={save} busy={busy} />
+      {bike?.memberId === me?.id && bike ? <Button label="Service history · Only you" kind="secondary" icon="build-outline" onPress={() => navigation.navigate('BikeMaintenanceBook', { bikeId: bike.id })} /> : null}
       {bike ? (
         <ConfirmButton
           label="Remove this bike"
           confirmLabel="Yes, remove it"
-          confirmNote="This can’t be undone."
+          confirmNote="Removing this bike profile and its rego can’t be undone. Your private service history stays in Removed bikes; delete it separately if you choose."
           icon="trash-outline"
           onConfirm={() => {
             removeBike(bike.id)

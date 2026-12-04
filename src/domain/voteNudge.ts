@@ -1,6 +1,6 @@
 // Patch vote alerts (docs/superpowers/specs/2026-11-29-patch-vote-alerts-design.md): a patch vote needs
-// every Full Member of the FNG's chapter (4.9), so while one waits on this member the app says so in a
-// pop-up each time it's opened. The pushes come from the database
+// every Full Member of the FNG's chapter (4.9). The popup can remind the member on the next club day.
+// Pushes come from the database
 // (supabase/migrations/20271030000000_patch_vote_alerts.sql).
 
 import { businessFor } from './business';
@@ -31,10 +31,18 @@ function closesLine(iso: string): string {
   return `${day} ${formatAuDate(date)} at ${melbourneTime(iso)}`;
 }
 
-/** Open patch votes this member can still cast, soonest closing first. */
-export function patchVotesWaiting(me: Member | null, data: ClubData, now: string): WaitingPatchVote[] {
+export interface VoteSnoozeDay {
+  readonly day: string;
+  readonly voteIds: readonly string[];
+}
+
+/** Open patch votes this member can still cast and hasn't snoozed today, soonest closing first. */
+export function patchVotesWaiting(
+  me: Member | null, data: ClubData, now: string, snooze?: VoteSnoozeDay | null,
+): WaitingPatchVote[] {
+  const snoozed = snooze?.day === melbourneDate(now) ? new Set(snooze.voteIds) : null;
   return businessFor(me, data, now)
-    .needsMe.filter(isPatchVote)
+    .needsMe.filter((vote) => isPatchVote(vote) && !snoozed?.has(vote.id))
     .map((vote) => {
       const fng = data.members.find((m) => m.id === vote.subjectMemberId);
       return { vote, fngName: fng ? displayName(fng) : FORMER_MEMBER, closes: closesLine(vote.closesAt) };
@@ -45,11 +53,10 @@ export function patchVotesWaiting(me: Member | null, data: ClubData, now: string
  *  check-in) or that fill the screen (the photo viewer). It waits until they've moved on. */
 export const POPUP_NEVER_OVER = ['Vote', 'LiveRide', 'RunCheckin', 'MediaViewer'];
 
-/** Whether the pop-up is up: a vote waits, it hasn't been put away since the app was opened, and the
- *  open screen isn't one it never covers. */
-export function popupShows(s: { waiting: number; dismissed: boolean; screen: string | null }): boolean {
-  return s.waiting > 0 && !s.dismissed && !POPUP_NEVER_OVER.includes(s.screen ?? '');
+/** The popup waits until there is a vote to show and the current screen can be covered. */
+export function popupShows(s: { waiting: number; screen: string | null }): boolean {
+  return s.waiting > 0 && !POPUP_NEVER_OVER.includes(s.screen ?? '');
 }
 
-/** The app came back from the background (a new opening), not from a pull-down or a Face ID sheet. */
+/** A foreground return from the background. Pull-down and Face ID only pass through inactive. */
 export const cameBack = (last: string, next: string): boolean => last === 'background' && next === 'active';

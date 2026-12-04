@@ -2,6 +2,7 @@
 // what a ride needs. The database's save_ride and set_ride_called_off apply the same rules with the
 // same words, in the same order. Spec: docs/superpowers/specs/2026-11-01-app-made-rides-design.md.
 
+import { rideLabelsProblem } from './rideLabels';
 import { isNational, managesChapterRides } from './access';
 import { melbourneInstant } from './business';
 import { addDays } from './dates';
@@ -38,6 +39,8 @@ export interface RideInput {
   endsAt: string | null;
   allDay: boolean;
   category: RideCategory;
+  labels?: RideCategory[] | null;
+  guestsWelcome?: boolean;
   location: string | null;
   notes: string;
   website: boolean;
@@ -106,6 +109,8 @@ export function saveRideProblem(
   }
   const input = cleanRideInput(raw);
   if (!RIDE_CATEGORIES.includes(input.category)) return RIDE_CATEGORY;
+  const labelsProblem = rideLabelsProblem(input.category, input.labels);
+  if (labelsProblem) return labelsProblem;
   const manager = managerProblem(me, existing ? [existing.category, input.category] : [input.category], data);
   if (manager) return manager;
   if (input.title.length < MIN_RIDE_TITLE || input.title.length > MAX_RIDE_TITLE) return RIDE_TITLE;

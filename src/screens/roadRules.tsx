@@ -62,6 +62,7 @@ import {
 } from '../ui/primitives';
 import { chapterColours } from '../ui/RouteBits';
 import { IllustratedRulesCard } from './roadRulesGuide';
+import { useDocumentActionAccess } from './documents';
 
 /** What members see before the NEC has published anything. */
 const NOTHING_YET = 'The NEC hasn’t published the version you sign yet. Read the illustrated draft above in the meantime.';
@@ -78,6 +79,7 @@ function publishedLine(v: RoadRulesVersion, data: ClubData): string {
 
 export function RoadRulesScreen({ route: nav, navigation }: RootScreen<'RoadRules'>) {
   const { me, data, today, publishRoadRules } = useClub();
+  const access = useDocumentActionAccess(me, navigation);
   const [adopting, setAdopting] = useState(false);
   const [adoptError, setAdoptError] = useState<string | null>(null);
   // The screen keeps the version it opened on (the one asked for, or the current one then), so the
@@ -94,7 +96,7 @@ export function RoadRulesScreen({ route: nav, navigation }: RootScreen<'RoadRule
   const seesSignoffs = signoffChapters(me, data).length > 0;
 
   const adopt = async () => {
-    if (adopting) return;
+    if (adopting || !access.current()) return;
     setAdoptError(null);
     const input = adoptionInput();
     const problem = publishProblem(me, input, 0, data);
@@ -118,7 +120,7 @@ export function RoadRulesScreen({ route: nav, navigation }: RootScreen<'RoadRule
         {/* Nothing to sign yet, so the illustrated draft leads: there's always something to read. */}
         <IllustratedRulesCard onRules={() => navigation.navigate('RoadRulesGuide')} onDiagrams={() => navigation.navigate('RoadRulesDiagrams')} />
         <Notice title="No signed version yet">{NOTHING_YET}</Notice>
-        {publisher ? (
+        {access.allowed && publisher ? (
           <Stack gap={space.sm}>
             {/* The NEC adopts the illustrated set in one press: its written rules become version 1. */}
             {adopting ? (
@@ -133,7 +135,7 @@ export function RoadRulesScreen({ route: nav, navigation }: RootScreen<'RoadRule
                 onConfirm={adopt}
               />
             )}
-            <Button label="Write a different first version" icon="create-outline" kind="secondary" onPress={() => navigation.navigate('EditRoadRules')} />
+            <Button label="Write a different first version" icon="create-outline" kind="secondary" onPress={() => { if (access.current()) navigation.navigate('EditRoadRules'); }} />
             <View accessibilityLiveRegion="polite" role="alert">
               {adoptError ? <Notice tone="danger">{adoptError}</Notice> : null}
             </View>
@@ -204,17 +206,17 @@ export function RoadRulesScreen({ route: nav, navigation }: RootScreen<'RoadRule
 
       <RulesText body={shown.body} />
 
-      {older ? null : <SignBox key={shown.number} version={shown} newer={newer} onReadNewer={readNewer} />}
+      {older || !access.allowed ? null : <SignBox current={access.current} key={shown.number} version={shown} newer={newer} onReadNewer={readNewer} />}
 
       {older ? null : (
         <IllustratedRulesCard onRules={() => navigation.navigate('RoadRulesGuide')} onDiagrams={() => navigation.navigate('RoadRulesDiagrams')} />
       )}
 
-      {!older && (publisher || seesSignoffs) ? (
+      {!older && access.allowed && (publisher || seesSignoffs) ? (
         <Stack gap={space.sm}>
           <SectionTitle title={publisher ? 'For the NEC' : 'For the board'} />
-          {publisher ? (
-            <Button label="Publish a new version" icon="create-outline" kind="secondary" onPress={() => navigation.navigate('EditRoadRules')} />
+          {access.allowed && publisher ? (
+            <Button label="Publish a new version" icon="create-outline" kind="secondary" onPress={() => { if (access.current()) navigation.navigate('EditRoadRules'); }} />
           ) : null}
           {seesSignoffs ? (
             <Card style={{ padding: 0, gap: 0 }}>
@@ -223,7 +225,7 @@ export function RoadRulesScreen({ route: nav, navigation }: RootScreen<'RoadRule
                 left={<IconBadge icon="people-outline" />}
                 title="Who’s signed"
                 subtitle={<Text style={styles.rowMeta}>{signoffSummary(me, data, today) ?? ''}</Text>}
-                onPress={() => navigation.navigate('RoadRulesSignoffs')}
+                onPress={() => { if (access.current()) navigation.navigate('RoadRulesSignoffs'); }}
               />
             </Card>
           ) : null}
@@ -289,10 +291,12 @@ function RulesText({ body }: { body: string }) {
  * Sign sends; when it's been overtaken (`newer`), the refusal offers the newer one too.
  */
 function SignBox({
+  current,
   version,
   newer,
   onReadNewer,
 }: {
+  current: () => boolean;
   version: RoadRulesVersion;
   newer: RoadRulesVersion | null;
   onReadNewer?: () => void;
@@ -306,7 +310,7 @@ function SignBox({
   const line = signBoxLine(status, mine?.signedAt ?? null);
 
   const sign = async () => {
-    if (busy) return;
+    if (busy || !current()) return;
     setError(null);
     setBusy(true);
     try {

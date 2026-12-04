@@ -1,0 +1,61 @@
+begin;
+insert into auth.users(id,email,email_confirmed_at) values
+ ('d2800000-0000-4000-8000-000000000001','cost-owner@example.invalid',now()),
+ ('d2800000-0000-4000-8000-000000000002','cost-other@example.invalid',now());
+insert into public.members(id,chapter_id,full_name,status,approval) select id,(select id from public.chapters where slug='west'),'Synthetic cost owner','family','approved' from auth.users where id in ('d2800000-0000-4000-8000-000000000001','d2800000-0000-4000-8000-000000000002');
+insert into public.bikes(id,member_id,make,model,year) values('d2800000-0000-4000-8000-000000000010','d2800000-0000-4000-8000-000000000001','Honda','CB',2010);
+create function pg_temp.cost_ok(value boolean,label text) returns void language plpgsql as $$begin if value is not true then raise exception 'FAIL: %',label;end if;end$$;
+create function pg_temp.cost_refuses(command text,expected text) returns void language plpgsql as $$begin begin execute command;exception when others then if position(expected in sqlerrm)>0 then return;end if;raise;end;raise exception 'Expected refusal: %',expected;end$$;
+set local request.jwt.claim.sub='d2800000-0000-4000-8000-000000000001';set local role authenticated;
+do $$declare b uuid;e uuid;r jsonb;p jsonb;q jsonb;bad jsonb;rev int;begin
+ b:=(public.open_bike_maintenance('d2800000-0000-4000-8000-000000000010')->>'id')::uuid;
+ e:=(public.record_bike_maintenance(b,gen_random_uuid(),'{"performed_on":"2026-01-01","kind":"service","summary":"Oil","odometer_km":null,"parts":"","notes":""}')->>'entry_id')::uuid;
+ perform set_config('cost.book',b::text,true);perform set_config('cost.entry',e::text,true);
+ p:=public.bike_maintenance_costs(b);perform pg_temp.cost_ok(p->'items'->0->'amount_cents'='null'::jsonb,'unknown starts null');
+ r:=public.set_bike_maintenance_cost(b,e,1,'d2800000-0000-4000-8000-000000000020','0');
+ perform pg_temp.cost_ok(r->>'revision'='2','cost advances entry revision');
+ perform pg_temp.cost_ok(public.set_bike_maintenance_cost(b,e,1,'d2800000-0000-4000-8000-000000000020','0')=r,'same retry receipt');
+ perform pg_temp.cost_ok(public.bike_maintenance_costs(b)->'items'->0->>'amount_cents'='0','zero is recorded');
+ perform pg_temp.cost_refuses(format('select public.set_bike_maintenance_cost(%L,%L,1,%L,%L)',b,e,gen_random_uuid(),'12'),'record changed');
+ perform pg_temp.cost_refuses(format('select public.edit_bike_maintenance_entry(%L,1,%L)',e,'{"performed_on":"2026-01-01","kind":"service","summary":"Stale","odometer_km":null,"parts":"","notes":""}'),'record changed');
+ perform pg_temp.cost_refuses(format('select public.set_bike_maintenance_cost(%L,%L,1,%L,%L)',b,e,'d2800000-0000-4000-8000-000000000020','1'),'already used');
+ foreach bad in array array['-1'::jsonb,'100000000','1.1','"0"','true','{}','[]'] loop
+  perform pg_temp.cost_refuses(format('select public.set_bike_maintenance_cost(%L,%L,2,%L,%L)',b,e,gen_random_uuid(),bad),'AUD amount');
+ end loop;
+ perform public.set_bike_maintenance_cost(b,e,2,gen_random_uuid(),'99999999');
+ perform pg_temp.cost_ok(public.bike_maintenance_costs(b)->'items'->0->>'amount_cents'='99999999','maximum exact cents');
+ perform public.set_bike_maintenance_cost(b,e,3,gen_random_uuid(),null);
+ perform pg_temp.cost_ok(public.bike_maintenance_costs(b)->'items'->0->'amount_cents'='null'::jsonb,'clear restores unknown');
+ rev:=(public.bike_maintenance_book(b)->>'revision')::int;
+ perform pg_temp.cost_ok(public.set_bike_maintenance_cost(b,e,4,gen_random_uuid(),null)->>'revision'='4','clear unknown no-op');
+ perform pg_temp.cost_ok((public.bike_maintenance_book(b)->>'revision')::int=rev,'clear unknown does not bump book');
+ for i in 1..31 loop perform public.record_bike_maintenance(b,gen_random_uuid(),jsonb_build_object('performed_on','2026-01-01','kind','service','summary','Work '||i,'odometer_km',null,'parts','','notes',''));end loop;
+ p:=public.bike_maintenance_costs(b);q:=public.bike_maintenance_costs(b,p->>'next_cursor',(p->>'book_revision')::int);
+ perform pg_temp.cost_ok(jsonb_array_length(p->'items')=30 and jsonb_array_length(q->'items')=2 and q->'next_cursor'='null'::jsonb,'complete tied-date pagination');
+ perform pg_temp.cost_ok((select count(distinct item->>'id')=32 from jsonb_array_elements((p->'items')||(q->'items')) item),'no duplicate rows');
+ perform public.set_bike_maintenance_cost(b,e,4,gen_random_uuid(),'50');
+ perform pg_temp.cost_refuses(format('select public.bike_maintenance_costs(%L,%L,%s)',b,p->>'next_cursor',p->>'book_revision'),'record changed');
+end$$;
+select pg_temp.cost_refuses('select * from public.bike_maintenance_cost_values','permission denied');
+select pg_temp.cost_refuses('select * from public.bike_maintenance_cost_receipts','permission denied');
+set local request.jwt.claim.sub='d2800000-0000-4000-8000-000000000002';
+select pg_temp.cost_refuses(format('select public.bike_maintenance_costs(%L)',current_setting('cost.book')),'unavailable');
+select pg_temp.cost_refuses(format('select public.set_bike_maintenance_cost(%L,%L,5,%L,%L)',current_setting('cost.book'),current_setting('cost.entry'),gen_random_uuid(),'20'),'unavailable');
+reset role;update public.members set approval='suspended' where id='d2800000-0000-4000-8000-000000000001';
+set local request.jwt.claim.sub='d2800000-0000-4000-8000-000000000001';set local role authenticated;
+select pg_temp.cost_ok(jsonb_array_length(public.bike_maintenance_costs(current_setting('cost.book')::uuid)->'items')=30,'suspended retained read');
+select pg_temp.cost_refuses(format('select public.set_bike_maintenance_cost(%L,%L,5,%L,%L)',current_setting('cost.book'),current_setting('cost.entry'),gen_random_uuid(),'20'),'approved owners');
+select public.set_bike_maintenance_cost(current_setting('cost.book')::uuid,current_setting('cost.entry')::uuid,5,gen_random_uuid(),null);
+reset role;update public.members set approval='approved' where id='d2800000-0000-4000-8000-000000000001';set local role authenticated;
+select public.set_bike_maintenance_cost(current_setting('cost.book')::uuid,current_setting('cost.entry')::uuid,6,gen_random_uuid(),'20');
+select public.remove_bike('d2800000-0000-4000-8000-000000000010');
+select pg_temp.cost_refuses(format('select public.set_bike_maintenance_cost(%L,%L,7,%L,%L)',current_setting('cost.book'),current_setting('cost.entry'),gen_random_uuid(),'21'),'bike was removed');
+select public.set_bike_maintenance_cost(current_setting('cost.book')::uuid,current_setting('cost.entry')::uuid,7,gen_random_uuid(),null);
+select public.remove_bike_maintenance_entry(current_setting('cost.entry')::uuid,8);
+select pg_temp.cost_ok(public.set_bike_maintenance_cost(current_setting('cost.book')::uuid,current_setting('cost.entry')::uuid,1,'d2800000-0000-4000-8000-000000000020','0')->>'outcome'='removed','old deleted retry never recreates');
+set local role anon;select pg_temp.cost_refuses(format('select public.bike_maintenance_costs(%L)',current_setting('cost.book')),'permission denied');
+reset role;delete from auth.users where id='d2800000-0000-4000-8000-000000000001';
+select pg_temp.cost_ok(not exists(select 1 from public.bike_maintenance_cost_values),'account cascade costs');
+select pg_temp.cost_ok(not exists(select 1 from public.bike_maintenance_cost_receipts),'account cascade receipts');
+rollback;
+\echo 'Maintenance costs: private owner, cents, CAS, retries, pages, retained history and erasure passed'

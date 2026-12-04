@@ -1,0 +1,565 @@
+{
+  "version": 1,
+  "ids": {
+    "reader": "00000000-0000-4000-8000-000000000001",
+    "owner": "00000000-0000-4000-8000-000000000002",
+    "officer": "00000000-0000-4000-8000-000000000003",
+    "cover": "00000000-0000-4000-8000-000000000004",
+    "legacy": "00000000-0000-4000-8000-000000000005",
+    "policy": "00000000-0000-4000-8000-000000000006",
+    "procedure": "00000000-0000-4000-8000-000000000007",
+    "inForce": "00000000-0000-4000-8000-000000000008",
+    "upcoming": "00000000-0000-4000-8000-000000000009",
+    "superseded": "00000000-0000-4000-8000-000000000010",
+    "awaiting": "00000000-0000-4000-8000-000000000011",
+    "file": "00000000-0000-4000-8000-000000000012",
+    "tip": "00000000-0000-4000-8000-000000000013",
+    "reference": "00000000-0000-4000-8000-000000000014",
+    "report": "00000000-0000-4000-8000-000000000015",
+    "chapter": "00000000-0000-4000-8000-000000000016",
+    "otherChapter": "00000000-0000-4000-8000-000000000017"
+  },
+  "search": [
+    {
+      "name": "empty_browse",
+      "input": {
+        "scope": "shelf",
+        "query": "",
+        "kind": "all"
+      },
+      "expected": {
+        "scope": "shelf",
+        "query": "",
+        "kind": "all",
+        "cursor": null,
+        "limit": 20
+      }
+    },
+    {
+      "name": "mine_rejects_document",
+      "input": {
+        "scope": "mine",
+        "query": "",
+        "kind": "document"
+      },
+      "expected": null
+    },
+    {
+      "name": "mine_rejects_file",
+      "input": {
+        "scope": "mine",
+        "query": "",
+        "kind": "board_file"
+      },
+      "expected": null
+    },
+    {
+      "name": "trimmed_two",
+      "input": {
+        "scope": "shelf",
+        "query": "\t É🛞\r\n",
+        "kind": "all"
+      },
+      "expected": {
+        "scope": "shelf",
+        "query": "É🛞",
+        "kind": "all",
+        "cursor": null,
+        "limit": 20
+      }
+    },
+    {
+      "name": "one_astral",
+      "input": {
+        "scope": "shelf",
+        "query": "🛞",
+        "kind": "all"
+      },
+      "expected": null
+    },
+    {
+      "name": "eighty_astral",
+      "input": {
+        "scope": "shelf",
+        "query": "🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞",
+        "kind": "all"
+      },
+      "expected": {
+        "scope": "shelf",
+        "query": "🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞",
+        "kind": "all",
+        "cursor": null,
+        "limit": 20
+      }
+    },
+    {
+      "name": "eighty_one",
+      "input": {
+        "scope": "shelf",
+        "query": "🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞🛞",
+        "kind": "all"
+      },
+      "expected": null
+    }
+  ],
+  "drafts": [
+    {
+      "name": "reference_with_blank_note",
+      "input": {
+        "kind": "reference",
+        "title": "Same title",
+        "sourceLabel": "Example Manual",
+        "url": "https://Manual.Example.org:8443/Spec%2FOne?x=1#A",
+        "sourceDate": "2028-02-29",
+        "note": "\t "
+      },
+      "expected": {
+        "kind": "reference",
+        "title": "Same title",
+        "sourceLabel": "Example Manual",
+        "url": "https://Manual.Example.org:8443/Spec%2FOne?x=1#A",
+        "sourceDate": "2028-02-29",
+        "note": ""
+      }
+    },
+    {
+      "name": "tip_has_no_source_fields",
+      "input": {
+        "kind": "tip",
+        "title": "Same title",
+        "note": "Check tyre pressure.",
+        "sourceDate": "2028-02-29"
+      },
+      "expected": null
+    },
+    {
+      "name": "bad_calendar_day",
+      "input": {
+        "kind": "reference",
+        "title": "Same title",
+        "sourceLabel": "Example Manual",
+        "url": "https://Manual.Example.org:8443/Spec%2FOne?x=1#A",
+        "sourceDate": "2027-02-29"
+      },
+      "expected": null
+    },
+    {
+      "name": "trim_tip",
+      "input": {
+        "kind": "tip",
+        "title": "\nSame title ",
+        "note": " Check tyre pressure.\t"
+      },
+      "expected": {
+        "kind": "tip",
+        "title": "Same title",
+        "note": "Check tyre pressure."
+      }
+    }
+  ],
+  "ties_and_literal_wildcards": {
+    "text": "Read É🛞 %_\\ here",
+    "queries": [
+      [
+        "é🛞",
+        true
+      ],
+      [
+        "%_",
+        true
+      ],
+      [
+        "_\\",
+        true
+      ],
+      [
+        "%x",
+        false
+      ],
+      [
+        "x_",
+        false
+      ],
+      [
+        "\\x",
+        false
+      ]
+    ],
+    "timestamps": [
+      "2026-12-01T10:00:00.000124Z",
+      "2026-12-01T10:00:00.000123Z",
+      "2026-12-01T21:00:00.000123+11:00",
+      "2026-12-01T10:00:00.000122Z"
+    ],
+    "ordered": [
+      "00000000-0000-4000-8000-000000000014",
+      "00000000-0000-4000-8000-000000000008",
+      "00000000-0000-4000-8000-000000000009",
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000013",
+      "00000000-0000-4000-8000-000000000011"
+    ],
+    "requestIds": {
+      "createTip": "10000000-0000-4000-8000-000000000001",
+      "createReference": "10000000-0000-4000-8000-000000000002"
+    }
+  },
+  "document_result_display": {
+    "clubDay": "2026-12-04",
+    "bodyWord": "bodyonlycobalt",
+    "changeWord": "changenotebronze",
+    "rows": [
+      {
+        "kind": "document",
+        "documentId": "00000000-0000-4000-8000-000000000006",
+        "versionId": "00000000-0000-4000-8000-000000000008",
+        "documentKind": "policy",
+        "title": "The policy",
+        "label": "P2",
+        "publishedAt": "2026-12-01T10:00:00.000123Z",
+        "state": "in_force",
+        "stateCommencesOn": null
+      },
+      {
+        "kind": "document",
+        "documentId": "00000000-0000-4000-8000-000000000007",
+        "versionId": "00000000-0000-4000-8000-000000000009",
+        "documentKind": "procedure",
+        "title": "The procedure",
+        "label": "R1",
+        "publishedAt": "2026-12-01T10:00:00.000123Z",
+        "state": "upcoming",
+        "stateCommencesOn": "2026-12-15"
+      }
+    ],
+    "labels": [
+      "Policy or bylaw / In force",
+      "Procedure or form / Commences 15/12/2026"
+    ],
+    "documentKindLabels": {
+      "registered_rules": "Registered Rules",
+      "constitution": "Constitution",
+      "policy": "Policy or bylaw",
+      "procedure": "Procedure or form"
+    },
+    "otherStates": {
+      "awaiting": "Awaiting approval",
+      "superseded": "Superseded"
+    }
+  },
+  "current_revision_only": {
+    "original": {
+      "kind": "reference",
+      "title": "Same title",
+      "sourceLabel": "Example Manual",
+      "url": "https://Manual.Example.org:8443/Spec%2FOne?x=1#A",
+      "sourceDate": "2028-02-29"
+    },
+    "replacement": {
+      "kind": "reference",
+      "title": "Updated reference",
+      "sourceLabel": "Example Manual",
+      "url": "https://new.example.org/v2",
+      "sourceDate": null,
+      "note": "Current words"
+    },
+    "sharedAt": "2026-12-01T10:00:00.000123Z",
+    "correctedAt": "2026-12-02T10:00:00.000321Z",
+    "explanation": "Link moved.",
+    "expectedRevision": 2,
+    "requestIds": {
+      "createReference": "10000000-0000-4000-8000-000000000003",
+      "correctReference": "10000000-0000-4000-8000-000000000004",
+      "staleCorrection": "10000000-0000-4000-8000-000000000005",
+      "changeKind": "10000000-0000-4000-8000-000000000006",
+      "officerCorrection": "10000000-0000-4000-8000-000000000007"
+    }
+  },
+  "withdraw_without_renewed_consent": {
+    "postingRulesAcceptedOn": null,
+    "correct": "refused",
+    "withdraw": "applied",
+    "requestIds": {
+      "createReference": "10000000-0000-4000-8000-000000000008",
+      "refusedCorrection": "10000000-0000-4000-8000-000000000009",
+      "refusedCreate": "10000000-0000-4000-8000-000000000010",
+      "withdraw": "10000000-0000-4000-8000-000000000011",
+      "correctAfterWithdrawal": "10000000-0000-4000-8000-000000000012"
+    }
+  },
+  "hidden_cannot_be_changed": {
+    "causes": [
+      "blockedByReader",
+      "blockedByAuthor",
+      "openReport",
+      "authorSuspended",
+      "authorErased",
+      "withdrawn",
+      "removed"
+    ],
+    "read": {
+      "status": "unavailable"
+    },
+    "requestIds": {
+      "createTip": "10000000-0000-4000-8000-000000000013",
+      "withdrawTip": "10000000-0000-4000-8000-000000000014"
+    }
+  },
+  "paging": [
+    {
+      "count": 0,
+      "limit": 20,
+      "sizes": [
+        0
+      ],
+      "createRequestIds": []
+    },
+    {
+      "count": 20,
+      "limit": 20,
+      "sizes": [
+        20
+      ],
+      "createRequestIds": [
+        "10000000-0000-4000-8000-000000000029",
+        "10000000-0000-4000-8000-000000000030",
+        "10000000-0000-4000-8000-000000000031",
+        "10000000-0000-4000-8000-000000000032",
+        "10000000-0000-4000-8000-000000000033",
+        "10000000-0000-4000-8000-000000000034",
+        "10000000-0000-4000-8000-000000000035",
+        "10000000-0000-4000-8000-000000000036",
+        "10000000-0000-4000-8000-000000000037",
+        "10000000-0000-4000-8000-000000000038",
+        "10000000-0000-4000-8000-000000000039",
+        "10000000-0000-4000-8000-000000000040",
+        "10000000-0000-4000-8000-000000000041",
+        "10000000-0000-4000-8000-000000000042",
+        "10000000-0000-4000-8000-000000000043",
+        "10000000-0000-4000-8000-000000000044",
+        "10000000-0000-4000-8000-000000000045",
+        "10000000-0000-4000-8000-000000000046",
+        "10000000-0000-4000-8000-000000000047",
+        "10000000-0000-4000-8000-000000000048"
+      ]
+    },
+    {
+      "count": 21,
+      "limit": 20,
+      "sizes": [
+        20,
+        1
+      ],
+      "createRequestIds": [
+        "10000000-0000-4000-8000-000000000049",
+        "10000000-0000-4000-8000-000000000050",
+        "10000000-0000-4000-8000-000000000051",
+        "10000000-0000-4000-8000-000000000052",
+        "10000000-0000-4000-8000-000000000053",
+        "10000000-0000-4000-8000-000000000054",
+        "10000000-0000-4000-8000-000000000055",
+        "10000000-0000-4000-8000-000000000056",
+        "10000000-0000-4000-8000-000000000057",
+        "10000000-0000-4000-8000-000000000058",
+        "10000000-0000-4000-8000-000000000059",
+        "10000000-0000-4000-8000-000000000060",
+        "10000000-0000-4000-8000-000000000061",
+        "10000000-0000-4000-8000-000000000062",
+        "10000000-0000-4000-8000-000000000063",
+        "10000000-0000-4000-8000-000000000064",
+        "10000000-0000-4000-8000-000000000065",
+        "10000000-0000-4000-8000-000000000066",
+        "10000000-0000-4000-8000-000000000067",
+        "10000000-0000-4000-8000-000000000068",
+        "10000000-0000-4000-8000-000000000069"
+      ]
+    },
+    {
+      "count": 43,
+      "limit": 40,
+      "sizes": [
+        40,
+        3
+      ],
+      "createRequestIds": [
+        "10000000-0000-4000-8000-000000000070",
+        "10000000-0000-4000-8000-000000000071",
+        "10000000-0000-4000-8000-000000000072",
+        "10000000-0000-4000-8000-000000000073",
+        "10000000-0000-4000-8000-000000000074",
+        "10000000-0000-4000-8000-000000000075",
+        "10000000-0000-4000-8000-000000000076",
+        "10000000-0000-4000-8000-000000000077",
+        "10000000-0000-4000-8000-000000000078",
+        "10000000-0000-4000-8000-000000000079",
+        "10000000-0000-4000-8000-000000000080",
+        "10000000-0000-4000-8000-000000000081",
+        "10000000-0000-4000-8000-000000000082",
+        "10000000-0000-4000-8000-000000000083",
+        "10000000-0000-4000-8000-000000000084",
+        "10000000-0000-4000-8000-000000000085",
+        "10000000-0000-4000-8000-000000000086",
+        "10000000-0000-4000-8000-000000000087",
+        "10000000-0000-4000-8000-000000000088",
+        "10000000-0000-4000-8000-000000000089",
+        "10000000-0000-4000-8000-000000000090",
+        "10000000-0000-4000-8000-000000000091",
+        "10000000-0000-4000-8000-000000000092",
+        "10000000-0000-4000-8000-000000000093",
+        "10000000-0000-4000-8000-000000000094",
+        "10000000-0000-4000-8000-000000000095",
+        "10000000-0000-4000-8000-000000000096",
+        "10000000-0000-4000-8000-000000000097",
+        "10000000-0000-4000-8000-000000000098",
+        "10000000-0000-4000-8000-000000000099",
+        "10000000-0000-4000-8000-000000000100",
+        "10000000-0000-4000-8000-000000000101",
+        "10000000-0000-4000-8000-000000000102",
+        "10000000-0000-4000-8000-000000000103",
+        "10000000-0000-4000-8000-000000000104",
+        "10000000-0000-4000-8000-000000000105",
+        "10000000-0000-4000-8000-000000000106",
+        "10000000-0000-4000-8000-000000000107",
+        "10000000-0000-4000-8000-000000000108",
+        "10000000-0000-4000-8000-000000000109",
+        "10000000-0000-4000-8000-000000000110",
+        "10000000-0000-4000-8000-000000000111",
+        "10000000-0000-4000-8000-000000000112"
+      ]
+    }
+  ],
+  "eligibility": {
+    "approved": [
+      "introduced",
+      "fng",
+      "full",
+      "nomad",
+      "supporter",
+      "legacy"
+    ],
+    "ineligible": [
+      "family",
+      "pending",
+      "suspended",
+      "declined",
+      "erased",
+      "signedOut"
+    ],
+    "requestIds": {
+      "createByMember": "10000000-0000-4000-8000-000000000017",
+      "createByOfficer": "10000000-0000-4000-8000-000000000018",
+      "createTip": "10000000-0000-4000-8000-000000000019",
+      "unavailableCreates": {
+        "family": "10000000-0000-4000-8000-000000000020",
+        "pending": "10000000-0000-4000-8000-000000000021",
+        "suspended": "10000000-0000-4000-8000-000000000022",
+        "declined": "10000000-0000-4000-8000-000000000023",
+        "erased": "10000000-0000-4000-8000-000000000024",
+        "signedOut": "10000000-0000-4000-8000-000000000025"
+      }
+    }
+  },
+  "moderation": {
+    "concerns": [
+      "Incorrect or out of date",
+      "Posting rules concern"
+    ],
+    "active": [
+      "dismiss",
+      "remove"
+    ],
+    "ineligible": [
+      "dismiss"
+    ],
+    "requestIds": {
+      "createTip": "10000000-0000-4000-8000-000000000015",
+      "correctTip": "10000000-0000-4000-8000-000000000016"
+    }
+  },
+  "cursor": {
+    "fields": [
+      "ks1",
+      "00000000-0000-4000-8000-000000000003",
+      "shelf",
+      "",
+      "all"
+    ],
+    "limit": 2,
+    "digest": "4b741150a778d5ac096db0c80ab04b68ce05c6fc27f005d0bb2bd0c67dadb780",
+    "rawTuple": [
+      "2026-12-01T10:00:00.000123Z",
+      0,
+      "00000000-0000-4000-8000-000000000008"
+    ],
+    "expected": "ks1|4b741150a778d5ac096db0c80ab04b68ce05c6fc27f005d0bb2bd0c67dadb780|2026-12-01T10:00:00.000123Z|0|30303030303030302d303030302d343030302d383030302d303030303030303030303038",
+    "requestIds": {
+      "createFirstTip": "10000000-0000-4000-8000-000000000026",
+      "createSecondTip": "10000000-0000-4000-8000-000000000027"
+    }
+  },
+  "reference_destinations": {
+    "valid": [
+      "https://Manual.Example.org:8443/Spec%2FOne?x=1#A",
+      "https://a.example:65535/x?q=yes#one"
+    ],
+    "invalid": [
+      "http://example.org",
+      "https://",
+      "//example.org",
+      "https://localhost",
+      "https://127.0.0.1",
+      "https://[::1]",
+      "https://u:p@example.org",
+      "https://@example.org",
+      "https://good.example\\@bad.example",
+      "https://good.example:0",
+      "https://good.example:65536",
+      "https://good.example:abc",
+      "https://.example.org",
+      "https://-a.example",
+      "https://a..example",
+      "https://good.example/a b",
+      "https://good.example/a\n",
+      "https://good.example/",
+      "https://good.example/ ",
+      "https://good.example/%xx"
+    ]
+  },
+  "source_permissions": {
+    "chapterId": "00000000-0000-4000-8000-000000000016",
+    "otherChapterId": "00000000-0000-4000-8000-000000000017",
+    "heldId": "00000000-0000-4000-8000-000000000003",
+    "actingId": "00000000-0000-4000-8000-000000000004",
+    "role": "treasurer",
+    "actingUntil": "2026-12-04",
+    "onLastDay": {
+      "holderReads": true,
+      "holderWritesSeat": false,
+      "coverReads": true,
+      "coverWritesSeat": true
+    },
+    "nextDay": {
+      "holderReads": true,
+      "holderWritesSeat": true,
+      "coverReads": false,
+      "coverWritesSeat": false
+    },
+    "legacyReads": true,
+    "legacySigns": false,
+    "otherChapterReads": true,
+    "otherChapterSigns": false,
+    "otherChapterPublishes": false
+  },
+  "boundary_parity": {
+    "maxRevision": 2147483647,
+    "correctionAtMax": "conflict",
+    "terminalAtMax": 2147483647,
+    "outsideUtc": ["9999-12-31T23:59:59.999999-01:00", "0001-01-01T00:00:00.000001+01:00"],
+    "dismissOutcomes": ["dismissed", "dismissed", "removed", null]
+  },
+  "validation": {
+    "requestIds": {
+      "correct": "10000000-0000-4000-8000-000000000028"
+    }
+  }
+}

@@ -7,8 +7,9 @@
   It builds from a clean Linux checkout, so its fingerprint matches what CI publishes. Don't make
   store builds on Windows (CRLF changes the fingerprint; see `.gitattributes`).
   - **Android** gives an app bundle (`.aab`) for Google Play.
-  - **iOS** (`ios`) gives an `.ipa` for App Store Connect; `ios-submit` uploads the latest one to
-    TestFlight. The very first iPhone build is `ios-setup` (below).
+  - **iOS** (`ios`) gives an `.ipa` for App Store Connect; `ios-submit` uploads the explicitly
+    selected, source-matched build to TestFlight. Supply its UUID in `ios_build_id` and run from
+    the same commit that built it. The very first iPhone build is `ios-setup` (below).
 - **Updates:** every merge to `main` publishes to the `preview` channel (the test crew). The
   `production` channel (store installs) is published by hand: GitHub › Actions › **Preview update** ›
   Run workflow, tick **Also publish to production** (`scripts/preview-update.sh` with
@@ -83,11 +84,14 @@ put its text in the secret, and change the key id in both workflows and in `eas.
    `PrivacyInfo.xcprivacy`, or App Store Connect rejects the upload with a privacy-manifest email (see
    `docs/superpowers/specs/2026-10-31-ios-readiness-design.md`, section 1). A red job names the
    bundle that's missing one.
-6. **Upload: Store build › `ios-submit`.** It picks the newest *finished* `production` iPhone build
-   (never an `ios-simulator` one, never one still building), downloads its `.ipa` for the check
-   above, then runs `eas submit --id <that build>` with the same key. It stops early until
-   `ascAppId` is set, or when no store build has finished yet. Submitting sends the key to Expo's
-   submission service, which uses it to talk to Apple; that's expected.
+6. **Upload: Store build › `ios-submit`.** Enter the intended finished production iPhone build
+   UUID in `ios_build_id` and select the workflow ref at that build's exact source commit. The
+   workflow checks the selected build's platform, profile, project, completion state and full
+   commit SHA before downloading its `.ipa`. A missing selection or mismatch stops the upload;
+   there is no newest-build fallback. It runs the privacy check above, then submits only that
+   verified ID. `ascAppId` must be configured. Submitting sends the key to Expo's submission
+   service, which uses it to talk to Apple; that's expected. This uploads to TestFlight; public
+   App Store review and member release are separate steps.
 7. **Testers and review: the TestFlight workflow** (`.github/workflows/testflight.yml`), with the
    same key and no browser sign-in. `add-members` runs every 15 minutes from `main` and puts every
    App Store Connect user (members who accepted their invite) in the inside group "Team (Expo)",

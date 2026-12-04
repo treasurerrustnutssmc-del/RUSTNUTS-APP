@@ -216,6 +216,8 @@ export interface BragRideRow {
   location: string | null;
   notes: string | null;
   category: RideCategory;
+  labels?: RideCategory[] | null;
+  guests_welcome?: boolean;
   cancelled_at: string | null;
   source?: 'feed' | 'app';
   website?: boolean;
@@ -228,6 +230,8 @@ export const toBragRides = (rows: BragRideRow[]): Ride[] =>
     id: r.id, title: r.title, startsAt: instant(r.starts_at), endsAt: r.ends_at ? instant(r.ends_at) : null, allDay: r.all_day,
     location: r.location, notes: r.notes, category: r.category, cancelledAt: r.cancelled_at ? instant(r.cancelled_at) : null,
     source: r.source ?? 'feed', website: r.website ?? true,
+    ...(r.labels !== undefined ? { labels: r.labels } : {}),
+    ...(r.guests_welcome !== undefined ? { guestsWelcome: r.guests_welcome } : {}),
   }));
 
 /** The window of rides the ride awards need: their years, a day either side for Melbourne time. Null when there are none. */

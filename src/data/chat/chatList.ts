@@ -3,11 +3,13 @@
 // the live app gets the same shapes from the database and sorts them with sortSummaries.
 
 import type { GalleryItem } from '../../domain/gallery';
+import { canReadGalleryItem } from '../../domain/galleryRemoval';
 import { approvalProblem, chatTitle, memberProblem, readProblem, rideChatListed, withParent, type Block, type Message } from '../../domain/chat';
 import type { ClubData, Member } from '../../domain/types';
 import { NotAllowedError } from '../clubContext';
 import type { ChatSummary, FeedItem, RideWall } from './chatContext';
 import type { ChatData } from './demoChatActions';
+import { comparePhotoGroups, photoGroupBefore, type PhotoBefore } from './photoCursor';
 
 const KIND_ORDER = ['club', 'family', 'chapter', 'board', 'boards', 'nec', 'committee', 'ride', 'group', 'direct', 'topic'];
 
@@ -110,7 +112,7 @@ const newestFirst = (a: Message, b: Message) => b.createdAt.localeCompare(a.crea
 function itemsOf(m: Message): FeedItem[] {
   return [...m.media]
     .filter((x) => x.kind === 'photo' || x.kind === 'video')
-    .sort((a, b) => a.position - b.position)
+    .sort((a, b) => a.position - b.position || (a.id > b.id ? 1 : a.id < b.id ? -1 : 0))
     .map((x) => ({ ...x, conversationId: m.conversationId, authorId: m.authorId, createdAt: m.createdAt }));
 }
 
@@ -118,33 +120,31 @@ function itemsOf(m: Message): FeedItem[] {
 export const galleryFeedItem = (g: GalleryItem): FeedItem => ({
   id: g.id, messageId: '', kind: g.kind, path: g.path, posterPath: g.posterPath, width: g.width, height: g.height,
   durationMs: g.durationMs, position: 0, conversationId: null, authorId: g.uploadedBy ?? '', createdAt: g.createdAt,
-  gallery: { rideId: g.rideId, caption: g.caption },
+  gallery: { rideId: g.rideId, caption: g.caption, ...(g.albumTitle !== undefined ? { albumTitle: g.albumTitle } : {}) },
 });
-
-const blockedIds = (chat: ChatData, meId: string) => new Set(chat.blocks.filter((b) => b.blockerId === meId).map((b) => b.blockedId));
 
 /** The gallery items `me` sees: not taken down, not from someone they blocked. */
 function galleryFor(chat: ChatData, me: Member): GalleryItem[] {
-  const blocked = blockedIds(chat, me.id);
-  return (chat.gallery ?? []).filter((g) => !g.removedAt && !(g.uploadedBy && blocked.has(g.uploadedBy)));
+  return (chat.gallery ?? []).filter(g => canReadGalleryItem(me, g, chat.blocks,
+    (chat.reportedGalleryIds ?? []).map(targetId => ({ kind: 'gallery_media', targetId })), true));
 }
 
 /** Photos and videos `me` can see in every chat but private ones and in the gallery, newest
- *  first, a page of about `limit` items that never splits a message. Mirrors club_photos. */
-export function feedFrom(chat: ChatData, club: ClubData, me: Member | null, before?: string, limit = 60): FeedItem[] {
+ *  first, a page of about `limit` items that never splits a message. Mirrors club_photos_page. */
+export function feedFrom(chat: ChatData, club: ClubData, me: Member | null, before?: PhotoBefore, limit = 60): FeedItem[] {
   if (!me || memberProblem(me)) return [];
   const readable = new Set(chat.conversations.filter((c) => c.kind !== 'direct' && !readProblem(me, c, club)).map((c) => c.id));
-  const groups: { id: string; createdAt: string; items: FeedItem[] }[] = [];
+  const groups: { id: string; createdAt: string; gallery: boolean; items: FeedItem[] }[] = [];
   for (const m of withoutBlocked(chat.messages, chat.blocks, me.id)) {
-    if (!readable.has(m.conversationId) || m.removedAt || (before && m.createdAt >= before)) continue;
+    if (!readable.has(m.conversationId) || m.removedAt || !photoGroupBefore({ id: m.id, createdAt: m.createdAt, gallery: false }, before)) continue;
     const items = itemsOf(m);
-    if (items.length) groups.push({ id: m.id, createdAt: m.createdAt, items });
+    if (items.length) groups.push({ id: m.id, createdAt: m.createdAt, gallery: false, items });
   }
   for (const g of galleryFor(chat, me)) {
-    if (before && g.createdAt >= before) continue;
-    groups.push({ id: g.id, createdAt: g.createdAt, items: [galleryFeedItem(g)] });
+    if (!photoGroupBefore({ id: g.id, createdAt: g.createdAt, gallery: true }, before)) continue;
+    groups.push({ id: g.id, createdAt: g.createdAt, gallery: true, items: [galleryFeedItem(g)] });
   }
-  groups.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  groups.sort((a, b) => comparePhotoGroups(b, a));
   const page: FeedItem[] = [];
   for (const g of groups) {
     if (page.length >= Math.min(Math.max(limit, 1), 200)) break;

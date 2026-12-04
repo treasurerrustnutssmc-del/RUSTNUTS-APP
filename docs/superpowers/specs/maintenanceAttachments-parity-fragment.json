@@ -1,0 +1,20 @@
+[
+  {"name":"Attachments: approved owner saves a private PDF","action":"maintenanceAttachmentAdd","as":"spanner","allowed":true},
+  {"name":"Attachments: approved Family owner saves a private PDF","action":"maintenanceAttachmentAdd","as":"josh","owner":"josh","actorApproval":"approved","allowed":true},
+  {"name":"Attachments: archived owner retains exact receipt read","action":"maintenanceAttachmentRead","as":"spanner","archived":true,"seedAttachment":true,"allowed":true},
+  {"name":"Attachments: suspended owner retains exact receipt read","action":"maintenanceAttachmentRead","as":"spanner","actorApproval":"suspended","seedAttachment":true,"allowed":true},
+  {"name":"Attachments: archived owner can remove a receipt","action":"maintenanceAttachmentRemove","as":"spanner","archived":true,"seedAttachment":true,"allowed":true},
+  {"name":"Attachments: suspended owner can remove a receipt","action":"maintenanceAttachmentRemove","as":"spanner","actorApproval":"suspended","seedAttachment":true,"allowed":true},
+  {"name":"Attachments: suspended owner cannot upload","action":"maintenanceAttachmentAdd","as":"spanner","actorApproval":"suspended","allowed":false,"refusal":"Only approved owners can add or change service history."},
+  {"name":"Attachments: archived owner cannot upload","action":"maintenanceAttachmentAdd","as":"spanner","archived":true,"allowed":false,"refusal":"This bike was removed. You can read or delete its history."},
+  {"name":"Attachments: board cannot read another owner's receipt","action":"maintenanceAttachmentRead","as":"rusty","seedAttachment":true,"allowed":false,"refusal":"This service history is unavailable."},
+  {"name":"Attachments: board cannot remove another owner's receipt","action":"maintenanceAttachmentRemove","as":"rusty","seedAttachment":true,"allowed":false,"refusal":"This service history is unavailable."},
+  {"name":"Attachments: exact retry returns one publication and one revision increment","action":"maintenanceAttachmentRetry","as":"spanner","allowed":true},
+  {"name":"Attachments: changed filename under the same request is refused","action":"maintenanceAttachmentRetry","as":"spanner","changedPayload":"name","allowed":false,"refusal":"This request was already used. Check your service history."},
+  {"name":"Attachments: changed book revision under the same request is refused","action":"maintenanceAttachmentRetry","as":"spanner","changedPayload":"bookRevision","allowed":false,"refusal":"This request was already used. Check your service history."},
+  {"name":"Attachments: removed receipt cannot return on exact retry","action":"maintenanceAttachmentRetry","as":"spanner","erasedResult":"attachment","allowed":true},
+  {"name":"Attachments: deleted entry cannot return on exact retry","action":"maintenanceAttachmentRetry","as":"spanner","erasedResult":"entry","allowed":true},
+  {"name":"Attachments: deleted request still rejects a changed filename","action":"maintenanceAttachmentRetry","as":"spanner","erasedResult":"entry","changedPayload":"name","allowed":false,"refusal":"This request was already used. Check your service history."},
+  {"name":"Attachments: three pending uploads block a fourth","action":"maintenanceAttachmentCapacity","as":"spanner","allowed":false,"refusal":"This service entry already has three receipts or pending uploads."},
+  {"name":"Attachments: stale book revision with current entry revision is refused","action":"maintenanceAttachmentAdd","as":"spanner","staleBook":true,"allowed":false,"refusal":"This record changed. Refresh it and try again."}
+]

@@ -10,6 +10,15 @@
 [functions.ask-club]
 verify_jwt = true
 
+# Consented host photos still require a signed-in member; the handler also verifies
+# the member and exact publication/recognition authority before upload or signing.
+[functions.guest-meetup-photo]
+verify_jwt = true
+
+# Private service receipts: the handler also checks the owning member and current entry.
+[functions.maintenance-attachment]
+verify_jwt = true
+
 [functions.link-preview]
 verify_jwt = true
 

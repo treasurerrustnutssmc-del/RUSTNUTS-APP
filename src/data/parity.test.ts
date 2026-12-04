@@ -8,7 +8,7 @@ import {
   ALREADY_OFF, BUS_CLASH, BUS_PAST_START, bookedStraightAway, NOT_BUS_BOOKER, NOT_BUS_CANCELLER, NOT_BUS_MANAGER,
 } from '../domain/bus';
 import { roadRulesStatus } from '../domain/roadRules';
-import { BRIEFED_AT, demoAnswer, fixture, fixtureData, parityToday, resolveCase } from './parityFixture.testkit';
+import { BRIEFED_AT, demoAnswer, demoAnswerAsync, fixture, fixtureData, parityToday, resolveCase } from './parityFixture.testkit';
 
 test('the shared case list has cases', () => {
   assert.ok(fixture.cases.length >= 30);
@@ -224,9 +224,16 @@ test('fixtureData adds a case’s extra rows, requests and votes as the database
   assert.equal(fixtureData([], today).positions.some((p) => p.id === 'x-vp'), false);
 });
 
+test('charity waitlist journeys go through the shared async authority dispatcher', async () => {
+  const cases = fixture.cases.filter(c => String(c.action).startsWith('charityPlaceWait'));
+  assert.equal(cases.length, 21);
+  assert.equal(new Set(cases.map(c => c.action)).size, cases.length);
+  await assert.rejects(() => demoAnswerAsync({ ...cases[0], action: 'charityPlaceWaitUnregistered' }), /Unknown charity waitlist journey/);
+});
+
 for (const c of fixture.cases) {
-  test(`demo: ${c.name} → ${c.allowed ? 'allowed' : 'refused'}`, () => {
-    const refusal = demoAnswer(c);
+  test(`demo: ${c.name} → ${c.allowed ? 'allowed' : 'refused'}`, async () => {
+    const refusal = await demoAnswerAsync(c);
     if (c.allowed) assert.equal(refusal, null, `refused: ${refusal}`);
     else assert.notEqual(refusal, null, 'was allowed');
   });

@@ -69,7 +69,7 @@ test('shop_orders() becomes orders with their lines', () => {
     id: 'o1', memberId: 'm1', clientRef: 'c1', buyerName: 'Gary Kowalski', roadName: 'Rusty', email: 'g@x.au', phone: null,
     delivery: 'ship', street: '1 Main St', suburb: 'Footscray', state: 'VIC', postcode: '3011', shippingMethod: 'standard',
     subtotalCents: 6500, shippingCents: 1200, status: 'sent', makeSentAt: Z, makeError: null, paidOn: null, paidCents: null,
-    ledgerEntryId: null, handedOverOn: null, cancelledAt: null, cancelledBy: null, orderedAt: Z,
+    ledgerEntryId: null, handedOverOn: null, cancelledAt: null, cancelledBy: null, archivedAt: null, archivedBy: null, orderedAt: Z,
     lines: [{
       id: 'l1', orderId: 'o1', garmentId: 'g1', designName: 'Member', garmentName: 'Hoodie', size: 'L', colour: 'Black', qty: 1,
       unitCents: 6500,

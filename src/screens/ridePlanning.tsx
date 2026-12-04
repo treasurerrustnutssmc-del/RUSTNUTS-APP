@@ -2,9 +2,13 @@
 // with its fuel check, the event hub, and crew swap asks, on the ride screen; and their own
 // screens: Plan the ride, Call the ride, the hub, running the hub, and asking for a swap.
 
-import React, { useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { hasRideLabel } from '../domain/rideLabels';
+import React, { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useIsFocused } from '@react-navigation/native';
+import { AppState, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
+import { useHubBedWaitlist } from '../data/HubBedWaitlistProvider';
+import { HubBedWaitlistPanels, useHubBedWaitlistOwn } from '../ui/HubBedWaitlist';
 import { isBig4 } from '../domain/big4';
 import { writesBriefing } from '../domain/briefings';
 import { managesRide, pickGroups, spotOf } from '../domain/crew';
@@ -194,7 +198,7 @@ export function HubSection({ ride, me, data, today, onOpen, onEdit }: {
   const canRun = saveHubProblem(me, ride, { membersOnly: true, closesOn: null, beds: null, accommodation: '', notes: '' }, data, nowIso()) === null;
   if (!hub) {
     // Offered on Big 4s, club rides and anything over more than one day, not every breakfast run.
-    const bigRide = isBig4(ride.id, data) || ride.category === 'club' || lastDay(ride) !== melbourneDate(ride.startsAt);
+    const bigRide = isBig4(ride.id, data) || hasRideLabel(ride, 'club') || lastDay(ride) !== melbourneDate(ride.startsAt);
     if (!canRun || !bigRide) return null;
     return (
       <Stack gap={space.sm}>
@@ -524,41 +528,76 @@ export function CallRideScreen({ route: nav, navigation }: RootScreen<'CallRide'
 // The hub
 // ---------------------------------------------------------------------------
 
-export function HubScreen({ route: nav, navigation }: RootScreen<'Hub'>) {
-  const { me, data, today, registerHub, withdrawHub } = useClub();
+function watchApp(listener: () => void) {
+  const subscription = AppState.addEventListener('change', listener);
+  return () => subscription.remove();
+}
+const appActive = () => AppState.currentState === 'active';
+
+export function HubScreen(props: RootScreen<'Hub'>) {
+  const { pending } = useHubBedWaitlist();
+  const [scope, setScope] = useState({ pending, epoch: 0 });
+  if (scope.pending !== pending) setScope({ pending, epoch: scope.epoch + 1 });
+  const focused = useIsFocused(), active = useSyncExternalStore(watchApp, appActive, appActive);
+  const visible = focused && active;
+  return <View style={visible ? {flex: 1} : {display: 'none'}} accessibilityElementsHidden={!visible}
+    importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'} aria-hidden={!visible} pointerEvents={visible ? 'auto' : 'none'}>
+    <HubEditor key={JSON.stringify([props.route.params.rideId, scope.epoch])} {...props} visible={visible} />
+  </View>;
+}
+
+function HubEditor({ route: nav, navigation, visible }: RootScreen<'Hub'> & { visible: boolean }) {
+  const { me, data, today, refresh, registerHub, withdrawHub } = useClub();
   const ride = data.rides.find((r) => r.id === nav.params.rideId);
   const hub = ride ? hubFor(ride.id, data) : undefined;
-  const mine = ride && me ? myRegistration(ride.id, me.id, data) : undefined;
-  const [staying, setStaying] = useState<HubStaying>(mine?.staying ?? 'group');
-  const [pillion, setPillion] = useState(mine?.pillion ?? false);
-  const [shareWith, setShareWith] = useState(mine?.shareWith ?? '');
-  const [notes, setNotes] = useState(mine?.notes ?? '');
+  const ownState = useHubBedWaitlistOwn(nav.params.rideId, visible);
+  const bulkBooking = ride && me ? myRegistration(ride.id, me.id, data) : undefined;
+  const mine = ownState.bookingUnverified ? undefined : ownState.booking === undefined ? bulkBooking : ownState.booking;
+  const [draft, setDraft] = useState<RegisterInput | null>(null);
+  const input: RegisterInput = draft ?? { staying: mine?.staying ?? 'group', pillion: mine?.pillion ?? false,
+    shareWith: mine?.shareWith ?? '', notes: mine?.notes ?? '' };
+  const { staying, pillion, shareWith, notes } = input;
   const { busy, error, setError, run } = useAction();
   const [shareError, setShareError] = useState<string | null>(null);
+  const shareSnapshot = useMemo(() => ({data, me, visible, countsStatus:ownState.countsStatus}), [data, me, visible, ownState.countsStatus]);
+  const currentShare = useRef<typeof shareSnapshot | null>(null);
+  useLayoutEffect(() => {
+    currentShare.current = shareSnapshot;
+    return () => { currentShare.current = null; };
+  }, [shareSnapshot]);
 
   if (!ride || !me || !hub) {
     return (
       <Screen>
         <Notice tone="warn" title="No registrations">This ride doesn’t take registrations.</Notice>
+        <HubBedWaitlistPanels rideId={nav.params.rideId} desired={input} ownState={ownState} active={visible} />
       </Screen>
     );
   }
-  const input: RegisterInput = { staying, pillion, shareWith, notes };
   const canRun = saveHubProblem(me, ride, { membersOnly: hub.membersOnly, closesOn: hub.closesOn, beds: hub.beds, accommodation: '', notes: '' }, data, nowIso()) === null;
   const closed = registrationsClosed(ride, hub, nowIso(), today);
   const counts = hubCounts(ride.id, data);
   const regs = visibleRegistrations(me, ride.id, data);
   const seesAll = managesRide(me, ride, data);
-  const canWithdraw = withdrawHubProblem(me, ride, data, nowIso()) === null;
-  const blocked = registerProblem(me, ride, { ...input, staying: 'own' }, data, nowIso(), today);
-  const set = <T,>(fn: (v: T) => void) => (v: T) => { setError(null); fn(v); };
+  const canWithdraw = withdrawHubProblem(me, ride, data, nowIso(), ownState.booking) === null;
+  const blocked = registerProblem(me, ride, { staying: 'own', pillion: false, shareWith: '', notes: '' }, data, nowIso(), today);
+  const set = <K extends keyof RegisterInput,>(key: K) => (value: RegisterInput[K]) => {
+    setError(null);
+    setDraft({ ...input, [key]: value });
+  };
   const register = () =>
     run(async () => {
-      const problem = registerProblem(me, ride, input, data, nowIso(), today);
+      const { booking, capacity } = ownState;
+      const evidence = booking !== undefined && capacity ? { booking, capacity }
+        : booking !== undefined || ownState.countsStatus ? 'server' : undefined;
+      const problem = registerProblem(me, ride, input, data, nowIso(), today, evidence);
       if (problem) throw new Error(problem);
       await registerHub(ride.id, input);
+      ownState.ordinaryCommitted(input);
+      setDraft(current => current === draft ? null : current);
     });
   const share = async () => {
+    if (currentShare.current !== shareSnapshot || !visible || ownState.countsStatus) return;
     setShareError(null);
     try {
       await Share.share({ message: hubListText(me, ride, data) });
@@ -568,7 +607,7 @@ export function HubScreen({ route: nav, navigation }: RootScreen<'Hub'>) {
   };
 
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <Stack gap={space.sm}>
         <H2>{ride.title}</H2>
         <Row style={{ gap: 6 }}>
@@ -595,7 +634,15 @@ export function HubScreen({ route: nav, navigation }: RootScreen<'Hub'>) {
       ) : null}
 
       <Stack gap={space.sm}>
-        <SectionTitle title={mine ? 'Your registration' : 'Register'} />
+        <SectionTitle title={mine || ownState.bookingUnverified ? 'Your registration' : 'Register'} />
+        {ownState.bookingUnverified ? <Small>{ownState.ownRead?.error
+          ? 'Couldn’t verify your saved registration.' : 'Checking your saved registration…'}</Small> : null}
+        {mine ? <Stack gap={space.xs}>
+          <Body strong>Saved registration</Body>
+          <Body>{STAYING_LABEL[mine.staying]} · {mine.pillion ? 'Rider and pillion' : 'Rider only'}</Body>
+          {mine.shareWith ? <Body selectable>Sharing with {mine.shareWith}</Body> : null}
+          {mine.notes ? <Body selectable>{mine.notes}</Body> : null}
+        </Stack> : null}
         {mine && registeredNotGoing(ride.id, me, data) ? (
           <Notice tone="warn">You’re registered, but your ride answer isn’t Going. Say Going on the ride too.</Notice>
         ) : null}
@@ -607,55 +654,69 @@ export function HubScreen({ route: nav, navigation }: RootScreen<'Hub'>) {
               label="Staying"
               options={STAYING.map((s) => ({ value: s, label: STAYING_LABEL[s] }))}
               value={staying}
-              onChange={set(setStaying)}
+              onChange={set('staying')}
             />
-            {hub.beds && staying === 'group' ? <Small>{`${groupBedsTaken(ride.id, data)} of ${hub.beds} group beds taken.`}</Small> : null}
-            <Toggle label="Bringing a pillion" value={pillion} onChange={set(setPillion)} />
-            <Field label="Sharing with" value={shareWith} onChangeText={set(setShareWith)} placeholder="Who you’d bunk with" maxLength={MAX_SHARE_WITH + 20} hint="Optional." />
-            <Field label="Notes" value={notes} onChangeText={set(setNotes)} placeholder="Dietary needs, arriving late" multiline hint={`Optional. ${MAX_REG_NOTES} characters at most.`} />
+            {!ownState.countsStatus && hub.beds && staying === 'group' ? <Small>{`${groupBedsTaken(ride.id, data)} of ${hub.beds} group beds taken.`}</Small> : null}
+            <Toggle label="Bringing a pillion" value={pillion} onChange={set('pillion')} />
+            <Field label="Sharing with" value={shareWith} onChangeText={set('shareWith')} placeholder="Who you’d bunk with" maxLength={MAX_SHARE_WITH + 20} hint="Optional." />
+            <Field label="Notes" value={notes} onChangeText={set('notes')} placeholder="Dietary needs, arriving late" multiline hint={`Optional. ${MAX_REG_NOTES} characters at most.`} />
             <ErrorLine error={error} />
-            <Button label={mine ? 'Save changes' : 'Register'} icon="checkmark" busy={busy} onPress={register} />
+            <Button label={ownState.bookingUnverified ? 'Save registration' : mine ? 'Save changes' : 'Register'} icon="checkmark" busy={busy} onPress={register} />
           </Card>
         )}
         {mine && canWithdraw ? (
-          <ConfirmButton label="Withdraw" confirmLabel="Yes, withdraw" kind="secondary" onConfirm={() => run(() => withdrawHub(ride.id))} />
+          <ConfirmButton label="Withdraw" confirmLabel="Yes, withdraw" kind="secondary" onConfirm={() => run(async () => {
+            await withdrawHub(ride.id);
+            ownState.ordinaryCommitted(null);
+          })} />
         ) : null}
       </Stack>
 
-      <Stack gap={space.sm}>
-        <SectionTitle title="Who’s coming" action={<Text style={styles.count}>{counts.riders}</Text>} />
-        <Small>{`${counts.pillions} pillion${counts.pillions === 1 ? '' : 's'} · ${STAYING.map((s) => `${counts[s]} ${STAYING_LABEL[s].toLowerCase()}`).join(' · ')}`}</Small>
-        {!seesAll ? <Small>The ride’s organisers and the boards see who’s coming; the numbers are everyone’s.</Small> : null}
-        {regs.length === 0 ? (
-          seesAll ? <Small>Nobody yet.</Small> : null
-        ) : (
-          <Card style={{ padding: 0, gap: 0 }}>
-            {regs.map((r, i) => {
-              const m = data.members.find((x) => x.id === r.memberId);
-              return (
-                <ListRow
-                  key={r.memberId}
-                  last={i === regs.length - 1}
-                  left={<Avatar text={m ? initials(m) : '?'} size={40} />}
-                  title={m ? displayName(m) : memberName(r.memberId, data.members)}
-                  lines="all"
-                  subtitle={[STAYING_LABEL[r.staying], r.pillion ? '+ pillion' : null, r.shareWith ? `with ${r.shareWith}` : null].filter(Boolean).join(' · ')}
-                  onPress={m ? () => navigation.navigate('MemberDetail', { memberId: m.id }) : undefined}
-                />
-              );
-            })}
-          </Card>
-        )}
-      </Stack>
+      <HubBedWaitlistPanels rideId={ride.id} desired={input} ownState={ownState} active={visible}>
+        {managerPanel => <>
+          <Stack gap={space.sm}>
+            <SectionTitle title="Who’s coming" action={!ownState.countsStatus && <Text style={styles.count}>{counts.riders}</Text>} />
+            {ownState.countsStatus ? <>
+              <Small>{ownState.countsStatus === 'refreshing' ? 'Refreshing booked counts and the list…' : 'Booked counts and the list may be out of date.'}</Small>
+              <Button label="Refresh booked registrations" kind="secondary" disabled={ownState.countsStatus === 'refreshing'}
+                onPress={() => void ownState.refreshBookings()} />
+            </> : <>
+            <Small>{`${counts.pillions} pillion${counts.pillions === 1 ? '' : 's'} · ${STAYING.map((s) => `${counts[s]} ${STAYING_LABEL[s].toLowerCase()}`).join(' · ')}`}</Small>
+            {!seesAll ? <Small>The ride’s organisers and the boards see who’s coming; the numbers are everyone’s.</Small> : null}
+            {regs.length === 0 ? (
+              seesAll ? <Small>Nobody yet.</Small> : null
+            ) : (
+              <Card style={{ padding: 0, gap: 0 }}>
+                {regs.map((r, i) => {
+                  const m = data.members.find((x) => x.id === r.memberId);
+                  return (
+                    <ListRow
+                      key={r.memberId}
+                      last={i === regs.length - 1}
+                      left={<Avatar text={m ? initials(m) : '?'} size={40} />}
+                      title={m ? displayName(m) : memberName(r.memberId, data.members)}
+                      lines="all"
+                      subtitle={[STAYING_LABEL[r.staying], r.pillion ? '+ pillion' : null, r.shareWith ? `with ${r.shareWith}` : null].filter(Boolean).join(' · ')}
+                      onPress={m ? () => navigation.navigate('MemberDetail', { memberId: m.id }) : undefined}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+            </>}
+          </Stack>
 
-      {canRun ? (
-        <Stack gap={space.sm}>
-          <SectionTitle title="Run it" />
-          <Button label="Share the list" icon="share-outline" kind="secondary" onPress={share} />
-          {shareError ? <Notice tone="danger">{shareError}</Notice> : null}
-          <Button label="Edit the hub" icon="create-outline" kind="secondary" onPress={() => navigation.navigate('EditHub', { rideId: ride.id })} />
-        </Stack>
-      ) : null}
+          {canRun || managerPanel ? (
+            <Stack gap={space.sm}>
+              <SectionTitle title="Run it" />
+              {canRun ? <Button label="Share the list" icon="share-outline" kind="secondary" disabled={!!ownState.countsStatus} onPress={share} /> : null}
+              {shareError ? <Notice tone="danger">{shareError}</Notice> : null}
+              {canRun ? <Button label="Edit the hub" icon="create-outline" kind="secondary" onPress={() => navigation.navigate('EditHub', { rideId: ride.id })} /> : null}
+              {managerPanel}
+            </Stack>
+          ) : null}
+        </>}
+      </HubBedWaitlistPanels>
     </Screen>
   );
 }

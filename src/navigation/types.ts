@@ -2,9 +2,11 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { FeedItem } from '../data/chat/chatContext';
+import type { BookmarkMediaRef, BookmarkRef } from '../domain/memberBookmarks';
 import type { PickedMedia } from '../domain/chat';
 import type { CrewRole, PositionRole } from '../domain/types';
 import type { NeedsYouKind } from '../domain/boardLayout';
+import type { BoardFolderRef } from '../domain/boardFiles';
 
 /** The part of a member's page to open at (from the Board's Needs-you rows). */
 export type MemberFocus = 'ride-ready' | 'contacts';
@@ -34,11 +36,29 @@ export type RootParams = {
   Chapters: undefined;
   ChapterDetail: { chapterId: string };
   RideDetail: { rideId: string };
+  HomeSafe: { sourceRideId?: string } | undefined;
   RideInTogether: { rideId: string };
   EditProfile: undefined;
+  Saved: undefined;
+  SavedCollections: undefined | { organize: BookmarkRef & { instanceId: string } } | { chooseFor: string };
+  SavedCollection: { collectionId: string };
+  MyPlans: undefined;
+  MyRideJobs: undefined;
+  Availability: undefined;
+  SavedMessage: { messageId: string };
   DeleteAccount: undefined; // Delete my account
   AskClub: undefined; // Ask the club, the club assistant
   EditBike: { bikeId?: string };
+  BikeMaintenance: undefined;
+  ServiceReminders: undefined;
+  ChosenReminders: import('../domain/notifications').ReminderEntry;
+  BikeMaintenanceBook: { bookId: string; bikeId?: never } | { bikeId: string; bookId?: never };
+  BikeMaintenanceEntry: { bookId: string; entryId?: string; completeTaskId?: string };
+  BikeMaintenanceTask: { bookId: string; taskId?: string };
+  BikeMaintenanceOdometer: { bookId: string };
+  BikeMaintenanceExport: { bookId: string };
+  MaintenanceCosts: { bookId: string; entryId?: string };
+  MaintenanceAttachments: { bookId: string; entryId: string };
   EditContact: { contactId?: string };
   ManageMember: { memberId: string };
   // Stage 5: meetings and votes
@@ -61,18 +81,28 @@ export type RootParams = {
   PickRoute: { rideId: string };
   // ride briefings
   Briefing: { rideId: string };
+  RidePreparation: { rideId: string };
+  RideDaySheet: { rideId: string };
+  RideJobs: { rideId: string };
+  AfterRide: { rideId: string };
+  LostProperty: { rideId: string };
+  AlbumSlideshow: { rideId: string };
+  AlbumExport: { rideId: string };
   EditBriefing: { rideId: string };
   PlanRide: { rideId: string };
   CallRide: { rideId: string };
   Hub: { rideId: string };
   EditHub: { rideId: string };
   // Rides made in the app: a new ride, or changing one made in the app
-  EditRide: { rideId?: string; nextLegOf?: string } | undefined;
+  EditRide: { rideId?: string; nextLegOf?: string; repeatOf?: string } | undefined;
+  PastRides: undefined;
   // Rides ridden in legs: linking rides as the legs of one trip
   RideLegs: { rideId: string };
   // Charity ride sign-ups
   Charity: { rideId: string };
   GuestCharity: { rideId?: string } | undefined;
+  GuestEventPass: { rideId: string };
+  GuestMeetupReview: { rideId: string };
   RideParticipation: { rideId: string };
   ParticipationDesk: { rideId: string };
   RideIncidents: { rideId: string };
@@ -89,6 +119,10 @@ export type RootParams = {
   RoadRulesDiagrams: undefined;
   RoadRulesDiagram: { id: string };
   // The Rusty Bus. Book opened from a ride starts with that ride and its days.
+  ClubAssets: undefined;
+  ClubAsset: { id: string };
+  ClubAssetCustody: { id: string | null; action: 'register' | 'rename' | 'appoint' | 'hold' | 'offer' | 'receive' | 'retire' };
+  ClubAssetService: { id: string; stream: 'open' | 'closed' | 'work' | 'custody' | 'decisions' };
   Bus: undefined;
   BusBooking: { bookingId: string };
   BookBus: { rideId?: string } | undefined;
@@ -116,6 +150,8 @@ export type RootParams = {
   // Stage 3 (lane B): chats and photos
   Chat: { chatId: string; /** Lane E: share in. What was shared, as the starting draft. */ shared?: { text: string; media: PickedMedia[] } };
   NewChat: undefined;
+  ChatMute: {chatId:string};
+  QuietChatHours: undefined;
   /** Board members and the NEC: a new group, or (with chatId) more people for that group. */
   NewGroup: { chatId?: string } | undefined;
   GroupInfo: { chatId: string };
@@ -133,9 +169,15 @@ export type RootParams = {
   Photos: { added?: number; at?: number } | undefined;
   /** The gallery: rideId starts the album on that ride. */
   /** From a ride wall: the ride, which may be older than the album picker's 30 days. */
-  AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string } | undefined;
+  AddToGallery: { rideId?: string; rideTitle?: string; rideStartsAt?: string; draftId?: string; sharedBatchId?: string } | undefined;
   RideWall: { rideId: string };
-  MediaViewer: { items: FeedItem[]; index: number };
+  MediaViewer: { items?: FeedItem[]; index?: number; saved?: BookmarkMediaRef; galleryId?: string };
+  ArchivePhoto: { galleryId: string };
+  ArchiveTimeline: { kind: 'ride' | 'entry'; id: string };
+  ArchiveOffers: undefined;
+  RequestGalleryRemoval: { galleryId: string };
+  MyGalleryRemovalRequests: undefined;
+  ReviewGalleryRemoval: { reportId: string };
   // Website-and-app task 23: club photos on the website
   WebsitePhotos: undefined;
   PickWebsitePhoto: undefined;
@@ -143,16 +185,31 @@ export type RootParams = {
   Birthday: undefined;
   OnThisDay: undefined;
   WhoCanHelp: undefined;
+  HelpPosts: undefined;
+  LendingLibrary: undefined;
+  LendingItem: { id: string; dates?: { pickupOn: string; dueOn: string } };
+  LendingDates: undefined;
+  MyLendingReservations: undefined;
+  LendingReservation: { id: string };
+  EditLendingItem: { id?: string };
+  MyLoans: undefined;
+  LendingLoan: { id: string };
+  InformalPlans: undefined;
+  InformalPlan: { id: string };
+  InformalPlanEdit: { id?: string };
+  HelpPostDetail: { id: string };
+  HelpPostEdit: { id?: string };
   Mechanic: { mechanicId: string };
   EditMechanic: { mechanicId?: string } | undefined;
   MySkills: undefined;
   SwapSell: undefined;
-  Listing: { listingId: string };
+  Listing: { listingId: string; saved?: boolean };
   EditListing: { listingId?: string } | undefined;
   Builds: undefined;
   BuildThread: { bikeId: string };
   PostBuildUpdate: { bikeId: string };
   History: undefined;
+  HistoryYearReport: { year?: number } | undefined;
   EditHistoryEntry: { entryId?: string } | undefined;
   EditHonour: { honourId?: string } | undefined;
   Bragging: undefined;
@@ -160,7 +217,7 @@ export type RootParams = {
   Nominate: { awardId: string };
   OpenAward: undefined;
   // Lane E: share in
-  ShareIn: { text: string; media: PickedMedia[]; notes: string[] };
+  ShareIn: { batchId?: string; text?: string; media?: PickedMedia[]; notes?: string[] };
   // Stage 5B: treasurer. A fund is 'club' or a chapter id.
   Treasury: undefined;
   Ledger: { fund: string };
@@ -205,7 +262,14 @@ export type RootParams = {
   Documents: undefined;
   BoardFiles: undefined;
   BoardFolder: { chapterId: string | null; role: PositionRole | null };
-  Document: { id: string; version?: string };
+  OfficerContinuity: BoardFolderRef;
+  OfficerPractice: undefined;
+  Document: { id: string; version?: string; saved?: boolean; source?: never } | {id:string;version:string;source:'knowledge';saved?:never};
+  KnowledgeShelf: undefined;
+  KnowledgeEntry: {entryId:string;expectedRevision:number};
+  KnowledgeFile: {fileId:string};
+  KnowledgeContribution: undefined | {entryId:string;expectedRevision:number};
+  KnowledgeReport: {reportId:string};
   NewDocument: undefined;
   PublishDocument: { id: string };
   DocumentApproval: { versionId: string };

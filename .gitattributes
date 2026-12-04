@@ -3,3 +3,5 @@
 # differently and a build made from it never receives the updates CI publishes from an LF checkout.
 * text=auto eol=lf
 *.cmd -text
+# Receipt PDF fixtures contain exact cross-reference byte offsets and canonical digests.
+src/data/fixtures/maintenanceAttachments/*.pdf binary

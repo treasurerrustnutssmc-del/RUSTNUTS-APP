@@ -2,13 +2,15 @@
 // founders and past office holders come from the positions, so nobody types them twice.
 
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { useSocial } from '../data/social/SocialProvider';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
+import { canAddToGallery } from '../domain/gallery';
 import { ROLE_LABEL } from '../domain/labels';
 import { displayName } from '../domain/profile';
+import { clubYearReportAllowed } from '../domain/clubYearReport';
 import {
   canKeepHistory,
   founders,
@@ -91,7 +93,9 @@ export function HistoryRow({ last = false }: { last?: boolean }) {
 
 type View_ = 'timeline' | 'fame';
 
-function TimelineItem({ entry, keeper, last }: { entry: TimelineEntry; keeper: boolean; last: boolean }) {
+function TimelineItem({ entry, keeper, archiveAllowed, last }: {
+  entry: TimelineEntry; keeper: boolean; archiveAllowed: boolean; last: boolean;
+}) {
   const navigation = useNavigation<Nav>();
   return (
     <View style={{ flexDirection: 'row', gap: space.md }}>
@@ -114,6 +118,9 @@ function TimelineItem({ entry, keeper, last }: { entry: TimelineEntry; keeper: b
         <Text style={[type.name, { fontSize: 13, color: colors.boneMute }]}>{historyDateLabel(entry)}</Text>
         <Text style={[type.name, { fontSize: 17 }]}>{entry.title}</Text>
         {entry.story ? <Body selectable>{entry.story}</Body> : null}
+        {entry.kept && archiveAllowed ? <Button label="Archive photos" kind="quiet" icon="images-outline"
+          accessibilityLabel={`Archive photos for ${entry.title}`}
+          onPress={() => navigation.navigate('ArchiveTimeline', { kind: 'entry', id: entry.id })} /> : null}
         {keeper && entry.kept ? (
           <Button
             label="Change"
@@ -131,27 +138,46 @@ function TimelineItem({ entry, keeper, last }: { entry: TimelineEntry; keeper: b
 
 function Timeline({ keeper }: { keeper: boolean }) {
   const navigation = useNavigation<Nav>();
-  const { data } = useClub();
-  const { history } = useSocial();
-  const years = timeline(history, data.positions);
+  const { data, me } = useClub();
+  const { history, historyRead } = useSocial();
+  const [page, setPage] = useState(0);
+  const founded = useMemo(() => timeline([], data.positions)[0]?.entries[0], [data.positions]);
+  const entries = useMemo(() => historyRead.phase === 'ready' ? timeline(history, []).flatMap(y => y.entries) : [], [history, historyRead.phase]);
+  const lastPage = Math.max(0, Math.ceil(entries.length / 25) - 1);
+  const current = Math.min(page, lastPage);
+  const start = current * 25;
+  const window = entries.slice(start, start + 25);
+  // Keep the derived founding event in its actual place, including a tie on its day.
+  const founderIndex = useMemo(() => {
+    if (!founded) return -1;
+    const idx = entries.findIndex(e => e.happenedOn >= founded.happenedOn);
+    return idx < 0 ? entries.length : idx;
+  }, [entries, founded]);
+  if (founded && current === Math.min(lastPage, Math.floor(founderIndex / 25))) window.splice(founderIndex - start, 0, founded);
+  const years: { year: string; entries: TimelineEntry[] }[] = [];
+  for (const entry of window) {
+    const year = entry.happenedOn.slice(0, 4);
+    if (years.at(-1)?.year !== year) years.push({ year, entries: [] });
+    years[years.length - 1].entries.push(entry);
+  }
   return (
     <>
       {keeper ? <Button label="Add to the timeline" icon="add" onPress={() => navigation.navigate('EditHistoryEntry')} /> : null}
-      {years.length === 0 ? (
-        <Card>
-          <Small>Nothing on the timeline yet.</Small>
-        </Card>
-      ) : null}
+      {historyRead.phase === 'loading' ? <Small>Loading recorded entries…</Small> : historyRead.phase !== 'ready' ? <>
+        <Notice tone="warn">{historyRead.phase === 'unavailable' ? 'Recorded entries are unavailable right now.' : 'Recorded entries couldn’t be loaded.'}</Notice><Button label="Retry History" kind="secondary" onPress={historyRead.retry} />
+      </> : !entries.length ? <Small>No recorded entries yet.</Small> : null}
+      {current > 0 ? <Button label="Previous entries" kind="secondary" onPress={() => setPage(current - 1)} /> : null}
       {years.map((y) => (
         <View key={y.year} style={{ gap: space.md }}>
           <H1 style={{ color: colors.redText }}>{String(y.year)}</H1>
           <Card>
             {y.entries.map((e, i) => (
-              <TimelineItem key={e.id} entry={e} keeper={keeper} last={i === y.entries.length - 1} />
+              <TimelineItem key={e.id} entry={e} keeper={keeper} archiveAllowed={canAddToGallery(me)} last={i === y.entries.length - 1} />
             ))}
           </Card>
         </View>
       ))}
+      {current < lastPage ? <Button label="Next entries" kind="secondary" onPress={() => setPage(current + 1)} /> : null}
     </>
   );
 }
@@ -244,12 +270,18 @@ function HallOfFame({ keeper }: { keeper: boolean }) {
 }
 
 export function HistoryScreen() {
-  const { me, data, isDemo, refresh: refreshClub } = useClub();
+  const navigation = useNavigation<Nav>();
+  const { me, data, today, isDemo, refresh: refreshClub } = useClub();
   const { ready, refresh } = useSocial();
   const [view, setView] = useState<View_>('timeline');
   const keeper = canKeepHistory(me, data.positions);
   return (
     <Screen onRefresh={isDemo ? undefined : () => Promise.all([refresh(), refreshClub()]).then(() => undefined)}>
+      {clubYearReportAllowed(me, data.positions) ? <Card>
+        <ListRow left={<IconBadge icon="document-text-outline" tone="steel" />} title="Club year report" subtitle="Review a year’s recorded stories and honours, then choose whether to share a copy." onPress={() => navigation.navigate('HistoryYearReport')} last />
+      </Card> : null}
+      {clubYearReportAllowed(me, data.positions.filter(p => !p.actingUntil || p.actingUntil >= today)) ? <Button label="Photo offers" kind="quiet" icon="images-outline"
+        onPress={() => navigation.navigate('ArchiveOffers')} /> : null}
       <Choices<View_>
         options={[
           { value: 'timeline', label: 'Timeline' },
@@ -258,7 +290,7 @@ export function HistoryScreen() {
         value={view}
         onChange={setView}
       />
-      {!ready ? <ActivityIndicator color={colors.redText} /> : view === 'timeline' ? <Timeline keeper={keeper} /> : <HallOfFame keeper={keeper} />}
+      {view === 'timeline' ? <Timeline key={me?.id} keeper={keeper} /> : ready ? <HallOfFame keeper={keeper} /> : <ActivityIndicator color={colors.redText} />}
     </Screen>
   );
 }

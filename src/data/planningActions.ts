@@ -71,12 +71,16 @@ export function saveHub(ctx: DemoCtx, rideId: string, input: HubInput): ClubData
 export function registerHub(ctx: DemoCtx, rideId: string, input: RegisterInput): ClubData {
   const now = nowOf(ctx);
   refuse(registerProblem(ctx.me, ctx.data.rides.find((r) => r.id === rideId), input, ctx.data, now, ctx.today));
-  const me = ctx.me!.id;
-  const others = (ctx.data.hubRegistrations ?? []).filter((r) => !(r.rideId === rideId && r.memberId === me));
+  return writeHubRegistration(ctx.data, rideId, ctx.me!.id, input, now);
+}
+
+/** Shared canonical row write. The calling transaction validates the actor, target and whole-party capacity. */
+export function writeHubRegistration(data: ClubData, rideId: string, memberId: string, input: RegisterInput, now: string): ClubData {
+  const others = (data.hubRegistrations ?? []).filter((r) => !(r.rideId === rideId && r.memberId === memberId));
   return {
-    ...ctx.data,
+    ...data,
     hubRegistrations: [...others, {
-      rideId, memberId: me, staying: input.staying, pillion: input.pillion, shareWith: input.shareWith.trim(), notes: input.notes.trim(),
+      rideId, memberId, staying: input.staying, pillion: input.pillion, shareWith: input.shareWith.trim(), notes: input.notes.trim(),
       registeredAt: now, withdrawnAt: null,
     }],
   };

@@ -7,12 +7,24 @@ import type {
 } from '../domain/types'; // HubStaying, PlanStop, RideCallState, SwapState: ride planning extras
 import type { RideIncidentFunctions } from './rideIncidentsLive';
 import type { ParticipationFunctions } from './rideParticipationApi';
+import type { GuestCharityFunctions } from './guestCharityApi';
+import type { CharityWaitRpcs, GuestCharityWaitRpcs } from '../../supabase/functions/_shared/charityPlaceWait';
+import type { RepeatRideFunctions } from './repeatRideApi';
+import type { GallerySubmissionFunctions } from './chat/gallerySubmissionApi';
+import type { AvailabilityFunctions } from './availabilityApi';
+import type { RideJobsFunctions } from './rideJobsApi';
+import type { KnowledgeRpcArgs } from '../domain/knowledgeShelf';
+
 import type { BusinessJson } from './businessLive';
 import type { LedgerJson, MeetingReportJson, SpendingJson } from './ledgerLive'; // Stage 5B
 import type { AdminJson } from './adminLive'; // Stage 5D
 import type { CatalogueJson, OrderJson } from './shopLive'; // The club shop
 import type { AuditJson } from './auditLive'; // National Auditor
 import type { DocumentsJson } from './documentsLive'; // Stage 5C
+
+type KnowledgeShelfFunctions = {
+  [Name in keyof KnowledgeRpcArgs]: { Args: KnowledgeRpcArgs[Name]; Returns: unknown }
+};
 
 type MemberStatus = 'introduced' | 'fng' | 'full' | 'nomad' | 'supporter' | 'family' | 'legacy';
 type RideCategory = 'north' | 'west' | 'club' | 'supported' | 'non_nuts';
@@ -244,6 +256,8 @@ export type Database = {
           all_day: boolean;
           cancelled_at: string | null;
           category: RideCategory;
+          labels?: RideCategory[] | null;
+          guests_welcome?: boolean;
           ends_at: string | null;
           external_uid: string | null;
           feed_id: string | null;
@@ -537,7 +551,7 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: RideIncidentFunctions & ParticipationFunctions & {
+    Functions: KnowledgeShelfFunctions & import('./clubAssets/clubAssetLive').AssetRpcFunctions & CharityWaitRpcs & GuestCharityWaitRpcs & RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
       approve_member: { Args: { p_member: string; p_status: MemberStatus }; Returns: undefined };
       decline_member: { Args: { p_member: string }; Returns: undefined };
       set_member_status: { Args: { p_member: string; p_status: MemberStatus; p_by_request?: boolean }; Returns: undefined };
@@ -644,6 +658,14 @@ export type Database = {
         };
         Returns: string;
       };
+      save_ride_with_labels: {
+        Args: {
+          p_id: string | null; p_title: string; p_starts_at: string; p_ends_at: string | null; p_all_day: boolean;
+          p_labels?: RideCategory[] | null; p_guests_welcome?: boolean;
+          p_category: RideCategory; p_location: string | null; p_notes: string | null; p_website: boolean;
+        };
+        Returns: string;
+      };
       set_ride_called_off: { Args: { p_id: string; p_off: boolean }; Returns: undefined };
       list_ride_ins: {
         Args: { p_ride: string };
@@ -701,7 +723,7 @@ export type Database = {
         Args: never;
         Returns: Pick<
           Database['public']['Tables']['rides']['Row'],
-          'id' | 'starts_at' | 'ends_at' | 'all_day' | 'title' | 'location' | 'notes' | 'category' | 'cancelled_at'
+          'id' | 'starts_at' | 'ends_at' | 'all_day' | 'title' | 'location' | 'notes' | 'category' | 'labels' | 'guests_welcome' | 'cancelled_at'
         >[];
       };
       /** Family chat: road name, first name, chapter and status of whoever posted there. Empty for anyone who isn't Family. */
@@ -828,6 +850,7 @@ export type Database = {
       merch_catalogue: { Args: never; Returns: CatalogueJson };
       shop_orders: { Args: never; Returns: OrderJson[] };
       cancel_shop_order: { Args: { p_order: string }; Returns: undefined };
+      set_shop_order_archived: { Args: { p_order: string; p_archived: boolean }; Returns: undefined };
       save_delivery_address: { Args: { p_street: string; p_suburb: string; p_state: string; p_postcode: string }; Returns: undefined };
       pay_shop_order: { Args: { p_order: string; p_paid_on: string; p_cents: number }; Returns: string };
       hand_over_shop_order: { Args: { p_order: string }; Returns: undefined };

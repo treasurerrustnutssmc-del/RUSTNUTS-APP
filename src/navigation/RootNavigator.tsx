@@ -1,3 +1,6 @@
+import { KnowledgeShelfScreen, KnowledgeEntryScreen, KnowledgeFileScreen } from '../screens/knowledgeShelf';
+import { KnowledgeContributionScreen } from '../screens/knowledgeContribution';
+import { KnowledgeReportScreen } from '../screens/knowledgeReport';
 import { AddToGalleryScreen } from '../screens/addToGallery';
 import { Ionicons } from '@expo/vector-icons';
 import { WebsiteAppScreen } from '../screens/websiteApp';
@@ -12,6 +15,8 @@ import { usageNewVisit, usageScreenChanged, usageScreenReader, useUsageSender } 
 import { startsNewVisit } from '../domain/appUsage';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
+import { ChatMuteScreen } from '../screens/chatMute';
+import { QuietChatHoursScreen } from '../screens/quietChatHours';
 import { pendingFor } from '../domain/access';
 import { needsPostingRules } from '../domain/postingRules';
 import { BoardScreen, ManageMemberScreen } from '../screens/board';
@@ -21,29 +26,57 @@ import { TopicInfoScreen, TopicsScreen } from '../screens/chatTopics';
 import { ChatPeopleScreen, SeenByScreen } from '../screens/chatSeen';
 import { NewPollScreen, PollVotesScreen } from '../screens/chatPolls';
 import { MediaViewerScreen, PhotosScreen, RideWallScreen } from '../screens/photos';
+import { MyGalleryRemovalRequestsScreen, RequestGalleryRemovalScreen, ReviewGalleryRemovalScreen } from '../screens/galleryRemoval';
 import { PickWebsitePhotoScreen, WebsitePhotosScreen } from '../screens/sitePhotos'; // club photos on the website
 import { EditBikeScreen, EditContactScreen, EditProfileScreen, MeScreen } from '../screens/me';
+import { SavedCollectionsScreen, SavedCollectionScreen } from '../screens/savedCollections';
+import { SavedItemsScreen, SavedMessageScreen } from '../screens/savedItems';
+import { MyPlansScreen } from '../screens/myPlans';
+import { MyRideJobsScreen } from '../screens/myRideJobsScreen';
+import { AvailabilityScreen } from '../screens/availability';
+import { RideJobsScreen } from '../screens/rideJobs';
+import { AfterRideScreen } from '../screens/afterRideScreen';
+import { LostPropertyScreen } from '../screens/lostPropertyScreen';
+import { AlbumSlideshowScreen } from '../screens/albumSlideshowScreen';
+import { AlbumExportScreen } from '../screens/albumExportScreen';
+import { MaintenanceExportScreen } from '../screens/maintenanceExportScreen';
+import { ServiceRemindersScreen } from '../screens/serviceReminders';
+import { ChosenRemindersScreen } from '../screens/chosenReminders';
+import { MaintenanceCostsScreen } from '../screens/maintenanceCostsScreen';
+import { MaintenanceAttachmentsScreen } from '../screens/maintenanceAttachmentsScreen';
+import { BikeMaintenanceScreen, BikeMaintenanceBookScreen } from '../screens/bikeMaintenance';
+import { BikeMaintenanceEntryScreen } from '../screens/bikeMaintenanceEntry';
+import { BikeMaintenanceTaskScreen, BikeMaintenanceOdometerScreen } from '../screens/bikeMaintenanceTask';
 import { DeleteAccountScreen } from '../screens/deleteAccount'; // Delete my account
 import { AskClubScreen } from '../screens/askClub'; // Ask the club
 import { OtterMinutesScreen } from '../screens/otterMinutes'; // Draft from Otter
 import { OtterGuideScreen } from '../screens/otterGuide';
 import { ChapterDetailScreen, ChaptersScreen, HomeScreen, MemberDetailScreen, MembersScreen } from '../screens/members';
 import { RideDetailScreen, RidesScreen } from '../screens/rides';
+import { HomeSafeScreen } from '../screens/homeSafe';
 import { RideInTogetherScreen } from '../screens/rideInTogether';
 import { PickCrewScreen } from '../screens/pickCrew';
 import { EditRouteScreen, PickRouteScreen, RouteScreen, RoutesScreen } from '../screens/routes';
 import { BriefingScreen, EditBriefingScreen } from '../screens/briefing';
+import { RidePreparationScreen } from '../screens/ridePreparation';
+import { RideDaySheetScreen } from '../screens/rideDaySheetScreen';
 import { AskSwapScreen, CallRideScreen, EditHubScreen, HubScreen, PlanRideScreen } from '../screens/ridePlanning';
 import { RideParticipationScreen } from '../screens/rideParticipation';
 import { GuestCharityScreen } from '../screens/guestCharity';
+import { GuestEventPassScreen } from '../screens/guestEventPass';
+import { GuestMeetupReviewScreen } from '../screens/guestMeetupReview';
 import { ParticipationDeskScreen } from '../screens/participationDesk';
 import { RideIncidentsScreen } from '../screens/rideIncidents';
 import { participationRideFromUrl } from '../domain/participationLinks';
 import { CharityScreen, EditCharityScreen } from '../screens/charity'; // Charity ride sign-ups
 import { EditRideScreen, RideLegsScreen } from '../screens/editRide'; // Rides made in the app, and rides ridden in legs
+import { PastRidesScreen } from '../screens/repeatRide';
 import { EditRoadRulesScreen, RoadRulesScreen, RoadRulesSignoffsScreen } from '../screens/roadRules';
 import { RoadRulesDiagramScreen, RoadRulesDiagramsScreen, RoadRulesGuideScreen, RoadRulesRuleScreen } from '../screens/roadRulesGuide';
 import { BookBusScreen, BusBookingScreen, BusScreen, ChangeBusScreen } from '../screens/bus';
+import { ClubAssetsScreen, ClubAssetScreen } from '../screens/clubAssets';
+import { ClubAssetCustodyScreen } from '../screens/clubAssetCustody';
+import { ClubAssetServiceScreen } from '../screens/clubAssetService';
 import { BusCostsScreen, BusKeysScreen } from '../screens/busLog'; // Rusty Bus extras
 // Lane E: live ride
 import { LiveRideScreen } from '../screens/liveRide';
@@ -65,6 +98,8 @@ import { ClubSpendingScreen } from '../screens/clubSpending';
 import { BudgetScreen, ClubFinancesScreen, LedgerEntryScreen, LedgerScreen, MonthReportScreen, NewEntryScreen, TreasuryScreen } from '../screens/treasury';
 import { MeetingReportScreen } from '../screens/meetingReport';
 import { BoardFilesScreen, BoardFolderScreen } from '../screens/boardFiles';
+import { OfficerContinuityScreen } from '../screens/officerContinuityScreen';
+import { OfficerPracticeScreen } from '../screens/officerPracticeScreen';
 // Lane E: ride comms
 import { OnAirBar } from '../screens/rideComms';
 import { JoinScreen, LoadErrorScreen, PendingScreen, SignInScreen, WelcomeScreen } from '../screens/public';
@@ -85,8 +120,15 @@ import { AuditRecordsScreen, AuditReportScreen, AuditRequestScreen, AuditScreen,
 import { BirthdayScreen, OnThisDayScreen } from '../screens/social';
 import { EditMechanicScreen, MechanicScreen, MySkillsScreen, WhoCanHelpScreen } from '../screens/help';
 import { EditListingScreen, ListingScreen, SwapSellScreen } from '../screens/swap';
+import { HelpPostsScreen, HelpPostDetailScreen, HelpPostEditScreen } from '../screens/helpPosts';
+import { LendingLibraryScreen, LendingItemScreen, MyLoansScreen, LendingLoanScreen } from '../screens/lending';
+import { LendingDatesScreen, MyLendingReservationsScreen, LendingReservationScreen } from '../screens/lendingReservations';
+import { EditLendingItemScreen } from '../screens/lendingItemForm';
+import { InformalPlansScreen, InformalPlanScreen, InformalPlanEditScreen } from '../screens/informalPlans';
 import { BuildsScreen, BuildThreadScreen, PostBuildUpdateScreen } from '../screens/builds';
 import { EditHistoryEntryScreen, EditHonourScreen, HistoryScreen } from '../screens/history';
+import { HistoryYearReportScreen } from '../screens/clubYearReportScreen';
+import { ArchivePhotoScreen, ArchiveTimelineScreen, ArchiveOffersScreen } from '../screens/archiveMaterial';
 import { AwardScreen, BraggingScreen, NominateScreen, OpenAwardScreen } from '../screens/brag';
 import { EditSponsorScreen, SponsorsScreen } from '../screens/sponsors'; // Sponsors
 import { PrivacyPolicyScreen } from '../screens/privacy'; // Privacy policy
@@ -103,7 +145,7 @@ import { RideReplayScreen } from '../screens/rideReplay'; // Ride replay
 import { FamilyHomeScreen, FamilyMeScreen, FamilyRideScreen } from '../screens/family'; // Family view
 import { colors, fonts } from '../theme';
 import { Skull } from '../ui/primitives';
-import type { RootParams, TabParams } from './types';
+import type { RootParams, RootScreen, TabParams } from './types';
 
 const Stack = createNativeStackNavigator<RootParams>();
 const Tabs = createBottomTabNavigator<TabParams>();
@@ -309,8 +351,32 @@ function FamilyTabs() {
 const navigationRef = createNavigationContainerRef<RootParams>();
 usageScreenReader(() => (navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name ?? null : null));
 
+function AvailabilityRoute({ navigation }: RootScreen<'Availability'>) {
+  return <AvailabilityScreen onMember={memberId => navigation.navigate('MemberDetail', { memberId })}
+    onCatchUps={() => navigation.navigate('InformalPlans')} onHelp={() => navigation.navigate('HelpPosts')} />;
+}
+function MyRideJobsRoute({ navigation }: RootScreen<'MyRideJobs'>) {
+  return <MyRideJobsScreen onRideJobs={rideId => navigation.navigate('RideJobs', { rideId })} />;
+}
+function AfterRideRoute({ route, navigation }: RootScreen<'AfterRide'>) {
+  return <AfterRideScreen rideId={route.params.rideId}
+    onAlbum={rideId => navigation.navigate('RideWall', { rideId })}
+    onRoute={routeId => navigation.navigate('Route', { routeId })}
+    onRideJobs={rideId => navigation.navigate('RideJobs', { rideId })}
+    onLostProperty={rideId => navigation.navigate('LostProperty', { rideId })}
+    onBack={() => navigation.goBack()} />;
+}
+function LostPropertyRoute({ route, navigation }: RootScreen<'LostProperty'>) {
+  return <LostPropertyScreen rideId={route.params.rideId}
+    onMember={memberId => navigation.navigate('MemberDetail', { memberId })}
+    onBack={() => navigation.goBack()} />;
+}
+function AlbumSlideshowRoute({ route, navigation }: RootScreen<'AlbumSlideshow'>) {
+  return <AlbumSlideshowScreen rideId={route.params.rideId} onBack={() => navigation.goBack()} />;
+}
+
 export function RootNavigator() {
-  const { level, me, needsApplication, loadError } = useClub();
+  const { level, me, needsApplication, loadError, isDemo } = useClub();
   const stackKey = loadError ? 'load-error' : me?.id ?? (needsApplication ? 'applying' : 'signed-out');
   const pendingGuestRide = useRef<string | null>(null);
   const openGuest = useCallback((url: string | null | undefined) => {
@@ -387,6 +453,12 @@ export function RootNavigator() {
         ) : level === 'pending' ? (
           <>
             <Stack.Screen name="Pending" component={PendingScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="BikeMaintenance" component={BikeMaintenanceScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="ServiceReminders" component={ServiceRemindersScreen} options={{ title: 'Service reminders' }} />
+            <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="BikeMaintenanceExport" component={MaintenanceExportScreen} options={{ title: 'Export service history' }} />
+            <Stack.Screen name="MaintenanceCosts" component={MaintenanceCostsScreen} options={{ title: 'Recorded costs' }} />
+            <Stack.Screen name="MaintenanceAttachments" component={MaintenanceAttachmentsScreen} options={{ title: 'Receipts' }} />
             <Stack.Screen name="CheckIn" component={CheckInScreen} options={{ title: 'Check in' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             {/* Stage 5C: applicants read the Registered Rules and the Constitution (15.7) */}
@@ -402,10 +474,23 @@ export function RootNavigator() {
           <>
             {/* Family view: its own small set of screens, like Pending */}
             <Stack.Screen name="Tabs" component={FamilyTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
+            <Stack.Screen name="SavedCollections" component={SavedCollectionsScreen} options={{ title: 'Collections' }} />
+            <Stack.Screen name="SavedCollection" component={SavedCollectionScreen} options={{ title: 'Saved collection' }} />
+            <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="RideDetail" component={FamilyRideScreen} options={{ title: 'Ride' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             <Stack.Screen name="EditBike" component={EditBikeScreen} options={({ route }) => ({ title: route.params?.bikeId ? 'Edit bike' : 'Add a bike' })} />
+            <Stack.Screen name="BikeMaintenance" component={BikeMaintenanceScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="ServiceReminders" component={ServiceRemindersScreen} options={{ title: 'Service reminders' }} />
+            <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="BikeMaintenanceExport" component={MaintenanceExportScreen} options={{ title: 'Export service history' }} />
+            <Stack.Screen name="MaintenanceCosts" component={MaintenanceCostsScreen} options={{ title: 'Recorded costs' }} />
+            <Stack.Screen name="MaintenanceAttachments" component={MaintenanceAttachmentsScreen} options={{ title: 'Receipts' }} />
+            <Stack.Screen name="BikeMaintenanceEntry" component={BikeMaintenanceEntryScreen} options={{ title: 'Record work' }} />
+            <Stack.Screen name="BikeMaintenanceTask" component={BikeMaintenanceTaskScreen} options={{ title: 'Service task' }} />
+            <Stack.Screen name="BikeMaintenanceOdometer" component={BikeMaintenanceOdometerScreen} options={{ title: 'Odometer reading' }} />
             <Stack.Screen name="EditContact" component={EditContactScreen} options={({ route }) => ({ title: route.params?.contactId ? 'Emergency contact' : 'Add a contact' })} />
             <Stack.Screen name="MembershipCard" component={MembershipCardScreen} options={{ title: 'Membership card' }} />
             {/* Sponsors: anyone with the app sees them */}
@@ -416,6 +501,9 @@ export function RootNavigator() {
             <Stack.Screen name="ClubWords" component={ClubWordsScreen} options={{ title: 'Club words' }} />
             {/* Family chat: the one chat, its photos and the club rules Family agree to before posting */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
+            <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
+            <Stack.Screen name="ChosenReminders" component={ChosenRemindersScreen} options={{title:'Personal reminders'}}/>
+            <Stack.Screen name="QuietChatHours" component={QuietChatHoursScreen} options={{title:'Quiet chat hours'}}/>
             <Stack.Screen name="MediaViewer" component={MediaViewerScreen} options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
             <Stack.Screen name="PostingRules" component={PostingRulesScreen} options={{ title: 'Chat and posting rules' }} />
           </>
@@ -424,6 +512,18 @@ export function RootNavigator() {
             {/* Chat and posting rules: agreed once before the tabs open (App Review 1.2). Its own
                 route name, so once they agree the stack has no screen to keep and starts on Home. */}
             <Stack.Screen name="PostingRulesGate" component={PostingRulesScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="KnowledgeShelf" component={KnowledgeShelfScreen} options={{ title:'Knowledge shelf' }} />
+            <Stack.Screen name="KnowledgeEntry" component={KnowledgeEntryScreen} options={{ title:'Member contribution' }} />
+            <Stack.Screen name="KnowledgeFile" component={KnowledgeFileScreen} options={{ title:'Board file' }} />
+            <Stack.Screen name="KnowledgeContribution" component={KnowledgeContributionScreen} options={({route})=>({title:route.params?'Correct your contribution':'Share a tip or reference'})} />
+            <Stack.Screen name="KnowledgeReport" component={KnowledgeReportScreen} options={{title:'Review report'}} />
+            <Stack.Screen name="Documents" component={DocumentsScreen} options={{title:'Club documents'}} />
+            <Stack.Screen name="Document" navigationKey="beforePostingAgreement" component={DocumentScreen} options={{title:'Document'}} />
+            <Stack.Screen name="RoadRules" component={RoadRulesScreen} options={{ title: 'Road Rules' }} />
+            <Stack.Screen name="RoadRulesGuide" component={RoadRulesGuideScreen} options={{ title: 'Road Rules' }} />
+            <Stack.Screen name="RoadRulesRule" component={RoadRulesRuleScreen} options={{ title: 'Road Rules' }} />
+            <Stack.Screen name="RoadRulesDiagrams" component={RoadRulesDiagramsScreen} options={{ title: 'Diagrams' }} />
+            <Stack.Screen name="RoadRulesDiagram" component={RoadRulesDiagramScreen} options={{ title: 'Diagram' }} />
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ title: 'Privacy policy' }} />
             <Stack.Screen name="Support" component={SupportScreen} options={{ title: 'Support' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
@@ -432,14 +532,32 @@ export function RootNavigator() {
         ) : (
           <>
             <Stack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="MyPlans" component={MyPlansScreen} options={{ title: 'My plans' }} />
+            <Stack.Screen name="MyRideJobs" component={MyRideJobsRoute} options={{ title: 'My ride jobs' }} />
+            <Stack.Screen name="Availability" component={AvailabilityRoute} options={{ title: "Who's free?" }} />
+            <Stack.Screen name="Saved" component={SavedItemsScreen} options={{ title: 'Saved' }} />
+            <Stack.Screen name="SavedCollections" component={SavedCollectionsScreen} options={{ title: 'Collections' }} />
+            <Stack.Screen name="SavedCollection" component={SavedCollectionScreen} options={{ title: 'Saved collection' }} />
+            <Stack.Screen name="SavedMessage" component={SavedMessageScreen} options={{ title: 'Saved message' }} />
             <Stack.Screen name="MemberDetail" component={MemberDetailScreen} options={{ title: 'Member' }} />
             <Stack.Screen name="Chapters" component={ChaptersScreen} options={{ title: 'Chapters' }} />
             <Stack.Screen name="ChapterDetail" component={ChapterDetailScreen} options={{ title: 'Chapter' }} />
             <Stack.Screen name="RideDetail" component={RideDetailScreen} options={{ title: 'Ride' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="RideInTogether" component={RideInTogetherScreen} options={{ title: 'Ride in together' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="HomeSafe" component={HomeSafeScreen} options={{ title: "I'm home safe" }} />
+            <Stack.Screen name="GuestMeetupReview" component={GuestMeetupReviewScreen} options={{ title: 'Welcome event guests' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: 'Edit profile' }} />
             <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
             <Stack.Screen name="EditBike" component={EditBikeScreen} options={({ route }) => ({ title: route.params?.bikeId ? 'Edit bike' : 'Add a bike' })} />
+            <Stack.Screen name="BikeMaintenance" component={BikeMaintenanceScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="ServiceReminders" component={ServiceRemindersScreen} options={{ title: 'Service reminders' }} />
+            <Stack.Screen name="BikeMaintenanceBook" component={BikeMaintenanceBookScreen} options={{ title: 'Service history' }} />
+            <Stack.Screen name="BikeMaintenanceExport" component={MaintenanceExportScreen} options={{ title: 'Export service history' }} />
+            <Stack.Screen name="MaintenanceCosts" component={MaintenanceCostsScreen} options={{ title: 'Recorded costs' }} />
+            <Stack.Screen name="MaintenanceAttachments" component={MaintenanceAttachmentsScreen} options={{ title: 'Receipts' }} />
+            <Stack.Screen name="BikeMaintenanceEntry" component={BikeMaintenanceEntryScreen} options={{ title: 'Record work' }} />
+            <Stack.Screen name="BikeMaintenanceTask" component={BikeMaintenanceTaskScreen} options={{ title: 'Service task' }} />
+            <Stack.Screen name="BikeMaintenanceOdometer" component={BikeMaintenanceOdometerScreen} options={{ title: 'Odometer reading' }} />
             <Stack.Screen name="EditContact" component={EditContactScreen} options={({ route }) => ({ title: route.params?.contactId ? 'Emergency contact' : 'Add a contact' })} />
             <Stack.Screen name="ManageMember" component={ManageMemberScreen} options={{ title: 'Manage member' }} />
             {/* Ask the club, the club assistant */}
@@ -462,6 +580,11 @@ export function RootNavigator() {
             <Stack.Screen name="PickRoute" component={PickRouteScreen} options={{ title: 'Choose route' }} />
             {/* ride briefings */}
             <Stack.Screen name="Briefing" component={BriefingScreen} options={{ title: 'Briefing card' }} />
+            <Stack.Screen name="RidePreparation" component={RidePreparationScreen} options={{ title: 'Ride preparation' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="RideDaySheet" component={RideDaySheetScreen} options={{ title: 'Ride day sheet' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="RideJobs" component={RideJobsScreen} options={{ title: 'Ride jobs' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="AfterRide" component={AfterRideRoute} options={{ title: 'After the ride' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="LostProperty" component={LostPropertyRoute} options={{ title: 'Lost & found' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="EditBriefing" component={EditBriefingScreen} options={{ title: 'Edit briefing' }} />
             <Stack.Screen name="PlanRide" component={PlanRideScreen} options={{ title: 'Plan the ride' }} />
             <Stack.Screen name="CallRide" component={CallRideScreen} options={{ title: 'Ride’s off or postponed' }} />
@@ -471,9 +594,10 @@ export function RootNavigator() {
             <Stack.Screen
               name="EditRide"
               component={EditRideScreen}
-              options={({ route }) => ({ title: route.params?.rideId ? 'Change the ride' : route.params?.nextLegOf ? 'Next leg' : 'New ride' })}
+              options={({ route }) => ({ title: route.params?.rideId ? 'Change the ride' : route.params?.repeatOf ? 'Do this again' : route.params?.nextLegOf ? 'Next leg' : 'New ride' })}
             />
             <Stack.Screen name="RideLegs" component={RideLegsScreen} options={{ title: 'The legs' }} />
+            <Stack.Screen name="PastRides" component={PastRidesScreen} options={{ title: 'Past rides' }} />
             {/* Charity ride sign-ups */}
             <Stack.Screen name="Charity" component={CharityScreen} options={{ title: 'Charity ride' }} />
             <Stack.Screen name="ParticipationDesk" component={ParticipationDeskScreen} options={{ title: 'Sign-in desk' }} />
@@ -489,6 +613,10 @@ export function RootNavigator() {
             <Stack.Screen name="RoadRulesRule" component={RoadRulesRuleScreen} options={{ title: 'Road Rules' }} />
             <Stack.Screen name="RoadRulesDiagrams" component={RoadRulesDiagramsScreen} options={{ title: 'Diagrams' }} />
             <Stack.Screen name="RoadRulesDiagram" component={RoadRulesDiagramScreen} options={{ title: 'Diagram' }} />
+            <Stack.Screen name="ClubAssets" component={ClubAssetsScreen} options={{ title: 'Club equipment' }} />
+            <Stack.Screen name="ClubAsset" component={ClubAssetScreen} options={{ title: 'Equipment record' }} />
+            <Stack.Screen name="ClubAssetCustody" component={ClubAssetCustodyScreen} options={{ title: 'Equipment custody' }} />
+            <Stack.Screen name="ClubAssetService" component={ClubAssetServiceScreen} options={{ title: 'Equipment service' }} />
             {/* The Rusty Bus */}
             <Stack.Screen name="Bus" component={BusScreen} options={{ title: 'Rusty Bus' }} />
             <Stack.Screen name="BusBooking" component={BusBookingScreen} options={{ title: 'Booking' }} />
@@ -518,6 +646,8 @@ export function RootNavigator() {
             {/* One screen per chat (and per ride below), so opening another one from a notification never
                 reuses the one on screen with its half-typed message. */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
+            <Stack.Screen name="ChatMute" component={ChatMuteScreen} options={{title:'Chat notifications'}} getId={({params})=>params.chatId}/>
+            <Stack.Screen name="QuietChatHours" component={QuietChatHoursScreen} options={{title:'Quiet chat hours'}}/>
             <Stack.Screen name="NewChat" component={NewChatScreen} options={{ title: 'New private chat' }} />
             <Stack.Screen name="NewGroup" component={NewGroupScreen} options={({ route }) => ({ title: route.params?.chatId ? 'Add people' : 'New group' })} />
             <Stack.Screen name="GroupInfo" component={GroupInfoScreen} options={{ title: 'Group' }} />
@@ -529,8 +659,13 @@ export function RootNavigator() {
             <Stack.Screen name="ChatPeople" component={ChatPeopleScreen} options={{ title: 'People' }} />
             <Stack.Screen name="ChatReports" component={ChatReportsScreen} options={{ title: 'Reports' }} />
             <Stack.Screen name="Photos" component={PhotosScreen} options={{ title: 'Photos' }} />
+            <Stack.Screen name="RequestGalleryRemoval" component={RequestGalleryRemovalScreen} options={{ title: 'Request removal' }} />
+            <Stack.Screen name="MyGalleryRemovalRequests" component={MyGalleryRemovalRequestsScreen} options={{ title: 'My removal requests' }} />
+            <Stack.Screen name="ReviewGalleryRemoval" component={ReviewGalleryRemovalScreen} options={{ title: 'Review gallery request' }} />
             <Stack.Screen name="AddToGallery" component={AddToGalleryScreen} options={{ title: 'Add to the gallery' }} />
-            <Stack.Screen name="RideWall" component={RideWallScreen} options={{ title: 'Ride wall', ...twoLineHeader }} />
+            <Stack.Screen name="RideWall" component={RideWallScreen} options={{ title: 'Ride album', ...twoLineHeader }} />
+            <Stack.Screen name="AlbumSlideshow" component={AlbumSlideshowRoute} options={{ title: 'Photo slideshow' }} getId={({ params }) => params.rideId} />
+            <Stack.Screen name="AlbumExport" component={AlbumExportScreen} options={{ title: 'Export album' }} getId={({ params }) => params.rideId} />
             <Stack.Screen name="WebsitePhotos" component={WebsitePhotosScreen} options={{ title: 'Website photos' }} />
             <Stack.Screen name="PickWebsitePhoto" component={PickWebsitePhotoScreen} options={{ title: 'Pick a photo' }} />
             {/* Lane E: share in */}
@@ -544,6 +679,8 @@ export function RootNavigator() {
             <Stack.Screen name="MeetingReport" component={MeetingReportScreen} options={{ title: 'Report for a meeting' }} />
             <Stack.Screen name="BoardFiles" component={BoardFilesScreen} options={{ title: 'Board files' }} />
             <Stack.Screen name="BoardFolder" component={BoardFolderScreen} options={{ title: 'Folder' }} />
+            <Stack.Screen name="OfficerContinuity" component={OfficerContinuityScreen} options={{ title: 'Handover preview' }} />
+            {isDemo ? <Stack.Screen name="OfficerPractice" component={OfficerPracticeScreen} options={{ title: 'Officer practice' }} /> : null}
             <Stack.Screen name="Budget" component={BudgetScreen} options={{ title: 'Budget' }} />
             <Stack.Screen name="ClubFinances" component={ClubFinancesScreen} options={{ title: 'Club finances' }} />
             <Stack.Screen name="ClubSpending" component={ClubSpendingScreen} options={{ title: 'Club spending' }} />
@@ -591,7 +728,27 @@ export function RootNavigator() {
             <Stack.Screen name="PublishDocument" component={PublishDocumentScreen} options={{ title: 'Publish a version' }} />
             <Stack.Screen name="DocumentApproval" component={DocumentApprovalScreen} options={{ title: 'Record approval' }} />
             <Stack.Screen name="DocumentSignoffs" component={DocumentSignoffsScreen} options={{ title: 'Who’s signed' }} />
+            <Stack.Screen name="KnowledgeShelf" component={KnowledgeShelfScreen} options={{ title:'Knowledge shelf' }} />
+            <Stack.Screen name="KnowledgeEntry" component={KnowledgeEntryScreen} options={{ title:'Member contribution' }} />
+            <Stack.Screen name="KnowledgeFile" component={KnowledgeFileScreen} options={{ title:'Board file' }} />
+            <Stack.Screen name="KnowledgeContribution" component={KnowledgeContributionScreen} options={({route})=>({title:route.params?'Correct your contribution':'Share a tip or reference'})} />
+            <Stack.Screen name="KnowledgeReport" component={KnowledgeReportScreen} options={{title:'Review report'}} />
             <Stack.Screen name="WhoCanHelp" component={WhoCanHelpScreen} options={{ title: 'Help and mechanics' }} />
+            <Stack.Screen name="HelpPosts" component={HelpPostsScreen} options={{ title: 'Requests and offers' }} />
+            <Stack.Screen name="ChosenReminders" component={ChosenRemindersScreen} options={{title:'Personal reminders'}}/>
+            <Stack.Screen name="LendingLibrary" component={LendingLibraryScreen} options={{ title: 'Borrow gear' }} />
+            <Stack.Screen name="LendingDates" component={LendingDatesScreen} options={{ title: 'Choose dates' }} />
+            <Stack.Screen name="MyLendingReservations" component={MyLendingReservationsScreen} options={{ title: 'Date reservations' }} />
+            <Stack.Screen name="LendingReservation" component={LendingReservationScreen} options={{ title: 'Date reservation' }} />
+            <Stack.Screen name="LendingItem" component={LendingItemScreen} options={{ title: 'Lending item' }} />
+            <Stack.Screen name="EditLendingItem" component={EditLendingItemScreen} options={({ route }) => ({ title: route.params.id ? 'Edit item' : 'Offer an item' })} />
+            <Stack.Screen name="MyLoans" component={MyLoansScreen} options={{ title: 'My borrowing & lending' }} />
+            <Stack.Screen name="LendingLoan" component={LendingLoanScreen} options={{ title: 'Loan record' }} />
+            <Stack.Screen name="InformalPlans" component={InformalPlansScreen} options={{ title: 'Catch-ups' }} />
+            <Stack.Screen name="InformalPlan" component={InformalPlanScreen} options={{ title: 'Catch-up' }} />
+            <Stack.Screen name="InformalPlanEdit" component={InformalPlanEditScreen} options={({ route }) => ({ title: route.params.id ? 'Edit catch-up' : 'New catch-up' })} />
+            <Stack.Screen name="HelpPostDetail" component={HelpPostDetailScreen} options={{ title: 'Help post' }} />
+            <Stack.Screen name="HelpPostEdit" component={HelpPostEditScreen} options={({ route }) => ({ title: route.params.id ? 'Edit help post' : 'Request or offer' })} />
             <Stack.Screen name="Mechanic" component={MechanicScreen} options={{ title: 'Workshop' }} />
             <Stack.Screen
               name="EditMechanic"
@@ -610,6 +767,10 @@ export function RootNavigator() {
             <Stack.Screen name="BuildThread" component={BuildThreadScreen} options={{ title: 'Build' }} />
             <Stack.Screen name="PostBuildUpdate" component={PostBuildUpdateScreen} options={{ title: 'Post an update' }} />
             <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'History' }} />
+            <Stack.Screen name="ArchivePhoto" component={ArchivePhotoScreen} options={{ title: 'Archive details' }} />
+            <Stack.Screen name="ArchiveTimeline" component={ArchiveTimelineScreen} options={({ route }) => ({ title: route.params.kind === 'ride' ? 'Event timeline' : 'Archive photos' })} />
+            <Stack.Screen name="ArchiveOffers" component={ArchiveOffersScreen} options={{ title: 'Photo offers' }} />
+            <Stack.Screen name="HistoryYearReport" component={HistoryYearReportScreen} options={{ title: 'Club year report' }} />
             <Stack.Screen
               name="EditHistoryEntry"
               component={EditHistoryEntryScreen}
@@ -655,6 +816,7 @@ export function RootNavigator() {
           </>
         )}
         <Stack.Screen name="GuestCharity" component={GuestCharityScreen} options={{ title: 'Charity rides' }} />
+        <Stack.Screen name="GuestEventPass" component={GuestEventPassScreen} options={{ title: 'Your event pass' }} getId={({ params }) => params.rideId} />
         <Stack.Screen name="RideParticipation" component={RideParticipationScreen} options={{ title: 'Ride sign-in' }} />
       </Stack.Navigator>
       {/* Ride comms bubbles: over every screen while a ride's comms are on */}

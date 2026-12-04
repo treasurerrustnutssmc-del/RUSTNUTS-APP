@@ -4,6 +4,22 @@
 
 // Stage 4
 import { createHash } from 'node:crypto';
+import { clubAssetCaseSetup, clubAssetCaseCall, clubAssetParityFunction } from '../src/data/clubAssetsParity.testkit';
+import { maintenanceCaseSetup, maintenanceParityFunctions } from './bike-maintenance-parity.mts';
+import { maintenanceCostsCaseSetup, maintenanceCostsParityFunctions } from '../src/data/maintenanceCostsSqlParity.testkit';
+import { maintenanceAttachmentsCaseSetup, maintenanceAttachmentsCaseCall, maintenanceAttachmentsParityFunctions } from '../src/data/maintenanceAttachmentsSqlParity.testkit';
+import { myRideJobsCaseSetup, myRideJobsCaseCall, myRideJobsParityFunctions } from '../src/data/myRideJobsParity.testkit';
+import { lostPropertyCaseSetup, lostPropertyCaseCall, lostPropertyParityFunctions } from '../src/data/lostPropertyParity.testkit';
+import { galleryRemovalCaseSetup, galleryRemovalCaseCall, galleryRemovalParityFunctions } from '../src/data/galleryRemovalParity.testkit';
+import { guestRideBuddyCaseSetup, guestRideBuddyCaseCall, guestRideBuddyParityFunctions } from '../src/data/guestRideBuddyParity.testkit';
+import { lendingCaseSetup, lendingParityFunctions } from './lending-parity.mts';
+import { homeSafeCaseAssertions, homeSafeCaseSetup, homeSafeParityFunctions } from './home-safe-parity.mts';
+import { availabilityCaseSetup, availabilityCaseCall, availabilityParityFunctions } from '../src/data/availabilityParity.testkit';
+import { rideJobsCaseSetup, rideJobsCaseCall } from '../src/data/rideJobsParity.testkit';
+import { quietChatHoursCaseSetup, quietChatHoursCaseCall } from '../src/data/quietChatHoursParity.testkit';
+import { savedCollectionCaseSetup, savedCollectionCaseCall } from '../src/data/savedCollectionsParity.testkit';
+import { charityPlaceWaitCaseSetup, charityPlaceWaitCaseCall, charityParityFunctions } from '../src/data/charityPlaceWaitSqlParity.testkit';
+import { hubBedWaitlistCaseSetup, hubBedWaitlistSql, hubBedWaitlistParityFunctions } from '../src/data/hubBedWaitlistSqlParity.testkit';
 import { addDays } from '../src/domain/dates';
 import { clubYearOf } from '../src/domain/clubYear';
 import { fyOf } from '../src/domain/fees';
@@ -12,7 +28,7 @@ import { monthReport } from '../src/domain/ledger'; // Stage 5B
 import { meetingFigures } from '../src/domain/meetingReport';
 import {
   LEDGER_AT, BUDGET_AT, monthFrom, fixtureData, // Stage 5B
-  BRIEFED_AT, BUS_AT, busKeyAt, PLANNED_AT, BUS_DECLINE_REASON, caseAction, fixtureSignedAt, RULES_AT, demoAnswer, fixture as fx, fixtureGpx, fngStart, parityToday,
+  BRIEFED_AT, BUS_AT, busKeyAt, PLANNED_AT, BUS_DECLINE_REASON, caseAction, fixtureSignedAt, RULES_AT, demoAnswerAsync, fixture as fx, fixtureGpx, fngStart, parityToday,
   resolveCase, type ParityCase,
 } from '../src/data/parityFixture.testkit';
 import { rowEndedReason, voteDays } from '../src/data/parityFixture.testkit'; // Acting roles
@@ -180,6 +196,149 @@ if (s4) {
 
 const int = (n: number | null | undefined) => (n === null || n === undefined ? 'null' : String(n));
 const textOrNull = (t: string | null | undefined) => (t === null || t === undefined ? 'null' : q(t));
+
+// Each shared D09 case runs in a rollback transaction. Member commands retain the authenticated role.
+// Only fixture setup and the worker/window verdict bridges have owner access.
+function chosenSetup(c: ParityCase) {
+  const me = id('m', String(c.as));
+  const other = id('m', 'torque');
+  const bike = id('b','d09'), book = id('book','d09'), item = id('item','d09');
+  const scenario = c.scenario;
+  const day = date(today);
+  sql("set local plpgsql.check_asserts=on;");
+  if (c.familyApproval) sql(`update public.members set approval='approved' where id=${me};`);
+  if (c.erased) sql(`delete from auth.users where id=${me};`);
+  if (c.action === 'chosenReminderWindow') {
+    sql(`create function pg_temp.d09_case() returns void language plpgsql security definer as $$
+      declare w record; begin
+        select * into w from private.chosen_window(${q(c.at)});
+        if not found then raise exception 'D09_OUTSIDE_WINDOW'; end if;
+        assert (w.day,w.starts_at,w.ends_at)=(${q(c.day)}::date,${q(c.start)}::timestamptz,${q(c.end)}::timestamptz);
+      end $$;`);
+    return;
+  }
+  if (c.action === 'chosenReminderService' || c.action === 'chosenReminderBorrowed') {
+    const service = c.action === 'chosenReminderService';
+    sql(`insert into private.chosen_reminder_authority(member_id) values(${me});
+      insert into private.chosen_reminder_prefs(member_id,revision,service_enabled_at,borrowed_enabled_at)
+        values(${me},1,${service ? "'2000-01-01'" : 'null'},${service ? 'null' : "'2000-01-01'"});
+      insert into public.push_devices(member_id,platform,token) values(${me},'ios','ExpoPushToken[parity_fixture]');
+      insert into private.app_settings(key,value) values('push_enabled','true') on conflict(key) do update set value='true';
+      update private.chosen_reminder_gate set first_club_day=${day};`);
+    if (service) {
+      const owner = scenario === 'wrong-owner' ? other : me;
+      sql(`insert into public.bikes(id,member_id,make,model) values(${bike},${scenario === 'wrong-bike-owner' ? other : owner},'Fixture','Bike');
+        insert into public.bike_maintenance_books(id,owner_id,bike_id,make,model) values(${book},${owner},${bike},'Fixture','Bike');
+        insert into public.bike_maintenance_tasks(book_id,title,due_on,due_km,completed_at)
+          values(${book},'Fixture task',${scenario === 'distance-only' ? 'null' : scenario === 'due-yesterday' ? day+'-1' : day},6000,${scenario === 'completed' ? 'now()' : 'null'});`);
+      if (scenario === 'missing-bike') sql(`delete from public.bikes where id=${bike};`);
+      if (scenario === 'archived') sql(`update public.bike_maintenance_books set bike_id=null,archived_at=now() where id=${book};`);
+      if (scenario === 'erased') sql(`delete from auth.users where id=${me};`);
+    } else {
+      const borrower = id('m',String(c.borrower ?? c.as));
+      const dated = String(scenario).startsWith('dated-');
+      const state = scenario === 'return-claimed' ? 'return_claimed'
+        : (scenario === 'dated-held' || scenario === 'dated-expired') ? 'date_held' : 'out';
+      sql(`insert into public.lending_items(id,owner_id,category,title,state,audience_chapter_id,taken_down_at)
+        values(${item},${other},'tools','Fixture wrench',${q(scenario === 'paused' ? 'paused' : 'listed')},
+        ${scenario === 'wrong-chapter' ? "(select id from public.chapters where id<>(select chapter_id from public.members where id="+borrower+") limit 1)" : 'null'},
+        ${scenario === 'taken-down' ? 'now()' : 'null'});
+        insert into public.lending_loans(item_id,owner_id,borrower_id,state,item_revision,due_on,pickup_on,borrower_visible,handed_over_at)
+        values(${item},${other},${borrower},${q(state)},1,${scenario === 'dated-expired' || scenario === 'due-yesterday' ? day+'-1' : day},
+        ${dated ? day+'-3' : 'null'},${scenario !== 'hidden'},${state === 'date_held' ? 'null' : 'now()'});`);
+      if (scenario === 'lender-blocks' || scenario === 'borrower-blocks') {
+        const [from,to] = scenario === 'lender-blocks' ? [other,borrower] : [borrower,other];
+        sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${from},${to});`);
+      }
+      if (scenario === 'lender-reports' || scenario === 'borrower-reports') {
+        sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot)
+          values('lending_item',${item},${other},${scenario === 'lender-reports' ? other : borrower},'Fixture');`);
+      }
+      if (scenario === 'erased-lender') sql(`delete from auth.users where id=${other};`);
+    }
+    sql(`create function pg_temp.d09_case() returns void language plpgsql security definer as $$
+      declare claims jsonb; begin
+        claims := private.take_chosen_due_at((${day}+time '09:01') at time zone 'Australia/Melbourne')->'claims';
+        if claims='[]' then raise exception 'D09_NO_DUE_SOURCE'; end if;
+        assert jsonb_array_length(claims)=1 and claims->0->'tokens'='["ExpoPushToken[parity_fixture]"]';
+      end $$;`);
+    return;
+  }
+  if (c.action === 'chosenReminderTransition') {
+    const switchApproval = c.transition === 'approval';
+    const category = q(c.category);
+    // Only this transaction can see the deterministic owner-installed clock. It rolls back with the case.
+    if (c.seed === 'service-on') {
+      sql(`create or replace function private.chosen_now() returns timestamptz language sql volatile set search_path='' as $$
+        select ${q(c.serviceEnabledAt)}::timestamptz $$;`);
+    }
+    sql(`set local request.jwt.claim.sub=${q(uuidOf('m',String(c.as)))};
+      set local role authenticated;
+      select set_config('test.d09_initial',public.my_chosen_reminders()::text,true);`);
+    if (c.seed !== 'absent') sql(`select public.set_chosen_reminder('service',true,(current_setting('test.d09_initial')::jsonb->>'consentEpoch')::uuid,0);`);
+    if (c.seed === 'all-off') sql(`select public.set_chosen_reminder('service',false,(current_setting('test.d09_initial')::jsonb->>'consentEpoch')::uuid,1);`);
+    if (c.seedRevision !== undefined) {
+      sql(`reset role;
+        update private.chosen_reminder_prefs set revision=2147483647 where member_id=${me};
+        set local role authenticated;
+        do $$ declare s jsonb:=public.my_chosen_reminders(); begin
+          assert (s->>'revision')::int=2147483647;
+          begin
+            perform public.set_chosen_reminder(${category},true,(s->>'consentEpoch')::uuid,2147483647);
+            raise exception 'Exhausted generation accepted a matching command';
+          exception when raise_exception then if sqlerrm<>'D09_INVALID' then raise; end if; end;
+        end $$;`);
+    }
+    sql(`select set_config('test.d09_retained',public.my_chosen_reminders()::text,true);
+      reset role;`);
+    const verifyService = (enabled: boolean) => sql(`do $$ begin
+      assert (select service_enabled_at from private.chosen_reminder_prefs where member_id=${me})
+        is not distinct from ${enabled ? q(c.serviceEnabledAt)+'::timestamptz' : 'null'};
+    end $$;`);
+    verifyService(c.seed === 'service-on');
+    sql(`update public.members set ${switchApproval ? "approval='suspended'" : "status='family'"} where id=${me};
+      select set_config('test.d09_restricted',(select consent_epoch::text from private.chosen_reminder_authority where member_id=${me}),true);`);
+    verifyService(c.service === true);
+    if (c.seedRevision !== undefined) sql(`do $$ begin
+      assert (select revision from private.chosen_reminder_prefs where member_id=${me})=1,
+        'The capability change must reset the exhausted revision to one';
+    end $$;`);
+    sql(`update public.members set ${switchApproval ? "approval='approved'" : "status="+q(fx.members.find(m => m.key===c.as)!.status)} where id=${me};`);
+    verifyService(c.service === true);
+    if (c.borrowedEnabledAt !== undefined) sql(`create or replace function private.chosen_now() returns timestamptz language sql volatile set search_path='' as $$
+      select ${q(c.borrowedEnabledAt)}::timestamptz $$;`);
+    sql(`set local role authenticated;
+      do $$ declare old jsonb:=current_setting('test.d09_retained')::jsonb; cur jsonb:=public.my_chosen_reminders(); begin
+      assert cur=old || jsonb_build_object('consentEpoch',cur->>'consentEpoch','revision',${Number(c.revision)},'service',${c.service === true});
+      assert cur->>'consentEpoch' <> old->>'consentEpoch' and
+       current_setting('test.d09_restricted') not in (cur->>'consentEpoch',old->>'consentEpoch');
+      assert public.set_chosen_reminder(${category},true,(old->>'consentEpoch')::uuid,(old->>'revision')::int)=
+        jsonb_build_object('outcome','conflict','snapshot',cur);
+      end $$;reset role;`);
+    verifyService(c.service === true);
+    sql(`create function pg_temp.d09_case() returns void language plpgsql as $$
+      declare cur jsonb:=public.my_chosen_reminders(); begin
+        assert public.set_chosen_reminder(${category},true,(cur->>'consentEpoch')::uuid,${Number(c.revision)})=
+          jsonb_build_object('outcome','saved','snapshot',cur || jsonb_build_object(${category},true,'revision',${Number(c.revision)+1}));
+      end $$;`);
+    return;
+  }
+  const command = c.action === 'chosenReminderSet' || c.action === 'chosenReminderSameChoice';
+  const category = c.category ?? 'service';
+  sql(`create function pg_temp.d09_case() returns void language plpgsql as $$
+    declare initial jsonb; epoch uuid; response jsonb; begin
+    ${c.action === 'chosenReminderUnissued' ? `response:=public.set_chosen_reminder('service',true,gen_random_uuid(),0);
+      assert response->>'outcome'='conflict' and response->'snapshot'=public.my_chosen_reminders();` : ''}
+    initial:=public.my_chosen_reminders(${c.unknownKey ? 'gen_random_uuid()' : 'null'});
+    epoch:=(initial->>'consentEpoch')::uuid;
+    assert epoch is not null and initial=jsonb_build_object('memberId',auth.uid(),'consentEpoch',epoch,'revision',0,
+      'delivery','held','tap',${q(c.unknownKey ? 'unavailable' : 'direct')},'service',false,'borrowed',false);
+    ${command || c.action === 'chosenReminderUnissued' ? `response:=public.set_chosen_reminder(${q(category)},true,epoch,0);
+      assert response=jsonb_build_object('outcome','saved','snapshot',initial || jsonb_build_object(${q(category)},true,'revision',1));` : ''}
+    ${c.action === 'chosenReminderSameChoice' ? `assert public.set_chosen_reminder(${q(category)},true,epoch,0)=
+      jsonb_set(response,'{outcome}','"conflict"');` : ''}
+    end $$;`);
+}
 
 const stage4Call = (c: ParityCase & Record<string, any>): string | null => {
   const v = c.votes ?? {};
@@ -617,6 +776,8 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
       return `public.mark_shop_order_at_supplier(${id('so', c.order)})`;
     case 'shopCancel':
       return `public.cancel_shop_order(${id('so', c.order)})`;
+    case 'shopArchive':
+      return `public.set_shop_order_archived(${id('so', c.order)}, ${c.archived ? 'true' : 'false'})`;
     case 'shopResend':
       return `public.resend_shop_order(${id('so', c.order)})`;
     case 'shopSetDesign':
@@ -643,6 +804,46 @@ const shopCall = (c: ParityCase & Record<string, any>): string => {
 };
 
 const call = (c: ParityCase & Record<string, any>): string => {
+  if (String(c.action).startsWith('charityPlaceWait')) return charityPlaceWaitCaseCall(c);
+  if (String(c.action).startsWith('hubBedWaitlist')) return hubBedWaitlistSql(c, { id, q });
+  if (String(c.action).startsWith('availability')) return availabilityCaseCall(c, { id, q });
+  if (String(c.action).startsWith('rideJobs')) return rideJobsCaseCall(c, { id, q });
+  if (String(c.action).startsWith('quietHours')) return quietChatHoursCaseCall(c, { id, q });
+  if ((c.action === 'clubAssetCustody' || c.action === 'clubAssetService')) return clubAssetCaseCall(c);
+  if (String(c.action).startsWith('chosenReminder')) return 'pg_temp.d09_case()';
+  if (String(c.action).startsWith('savedCollection')) return savedCollectionCaseCall(c, { q });
+  if (String(c.action).startsWith('myRideJobs')) return myRideJobsCaseCall(c, { id, q });
+  if (String(c.action).startsWith('lostProperty')) return lostPropertyCaseCall(c, { id, q });
+  if (String(c.action).startsWith('galleryRemoval')) return galleryRemovalCaseCall(c, { id, q });
+  if (String(c.action).startsWith('guestRideBuddy')) return guestRideBuddyCaseCall(c, { id, q });
+  if (String(c.action).startsWith('maintenanceAttachment')) return maintenanceAttachmentsCaseCall(c, { id, q });
+  if (String(c.action).startsWith('maintenanceCost'))
+    return `pg_temp.maintenance_cost_case(${q(JSON.stringify(c))}::jsonb,${id('cost-book','parity')},${id('cost-entry','parity')},${id('cost-request','action')})`;
+  if (String(c.action).startsWith('maintenance'))
+    return `pg_temp.maintenance_case(${q(JSON.stringify(c))}::jsonb,${id('maintenance-book','parity')},${id('maintenance-bike','parity')},${id('maintenance-request','action')},${q(today)}::date)`;
+  if (String(c.action).startsWith('lending'))
+    return `pg_temp.lending_case(${q(JSON.stringify(c))}::jsonb,${id('lp','action')},${q(today)}::date)`;
+  if (String(c.action).startsWith('homeSafe'))
+    return `pg_temp.home_safe_case(${q(JSON.stringify(c))}::jsonb)`;
+  if (String(c.action).startsWith('informalPlan')) {
+    const day = addDays(today, c.ended ? -1 : 1);
+    const input = `jsonb_build_object('title','Coffee','details','','place',${q(c.newPlace ?? 'Town cafe')},'starts_at',${q(day+'T01:00:00.000Z')},'ends_at',${q(day+'T03:00:00.000Z')},'audience_chapter_id',${chapter((c.newAudience ?? c.audience) === 'club' ? null : c.newAudience ?? c.audience ?? 'west')})`;
+    const planId = id('ip','plan-parity');
+    const revision = Number(c.expected ?? 1);
+    if (c.action === 'informalPlanRead') return `pg_temp.informal_plan_read(${planId})`;
+    if (c.action === 'informalPlanCreate') return `public.create_informal_plan(${id('ipr','new-plan-parity')},${input})`;
+    if (c.action === 'informalPlanEdit') return `public.edit_informal_plan(${planId},${revision},${input})`;
+    if (c.action === 'informalPlanAnswer') return `public.answer_informal_plan(${planId},${revision},${c.answer === null ? 'null' : q(c.answer)})`;
+    if (c.action === 'informalPlanCancel') return `public.cancel_informal_plan(${planId},${revision})`;
+  }
+  if (c.action === 'guestMeetupApprove') return `public.approve_guest_meetup(${id('r','guest-parity')},${id('gp','guest-parity')})`;
+  if (c.action === 'guestRecognitionApprove') return `public.approve_guest_meetup_recognition(${id('gp','guest-parity')},${id('gr','guest-parity')})`;
+  if (c.action === 'helpPostRead') return `pg_temp.help_read(${id('hp','help-parity')},${c.openOnly ? 'true' : 'false'})`;
+  if (c.action === 'helpPostChange') return `public.set_help_post_status(${id('hp','help-parity')},jsonb_build_object('action',${q(c.change)},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))})${c.newAudience === undefined ? '' : ` || jsonb_build_object('audience_chapter_id',${chapter(c.newAudience === 'club' ? null : c.newAudience)})`})`;
+  if (c.action === 'helpPostReport') return `public.report_content('help_post',${id('hp','help-parity')},'Not on')`;
+  if (c.action === 'helpPostRemove') return `public.take_down_help_post(${id('hp','help-parity')})`;
+  if (c.action === 'helpPostSave') return `public.save_help_post(jsonb_build_object('id',${c.edit ? id('hp','help-parity') : 'null'},'kind','request','category','tools','skill',null,'title','A hand with a bike','details','','area',null,'audience_chapter_id',${chapter(c.audience === 'club' ? null : c.audience ?? 'west')},'expires_on',${q(addDays(today,Number(c.expiresDays ?? 7)))}))`;
+  if (c.action === 'setBookmark') return `public.set_member_bookmark(${q(c.kind)}, ${id(c.kind === 'route' ? 'rt' : c.kind === 'document' ? 'doc' : c.kind === 'listing' ? 'listing' : 'msg', c.target)}, ${c.saved})`;
   if (SHOP_ACTIONS.has(String(c.action))) return shopCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   if (ADMIN_CASE_ACTIONS.has(String(c.action))) return adminCall(resolveCase(c, today) as ParityCase & Record<string, any>);
   const audit = auditCall(resolveCase(c, today) as ParityCase & Record<string, any>);
@@ -775,6 +976,8 @@ const call = (c: ParityCase & Record<string, any>): string => {
     case 'markDocumentReviewed':
     case 'signDocument':
       return documentCall(resolveCase(c, today) as ParityCase & Record<string, any>);
+    case 'chatMute':
+      return `public.set_chat_mute(${caseChat}, ${c.duration == null ? 'null' : q(c.duration)})`;
     case 'chatSend':
       return `public.send_message(${caseChat}, ${text(c.body, c.repeat)}, ${voiceNote(c.voice)} || ${gifs(c.gifs)}, ${c.replyTo ? id('msg', c.replyTo) : 'null'})`;
     case 'chatRemove':
@@ -993,9 +1196,11 @@ const planningCall = (c: ParityCase & Record<string, any>): string | null => {
       const field = c.repeatField ?? 'title';
       const rep = (f: string, v: string | null) => (v === null ? 'null' : q(field === f ? v.repeat(n) : v));
       const ts = (v: string | null) => (v === null ? 'null::timestamptz' : `${q(v)}::timestamptz`);
+      const withLabels = c.labels !== undefined || c.guestsWelcome !== undefined;
+      const extra = withLabels ? `, ${c.labels == null ? 'null' : `array[${c.labels.map(q).join(',')}]::public.ride_category[]`}, ${c.guestsWelcome ?? 'null'}` : '';
       return (
-        `public.save_ride(${c.ride === null ? 'null::uuid' : id('r', c.ride)}, ${rep('title', c.title)}, ${ts(c.startsAt)}, ${ts(c.endsAt)}, ` +
-        `${c.allDay}, ${q(c.category)}, ${rep('location', c.location)}, ${rep('notes', c.notes)}, ${c.website})`
+        `public.${withLabels ? 'save_ride_with_labels' : 'save_ride'}(${c.ride === null ? 'null::uuid' : id('r', c.ride)}, ${rep('title', c.title)}, ${ts(c.startsAt)}, ${ts(c.endsAt)}, ` +
+        `${c.allDay}, ${q(c.category)}, ${rep('location', c.location)}, ${rep('notes', c.notes)}, ${c.website}${extra})`
       );
     }
     case 'setRideCalledOff':
@@ -1422,13 +1627,91 @@ function actingExtras(c: ParityCase) {
 }
 
 sql('\\echo Parity: the demo and the database agree on who can do what');
+// Read APIs hide unavailable content rather than throwing. This test-only adapter turns that
+// absence into the same refusal used by the demo visibility cases, without widening authority.
+sql(`create function pg_temp.help_read(p_id uuid,p_open boolean) returns void language plpgsql as $$
+begin
+  if (case when p_open then not exists(select 1 from jsonb_array_elements(public.help_posts_page()->'items') x where x->>'id'=p_id::text)
+    else public.help_post(p_id) is null end) then raise exception 'That post is no longer available.'; end if;
+end $$;`);
+sql('grant execute on function pg_temp.help_read(uuid,boolean) to authenticated;');
+sql(`create function pg_temp.informal_plan_read(p_id uuid) returns void language plpgsql as $$
+begin
+  if public.informal_plan(p_id) is null then raise exception 'That catch-up is unavailable.'; end if;
+end $$;`);
+sql('grant execute on function pg_temp.informal_plan_read(uuid) to authenticated;');
+sql(clubAssetParityFunction);
+sql(maintenanceParityFunctions);
+sql(maintenanceCostsParityFunctions);
+sql(maintenanceAttachmentsParityFunctions);
+sql(myRideJobsParityFunctions);
+sql(lostPropertyParityFunctions);
+sql(galleryRemovalParityFunctions);
+sql(guestRideBuddyParityFunctions);
+sql(lendingParityFunctions);
+sql(homeSafeParityFunctions);
+sql(availabilityParityFunctions);
+sql(hubBedWaitlistParityFunctions);
+sql(charityParityFunctions);
 for (const c of fx.cases) {
   const name = q(c.name);
-  const expected = demoAnswer(c);
+  const expected = await demoAnswerAsync(c);
   if ((expected === null) !== c.allowed) {
     throw new Error(`The demo doesn't give the listed answer for "${c.name}" (npm test shows which).`);
   }
   sql('begin;');
+  if (String(c.action).startsWith('charityPlaceWait')) charityPlaceWaitCaseSetup(c).forEach(sql);
+  if (String(c.action).startsWith('hubBedWaitlist')) hubBedWaitlistCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('availability')) availabilityCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('rideJobs')) rideJobsCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('quietHours')) quietChatHoursCaseSetup(c, { id, q }).forEach(sql);
+  if ((c.action === 'clubAssetCustody' || c.action === 'clubAssetService')) clubAssetCaseSetup(c).forEach(sql);
+  if (String(c.action).startsWith('chosenReminder')) chosenSetup(c);
+  if (String(c.action).startsWith('savedCollection')) savedCollectionCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('myRideJobs')) myRideJobsCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('lostProperty')) lostPropertyCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('galleryRemoval')) galleryRemovalCaseSetup(c, { id, q }).forEach(sql);
+  if (String(c.action).startsWith('guestRideBuddy')) guestRideBuddyCaseSetup(c, { id, q }).forEach(sql);
+  const homeSafe = String(c.action).startsWith('homeSafe');
+  if (homeSafe) {
+    sql('set local plpgsql.check_asserts = on;');
+    // The erasure scenario needs a recipient who can delete their account. Keep Torque's past seat.
+    if (c.eraseRecipient) sql(`delete from public.positions where id = ${id('p', 'torque-secretary')};`);
+    homeSafeCaseSetup(c, { id, q }).forEach(sql);
+  }
+  if (String(c.action).startsWith('lending')) lendingCaseSetup(c,{id,q,today}).forEach(sql);
+  if (String(c.action).startsWith('maintenance')) {
+    const ownerApproval=fx.members.find(m=>m.key===String(c.owner??'spanner'))!.approval;
+    (String(c.action).startsWith('maintenanceAttachment') ? maintenanceAttachmentsCaseSetup
+      : String(c.action).startsWith('maintenanceCost') ? maintenanceCostsCaseSetup : maintenanceCaseSetup)(c,{id,q,today,ownerApproval}).forEach(sql);
+  }
+  if (c.action === 'guestMeetupApprove' || c.action === 'guestRecognitionApprove') {
+    sql(`insert into public.rides(id,source,website,title,starts_at,all_day,category) values(${id('r','guest-parity')},'app',true,'Public event',now()+interval '10 days',false,'west');`);
+    sql(`insert into public.charity_rides(ride_id,cause,jobs,website) values(${id('r','guest-parity')},'Public cause',array[]::text[],${c.unpublished ? 'false' : 'true'});`);
+    sql(`insert into private.ride_in_offers(id,ride_id,host_id,place,departs_at) values(${id('go','guest-parity')},${id('r','guest-parity')},${id('m',c.hostChanged ? 'gravel' : 'spanner')},${q(c.placeChanged ? 'Changed place' : 'Public station')},now()+interval '9 days');`);
+    sql(`insert into private.guest_meetup_publications(id,ride_id,offer_id,host_id,host_name,place,departs_at,contact_text,withdrawn_at) values(${id('gp','guest-parity')},${id('r','guest-parity')},${id('go','guest-parity')},${id('m','spanner')},'Host','Public station',now()+interval '9 days','',${c.withdrawn ? 'now()' : 'null'});`);
+    if (c.action === 'guestRecognitionApprove') {
+      for (const kind of ['portrait','bike']) sql(`insert into private.guest_meetup_media(id,publication_id,host_id,kind,path,content_hash,width,height,byte_size,ready_at) values(${id('gm',kind)},${id('gp','guest-parity')},${id('m','spanner')},${q(kind)},${q(kind+'.jpg')},repeat('a',64),80,60,200,${c.photoMissing && kind === 'bike' ? 'null' : 'now()'});`);
+      sql(`insert into private.guest_meetup_recognition(id,publication_id,portrait_id,bike_id,description,withdrawn_at) values(${id('gr','guest-parity')},${id('gp','guest-parity')},${id('gm','portrait')},${id('gm','bike')},'Blue bike',${c.photoWithdrawn ? 'now()' : 'null'});`);
+    }
+  }
+  if (String(c.action).startsWith('informalPlan')) {
+    const owner = String(c.owner ?? 'spanner');
+    const day = addDays(today, c.ended ? -1 : 1);
+    sql(`insert into public.informal_plans(id,owner_id,request_id,original_input,title,details,place,starts_at,ends_at,audience_chapter_id,schedule_locked,cancelled_at,taken_down_at)
+      values(${id('ip','plan-parity')},${id('m',owner)},${id('ipr','fixture-plan-parity')},'{}','Coffee','','Town cafe',${q(day+'T01:00:00.000Z')},${q(day+'T03:00:00.000Z')},
+      ${chapter(c.audience === 'club' ? null : String(c.audience ?? 'west'))},${c.locked ? 'true' : 'false'},${c.cancelled ? 'now()' : 'null'},${c.removed ? 'now()' : 'null'});`);
+    if (c.block && c.as) sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${id('m',c.block === 'owner' ? owner : c.as)},${id('m',c.block === 'owner' ? c.as : owner)}) on conflict do nothing;`);
+    if (c.reported && c.as) sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot) values('informal_plan',${id('ip','plan-parity')},${id('m',owner)},${id('m',c.as)},'Coffee');`);
+  }
+  if (String(c.action).startsWith('helpPost')) {
+    const owner = String(c.owner ?? 'spanner');
+    sql(`insert into public.help_posts(id,owner_id,kind,category,title,audience_chapter_id,expires_on,status,taken_down_at)
+      values(${id('hp','help-parity')},${id('m',owner)},'request','tools','A hand with a bike',${chapter(c.audience === 'club' ? null : String(c.audience ?? 'west'))},
+      ${q(addDays(today,Number(c.postExpiresDays ?? 7)))}::date,${q(c.postStatus ?? 'open')},${c.removed ? 'now()' : 'null'});`);
+    if (c.block && c.as) sql(`insert into public.member_blocks(blocker_id,blocked_id) values(${id('m',c.block === 'owner' ? owner : c.as)},${id('m',c.block === 'owner' ? c.as : owner)}) on conflict do nothing;`);
+    if (c.reported && c.as) sql(`insert into public.content_reports(kind,target_id,author_id,reporter_id,snapshot) values('help_post',${id('hp','help-parity')},${id('m',owner)},${id('m',c.as)},'A hand with a bike');`);
+  }
   for (const key of c.without ?? []) sql(`delete from public.positions where id = ${id('p', key)};`);
   actingExtras(c);
   if (c.noRoadRules) {
@@ -1436,7 +1719,7 @@ for (const c of fx.cases) {
     sql('delete from public.road_rules_signoffs;');
     sql('delete from public.road_rules_versions;');
   }
-  if (c.rulesNotAgreed && c.as) {
+  if (!homeSafe && c.rulesNotAgreed && c.as) {
     // Hasn't agreed to the club rules for chats and posts, for this case only (rolled back with it).
     sql(`update public.members set posting_rules_accepted_on = null where id = ${id('m', c.as)};`);
   }
@@ -1476,6 +1759,15 @@ for (const c of fx.cases) {
     sql(`  raise exception 'PARITY: "%" should be refused (as in the demo) but the database allowed it', ${name};`);
   }
   sql('end $parity$;');
+  if (homeSafe) {
+    sql('reset role;');
+    homeSafeCaseAssertions(c, { id, q }).forEach(sql);
+  }
+  if (c.action === 'chosenReminderTransition' && c.borrowedEnabledAt !== undefined) {
+    sql(`reset role;do $$ begin assert exists(select from private.chosen_reminder_prefs
+      where member_id=${id('m',String(c.as))} and service_enabled_at=${q(c.serviceEnabledAt)}
+        and borrowed_enabled_at=${q(c.borrowedEnabledAt)}); end $$;`);
+  }
   sql('rollback;');
 }
 sql(`\\echo '  ${fx.cases.length} cases agree, with the same refusal messages'`);

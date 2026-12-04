@@ -227,7 +227,7 @@ function VoteRow({ vote, needsMe, last, onPress }: { vote: Vote; needsMe: boolea
   );
 }
 
-function ActionRow({ item, last, showOwner }: { item: ActionItem; last: boolean; showOwner: boolean }) {
+export function ActionRow({ item, last, showOwner }: { item: ActionItem; last: boolean; showOwner: boolean }) {
   const { me, data, today, setActionDone } = useClub();
   const [error, setError] = useState<string | null>(null);
   const done = item.doneOn !== null;

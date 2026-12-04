@@ -86,6 +86,8 @@ export interface Message {
 /** A photo or video picked on the phone, before it's uploaded. */
 export interface PickedMedia {
   uri: string;
+  /** Immutable browser picker handle, retained only for in-memory media operations. */
+  file?: File;
   kind: 'photo' | 'video';
   width: number;
   height: number;

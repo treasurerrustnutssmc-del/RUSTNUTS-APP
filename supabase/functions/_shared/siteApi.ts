@@ -15,7 +15,9 @@ export const ALLOWED_ORIGINS = ['https://www.rustnutssmc.com.au', 'https://rustn
 export const SPONSORS_CACHE = 'public, max-age=900';
 /** Signed logo links outlive the cached list, so a cached page never shows a dead logo. */
 export const LOGO_URL_LIFE_S = 3600;
-export const CLUB_EMAIL = 'rustnutssmc@outlook.com';
+import { PUBLIC_CLUB_EMAIL, publicGuestFields, type PublicGuestEvent } from './guestCharity.ts';
+import { guestPassEndpoint, type GuestPassEndpointDeps } from './guestPassEndpoint.ts';
+export const CLUB_EMAIL = PUBLIC_CLUB_EMAIL;
 
 export const ENQUIRY_WORDS = {
   noName: 'Tell us your name.',
@@ -79,6 +81,18 @@ export interface PublicRide {
   location: string | null;
   notes: string | null;
   cancelled_at: string | null;
+  labels?: string[];
+  host_category?: string | null;
+  guests_welcome?: boolean;
+}
+
+/** Only the deliberate public projection may leave this endpoint. */
+function publicRideFields(r: PublicRide): PublicRide {
+  return { id: r.id, title: r.title, starts_at: r.starts_at, ends_at: r.ends_at, all_day: r.all_day,
+    category: r.category, location: r.location, notes: r.notes, cancelled_at: r.cancelled_at,
+    ...(Array.isArray(r.labels) ? { labels: r.labels.filter(x => ['north','west','club','supported','non_nuts'].includes(x)) } : {}),
+    ...(r.host_category !== undefined ? { host_category: r.host_category === 'north' || r.host_category === 'west' ? r.host_category : null } : {}),
+    ...(r.guests_welcome !== undefined ? { guests_welcome: r.guests_welcome === true } : {}) };
 }
 
 export interface PublicCharityRide {
@@ -177,9 +191,10 @@ export interface CleanEnquiry {
 }
 
 export interface SiteApiDeps {
+  guestPass?: GuestPassEndpointDeps;
   /** public.list_sponsors() as anon. */
   listSponsors: () => Promise<SponsorRow[]>;
-  /** public.public_rides() as anon. */
+  /** public.public_rides_labeled() as anon; older injected adapters may omit added metadata. */
   listRides: () => Promise<PublicRide[]>;
   /** A signed URL for a logo in the sponsor-logos bucket, or null when it won't sign. */
   signLogo: (path: string) => Promise<string | null>;
@@ -187,6 +202,9 @@ export interface SiteApiDeps {
   enquire: (enquiry: CleanEnquiry) => Promise<string | null>;
   /** public.public_charity_rides() as anon. */
   listCharityRides: () => Promise<PublicCharityRide[]>;
+  /** The strict public guest projection; optional only for older adapters. Never fall back to the broader list. */
+  listGuestCharityEvents?: () => Promise<PublicGuestEvent[]>;
+  guestCharitySignup?: (signup: CleanSignup) => Promise<string | null>;
   /** Currently open participation forms from public.participation_events() as anon. */
   listParticipationEvents: () => Promise<{ rideId: string; guestsAllowed: boolean }[]>;
   /** public.website_signup(...) with the service role: the database's refusal, or null when kept. */
@@ -285,11 +303,20 @@ export function signupProblem(f: SignupForm): string | null {
 
 export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promise<SiteResponse> {
   const path = req.path.replace(/\/+$/, '') || '/';
-  const cors = corsFor(req.origin, path === '/charity-signup');
+  const cors = corsFor(req.origin, path === '/charity-signup' || path === '/guest-charity-signup' || path.startsWith('/guest-pass/'));
   const reply = (status: number, body: unknown, extra: Record<string, string> = {}): SiteResponse => ({
     status, body, headers: { ...cors, ...extra },
   });
   if (req.method === 'OPTIONS') return reply(204, null);
+
+  if (path.startsWith('/guest-pass/')) {
+    const headers = { 'cache-control': 'no-store' };
+    if (req.method !== 'POST') return reply(405, { error: 'POST an event pass request.' }, headers);
+    if (req.origin && !canBookFrom(req.origin)) return reply(403, { error: 'Event passes come from the club website or app.' }, headers);
+    if (!deps.guestPass) return reply(503, { error: 'Event passes are not available just now.' }, headers);
+    const result = await guestPassEndpoint(path.slice('/guest-pass/'.length), req.body, deps.guestPass);
+    return reply(result.status, result.body, headers);
+  }
 
   if (path === '/sponsors') {
     if (req.method !== 'GET') return reply(405, { error: 'GET the sponsors.' });
@@ -312,7 +339,7 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
   if (path === '/rides') {
     if (req.method !== 'GET') return reply(405, { error: 'GET the rides.' });
     try {
-      return reply(200, { rides: await deps.listRides() }, { 'cache-control': SPONSORS_CACHE });
+      return reply(200, { rides: (await deps.listRides()).map(publicRideFields) }, { 'cache-control': SPONSORS_CACHE });
     } catch {
       return reply(503, { error: 'The ride list is not available just now.' }, { 'cache-control': 'no-store' });
     }
@@ -346,6 +373,18 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
     // Anything else the database said (a grant, a constraint) isn't for the public.
     if (refusal) return reply(503, { error: `Something went wrong on our side. Email the club at ${CLUB_EMAIL}.` });
     return reply(200, { ok: true });
+  }
+
+  if (path === '/guest-charity-events') {
+    if (req.method !== 'GET') return reply(405, { error: 'GET the charity events.' });
+    try {
+      if (!deps.listGuestCharityEvents) throw new Error('Guest event adapter unavailable');
+      const events = (await deps.listGuestCharityEvents()).filter(e => UUID.test(e.rideId))
+        .map(e => ({ ...publicGuestFields(e), event_url: webSignIn + e.rideId }));
+      return reply(200, { events }, { 'cache-control': 'no-store' });
+    } catch {
+      return reply(503, { error: 'The charity event list is not available just now.' }, { 'cache-control': 'no-store' });
+    }
   }
 
   if (path === '/charity-rides') {
@@ -415,7 +454,7 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
     return { status: 204, body: null, headers: { ...corsFor(req.origin), 'cache-control': 'no-store' } };
   }
 
-  if (path === '/charity-signup') {
+  if (path === '/charity-signup' || path === '/guest-charity-signup') {
     if (req.method !== 'POST') return reply(405, { error: 'POST a sign-up.' });
     if (req.origin && !canBookFrom(req.origin)) return reply(403, { error: 'Sign-ups come from the club website or app.' });
     const b = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
@@ -435,7 +474,10 @@ export async function handleSiteApi(req: SiteRequest, deps: SiteApiDeps): Promis
     };
     let refusal: string | null;
     try {
-      refusal = await deps.websiteSignup(clean);
+      if (path === '/guest-charity-signup') {
+        if (!deps.guestCharitySignup) throw new Error('Guest booking adapter unavailable');
+        refusal = await deps.guestCharitySignup(clean);
+      } else refusal = await deps.websiteSignup(clean);
     } catch {
       return reply(503, { error: `Something went wrong on our side. Email the club at ${CLUB_EMAIL}.` });
     }

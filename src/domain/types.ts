@@ -193,6 +193,10 @@ export interface Ride {
   location: string | null;
   notes: string | null;
   category: RideCategory;
+  /** Optional for legacy rides. Category remains the organising/permission scope. */
+  labels?: RideCategory[] | null;
+  /** Information only; never changes membership, chat or RSVP access. */
+  guestsWelcome?: boolean;
   cancelledAt: string | null;
   /** Where the ride came from: the club's Google calendar, or made in the app. */
   source: 'feed' | 'app';
@@ -1557,6 +1561,9 @@ export interface ShopOrder {
   handedOverOn: string | null;
   cancelledAt: string | null;
   cancelledBy: string | null;
+  /** Cancelled order hidden from routine lists; absent in older cached payloads. */
+  archivedAt?: string | null;
+  archivedBy?: string | null;
   orderedAt: string;
   lines: ShopOrderLine[];
 }

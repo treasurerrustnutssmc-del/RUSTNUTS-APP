@@ -18,15 +18,18 @@ interface Saved {
 }
 
 export function createClubCache(store: KeyValue) {
+  let tail:Promise<unknown>=Promise.resolve();const erased=new Set<string>();
+  const serial=<T,>(job:()=>Promise<T>)=>{const pending=tail.then(job);tail=pending.catch(()=>{});return pending;};
   return {
-    save: async (userId: string, data: ClubData, savedAt: string): Promise<void> => {
-      await store.setItem(KEY, JSON.stringify({ userId, savedAt, data } satisfies Saved)).catch(() => {});
+    save: (userId: string, data: ClubData, savedAt: string): Promise<void> => {
+      if(erased.has(userId))return Promise.resolve();
+      return serial(async()=>{if(!erased.has(userId))await store.setItem(KEY, JSON.stringify({ userId, savedAt, data } satisfies Saved)).catch(() => {});});
     },
     load: async (userId: string): Promise<{ data: ClubData; savedAt: string } | null> => {
       try {
         const raw = await store.getItem(KEY);
         const saved = raw ? (JSON.parse(raw) as Partial<Saved>) : null;
-        if (!saved || saved.userId !== userId || typeof saved.savedAt !== 'string') return null;
+        if (erased.has(userId) || !saved || saved.userId !== userId || typeof saved.savedAt !== 'string') return null;
         if (!saved.data || !Array.isArray(saved.data.members)) return null;
         // A copy saved before a new kind of data was added: that part is empty until the next load.
         return { data: { ...EMPTY_DATA, ...saved.data }, savedAt: saved.savedAt };
@@ -39,13 +42,22 @@ export function createClubCache(store: KeyValue) {
       try {
         const raw = await store.getItem(KEY);
         const id = raw ? (JSON.parse(raw) as Partial<Saved>).userId : null;
-        return typeof id === 'string' ? id : null;
+        return typeof id === 'string'&&!erased.has(id) ? id : null;
       } catch {
         return null;
       }
     },
-    clear: async (): Promise<void> => {
-      await store.removeItem(KEY).catch(() => {});
+    clear: (): Promise<void> => {
+      return serial(async()=>{await store.removeItem(KEY).catch(() => {});});
+    },
+    /** Confirmed account erasure only; never delete another account's current or queued saved copy. */
+    clearFor:(userId:string):Promise<boolean>=>{
+      erased.add(userId);return serial(async()=>{
+        try{const raw=await store.getItem(KEY);const saved=raw?JSON.parse(raw) as Partial<Saved>:null;
+          if(saved?.userId!==userId)return true;
+          await store.removeItem(KEY);return true;
+        }catch{return false; /* Confirmed deletion needs an explicit device-only retry. */}
+      });
     },
   };
 }

@@ -1,0 +1,13 @@
+# Club year report — bounded design
+
+Approved autonomously under the repository's standing design approval. This is a local extension of History, in Read mode, using its stencil headings, shared controls and ink/steel surfaces. No new visual world, logo or mascot.
+
+An existing history keeper chooses one calendar year (2019 through the current Melbourne year), loads a preview of readable, nonarchived kept history entries and honours, then deliberately prints/saves on web or shares a PDF on native. Precise day, month-only and year-only dates retain their existing labels. Honours use their entered name or the existing readable member display name; unavailable names say A former member. Added-by names are shown only when their existing public member record is readable, labelled Recorded by (not authorship). No member directory or additional profile fields appear.
+
+This text-only report is explicitly not a photo yearbook. It excludes photos/media, member directory, attendance and contact details; generated founders and past-office-holder sections are outside this slice. Empty sections state that nothing was recorded, not that nothing happened. Preview and output show the same scope and content.
+
+Authority: existing canKeepHistory (approved current board/NEC role), with acting rows settled against the current club date. Live reads use existing RLS-protected club_history, club_honours, own members row and positions; name lookups select only id/full_name/road_name for IDs referenced in those records. No schema, writes, external upload or outbound message. A pinned initiating JWT and auth-event epoch prevent account substitution. Fresh authority and source reads on preview/export, after asset/platform awaits and immediately before external handoff; any changed content requires a new preview. Temporary PDF/print DOM is disposed on success, failure or cancellation. Exported copies already handed to the OS cannot be recalled.
+
+Phone hierarchy: year field and Preview year; prepared year, counts, scope and sharing note; one primary Print / save PDF or Share PDF action; quiet refresh; history and honours sections with readable text and date labels. Long lists reveal more in batches while PDF contains every loaded item. Input edits clear the old preview. Errors clear content and show a retry. Current permission loss, account change, backgrounding or navigation away invalidates pending work.
+
+Expo SDK 58 print/sharing/filesystem documentation checked 03/12/2026. Reuse reviewed maintenance transport factories and bundled reportAssets, adding only Club-specific wrappers. Native share behaviour and phone-size visual checks remain root integration release gates.

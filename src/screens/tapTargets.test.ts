@@ -10,7 +10,7 @@ const read = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, f)
 
 test('the author name above a chat message is itself 44pt tall, not just given a bigger invisible area', () => {
   const chat = read('chat.tsx');
-  const at = chat.indexOf('accessibilityLabel={authorPageLabel(author, data)}');
+  const at = chat.indexOf('accessibilityLabel={authorPageLabel(author, data, chatMemberName(author))}');
   const block = chat.slice(at - 500, at + 400);
   assert.match(block, /style=\{styles\.bubbleName\}/);
   // 44 tall under its 8 of top padding, which it takes over from the bubble.
@@ -23,7 +23,7 @@ test('the chat name and the message are two buttons, the name above the message,
   const start = chat.indexOf('const renderMessage = ');
   const msg = chat.slice(start, chat.indexOf('\n  };\n', start));
   const shell = msg.indexOf('<View style={[styles.bubbleShell');
-  const name = msg.indexOf('accessibilityLabel={authorPageLabel(author, data)}');
+  const name = msg.indexOf('accessibilityLabel={authorPageLabel(author, data, chatMemberName(author))}');
   const body = msg.indexOf('accessibilityHint="Shows reactions and what you can do with this message"');
   assert.ok(shell > 0 && name > shell && body > name, 'shell, then the name button, then the message button');
   // The name button closes before the message button opens: siblings, not nested.
@@ -52,7 +52,7 @@ test('a chat name that opens no page (Family viewers, a former member) stays ins
   assert.doesNotMatch(msg, /disabled=\{!author \|\| family\}/, 'no disabled name button left beside the message');
   const body = msg.indexOf('accessibilityHint="Shows reactions and what you can do with this message"');
   const inside = msg.slice(body, msg.indexOf('</Pressable>', body));
-  assert.match(inside, /\{showAuthor && !nameLinks \? \(\s*<View style=\{styles\.bubbleNameText\} accessibilityElementsHidden=\{ios\}>\s*<AuthorLine member=\{author\} data=\{data\} \/>/);
+  assert.match(inside, /\{showAuthor && !nameLinks \? \(\s*<View style=\{styles\.bubbleNameText\} accessibilityElementsHidden=\{ios\}>\s*<AuthorLine member=\{author\} data=\{data\} name=\{chatMemberName\(author\)\} \/>/);
   assert.match(chat, /bubbleNameText: \{ minHeight: 44, justifyContent: 'center' \},/);
 });
 

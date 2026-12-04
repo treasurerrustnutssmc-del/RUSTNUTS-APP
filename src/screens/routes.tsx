@@ -49,6 +49,7 @@ import {
 } from '../ui/primitives';
 import { RouteRatings } from './ridePlanning'; // Ride planning extras
 import { ChapterChip, chapterColours, FollowRoutePanel, OpenInMapsButton, RouteFacts, RouteRow, StopList } from '../ui/RouteBits';
+import { SaveItemButton } from '../ui/SaveItemButton';
 import { RideMap } from '../ui/RideMap';
 import { RouteShape } from '../ui/RouteShape';
 
@@ -192,6 +193,7 @@ export function RouteScreen({ route: nav, navigation }: RootScreen<'Route'>) {
           {route.archivedAt ? <Chip label="Archived" tone="warn" /> : null}
         </Row>
         <H1>{route.name}</H1>
+        <SaveItemButton item={{ kind: 'route', targetId: route.id }} />
         <RouteFacts route={route} />
       </Stack>
 

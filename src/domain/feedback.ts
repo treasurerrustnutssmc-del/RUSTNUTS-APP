@@ -18,6 +18,50 @@ export const FEEDBACK_WHERE_MAX = 60;
 export const FEEDBACK_REPLY_MAX = 600;
 export const FEEDBACK_PER_DAY = 5;
 
+
+/** Form choices, with the existing kind and optional reader-facing first line for each. */
+export type FeedbackIntent = 'request' | 'improve' | 'bug' | 'other';
+
+export const FEEDBACK_INTENTS: {
+  value: FeedbackIntent;
+  label: string;
+  detailLabel: string;
+  kind: FeedbackKind;
+  heading: string | null;
+}[] = [
+  { value: 'request', label: 'Request a feature', detailLabel: 'What would you like the app to do?', kind: 'idea', heading: 'Feature request' },
+  { value: 'improve', label: 'Improve a feature', detailLabel: 'What could work better?', kind: 'idea', heading: 'Feature improvement' },
+  { value: 'bug', label: 'Report a problem', detailLabel: 'What went wrong?', kind: 'bug', heading: null },
+  { value: 'other', label: 'Other', detailLabel: 'What would you like to tell us?', kind: 'other', heading: null },
+];
+
+export function feedbackDetailLimit(intent: FeedbackIntent | null): number {
+  const heading = FEEDBACK_INTENTS.find((option) => option.value === intent)?.heading;
+  return heading ? FEEDBACK_MAX - heading.length - 1 : FEEDBACK_MAX;
+}
+
+export function feedbackOverageText(overage: number): string {
+  return `Shorten your feedback by ${overage} ${overage === 1 ? 'character' : 'characters'}.`;
+}
+
+export function composeFeedback(
+  intent: FeedbackIntent | null,
+  detail: string,
+  whereInApp: string,
+): { kind: FeedbackKind; body: string; whereInApp: string } | { problem: string } {
+  const option = FEEDBACK_INTENTS.find((choice) => choice.value === intent);
+  if (!option) return { problem: 'Choose what you’d like to do.' };
+  const words = detail.trim();
+  if (!words) return { problem: 'Write a few words before sending.' };
+  const overage = words.length - feedbackDetailLimit(intent);
+  if (overage > 0) return { problem: feedbackOverageText(overage) };
+  return {
+    kind: option.kind,
+    body: option.heading ? `${option.heading}\n${words}` : words,
+    whereInApp: whereInApp.trim(),
+  };
+}
+
 export const BAD_FEEDBACK_KIND = 'Pick what it is: something wrong, an idea or other.';
 export const NO_FEEDBACK = 'Tell us what happened.';
 export const LONG_FEEDBACK = 'Keep it to 1,000 characters.';

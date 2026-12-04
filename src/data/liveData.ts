@@ -384,6 +384,8 @@ export async function loadClub(db: SupabaseClient<Database>, signedIn: boolean):
       location: r.location,
       notes: r.notes,
       category: r.category,
+      ...(r.labels !== undefined ? { labels: r.labels } : {}),
+      ...(r.guests_welcome !== undefined ? { guestsWelcome: r.guests_welcome } : {}),
       cancelledAt: r.cancelled_at ? instant(r.cancelled_at) : null,
       // family_rides returns the ride columns only; Family can't run rides, so the defaults are harmless.
       source: (r as { source?: 'feed' | 'app' }).source ?? 'feed',

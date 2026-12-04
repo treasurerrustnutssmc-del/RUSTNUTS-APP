@@ -1,15 +1,29 @@
 // Demo build: made-up members held in memory. Every action goes through demoActions, which
 // applies the same rules the database enforces (checked by src/data/parity.test.ts).
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import { createMaintenanceDemoStore } from './bikeMaintenanceDemo';
+import { createChosenRemindersDemo } from './chosenRemindersDemo';
+import { ChosenRemindersDemoContext } from './chosenRemindersContext';
+import { BikeMaintenanceDemoContext } from './bikeMaintenanceDemoContext';
+import { useLendingHub } from './lending/LendingHub';
+import { ClubAssetSource, createAssetSource, useClubAssetsHub } from './clubAssets/ClubAssetsHub';
+import { useLostPropertyHub } from './lostPropertyHub';
+import { DEFAULT_PREFS } from '../domain/notifications';
+import { createDemoGuestPass } from './guestEventPassDemo';
+import { CharityPlaceWaitRuntime } from './charityPlaceWaitContext';
+import { listRideIns } from './rideInTogether';
+import { melbourneDate } from '../domain/rides';
 import { accessLevel } from '../domain/access';
 import { settleActing } from '../domain/acting'; // Acting roles
-import type { ClubData } from '../domain/types';
+import type { ClubData, NotificationPrefs } from '../domain/types';
 import { ClubContext, RouteNotOnRideError, type ClubContextValue } from './clubContext';
 import * as business from './businessActions';
 import * as planning from './planningActions'; // Ride planning extras
 import * as charity from './charityActions'; // Charity ride sign-ups
 import * as rides from './rideActions'; // Rides made in the app
+import { createRepeatRideDemo, listDemoPastRides, demoRepeatSource } from './repeatRideDemo';
 import * as busExtras from './busExtrasActions'; // Rusty Bus extras
 import * as act from './demoActions';
 import { buildDemoData, DEMO_ROUTE_GPX, demoTodayClubRide, demoTodayRide } from './demoData';
@@ -27,12 +41,32 @@ import { appMode, demoSession } from './reviewMode';
 import * as audit from './auditActions'; // National Auditor
 import * as shop from './shopActions'; // The club shop
 import * as acting from './actingActions'; // Acting roles
+import { assertHomeSafeCurrent, createDemoHomeSafeLifetime, DemoHomeSafeLifetime } from './homeSafeLifetime';
+import { AlbumExportLocalContent, createAlbumExportLocalContent } from './albumExportLocalContent';
 import { useClubToday } from './useClubToday';
+import { listGuestCharityEvents } from './guestCharityApi';
+import { createDemoGuestPassSource, DemoGuestPassSource } from './demoGuestPassSource';
+import { createHubBedWaitlistDemoStore } from './hubBedWaitlistDemo';
+import { HubBedWaitlistDemoContext } from './hubBedWaitlistDemoContext';
+import { createOfficerPractice, OfficerPracticeContext } from './officerPractice';
+
+import { AppState } from 'react-native';
+import { createDemoKnowledge } from './knowledgeShelf/demo';
+import { connectKnowledgeActivity } from './knowledgeShelf/controller';
 
 export function DemoClubProvider({ children }: { children: React.ReactNode }) {
+  const lending = useLendingHub();
+  const assets = useClubAssetsHub();
+  const [reminders] = useState(() => createChosenRemindersDemo({newId:Crypto.randomUUID,now:()=>demoSession.now().toISOString()}));
+  const lostProperty = useLostPropertyHub();
+  const [maintenance] = useState(() => createMaintenanceDemoStore({
+    sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
+    newId: Crypto.randomUUID, now: () => demoSession.now().toISOString(),
+    today: () => melbourneDate(demoSession.now().toISOString()),
+  }));
   // Lane E: live ride. The demo gains a ride that's on right now, so live mode can be tried.
   // The club is built for the demo session's instant, the same one every other demo seed reads.
-  const [raw, setData] = useState<ClubData>(() => {
+  const [raw, publishData] = useState<ClubData>(() => {
     // The session returns the same instant on every call, so both seeds see one moment.
     const club = buildDemoData(demoSession.now());
     // Ride comms bubbles: and a second one, so two rides' comms can be on at once.
@@ -41,33 +75,141 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
   // Store review demo: the reviewers arrive signed in, as a Full member.
   const reviewing = appMode.reviewing();
   const [meId, setMeId] = useState<string | null>(reviewing ? REVIEWER_DEMO_MEMBER : null);
+  const [homeSafe] = useState(() => createDemoHomeSafeLifetime(raw.members.find(m => m.id === meId) ?? null, raw.members));
+  useLayoutEffect(() => homeSafe.onErase(id => assets?.erase('demo', id)), [homeSafe, assets]);
+  const [guestPassSource] = useState(() => createDemoGuestPassSource(raw));
+  const [assetSource] = useState(() => ({ ...createAssetSource(), read: guestPassSource.read,
+    trusted: () => true, blocks: lending.demoBlocks }));
+  useLayoutEffect(() => guestPassSource.subscribe(() => assetSource.publish(guestPassSource.read())), [assetSource, guestPassSource]);
+  const [preferences] = useState(() => new Map<string, NotificationPrefs>());
+  const [charitySession] = useState(() => ({ generation: 0, sourceGeneration: 0, ended: false }));
+  const [charityRuntime] = useState(() => {
+    const demo = createDemoGuestPass({
+      data: guestPassSource.read, now: () => new Date().toISOString(),
+      hash: text => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text),
+      waitPorts: { newId: Crypto.randomUUID, commit: next => setData(next),
+        rideChangesFor: id => preferences.get(id)?.rideChanges ?? DEFAULT_PREFS.rideChanges },
+      offers: async rideId => {
+        const data = guestPassSource.read(), ride = data.rides.find(r => r.id === rideId);
+        const me = data.members.find(m => m.approval === 'approved' && m.status !== 'family');
+        return ride && me ? listRideIns(true, { data, ride, me }) : [];
+      },
+    });
+    return { demo, read: guestPassSource.read, source: () => charitySession.sourceGeneration, owner: homeSafe.selectedPersonaId,
+      session: () => charitySession.ended || appMode.reviewing() !== reviewing ? null : charitySession.generation, newId: Crypto.randomUUID };
+  });
+  useLayoutEffect(() => {
+    const stop = guestPassSource.subscribe(() => { charitySession.sourceGeneration++; charityRuntime.demo.sourceChanged(); });
+    const erase = homeSafe.onErase(id => {
+      if (homeSafe.selectedPersonaId() === id) charitySession.generation++;
+      reminders.erase(id);
+      preferences.delete(id); charityRuntime.demo.accountErased(id);
+    });
+    return () => { stop(); erase(); };
+  }, [charityRuntime, charitySession, guestPassSource, homeSafe, preferences, reminders]);
+  const [albumContent] = useState(() => createAlbumExportLocalContent(guestPassSource.read()));
+  const [waitlist] = useState(() => createHubBedWaitlistDemoStore({
+    read: guestPassSource.read, commit: commitHubRegistration, now: () => new Date().toISOString(), newId: Crypto.randomUUID,
+    sha256: value => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
+  }));
+  useLayoutEffect(() => {
+    const offSource = guestPassSource.subscribe(waitlist.sourceChanged);
+    const offErase = homeSafe.onErase(waitlist.accountErased);
+    return () => { offSource(); offErase(); };
+  }, [guestPassSource, homeSafe, waitlist]);
+  const mounted = useRef(false);
+  const [knowledgeStore] = useState(() => createDemoKnowledge({
+    owner: homeSafe.selectedPersonaId, generation: () => charitySession.generation,
+    modeCurrent: () => mounted.current && !charitySession.ended && appMode.reviewing() === reviewing,
+    read: guestPassSource.read, now: () => demoSession.now().toISOString(), newId: Crypto.randomUUID,
+    commitDocument: next => setData(next),
+  }));
+  useLayoutEffect(() => {
+    const {source} = knowledgeStore;
+    const stopActivity = connectKnowledgeActivity(source, {
+      currentState: AppState.currentState ?? null,
+      addEventListener: (event, listener) => AppState.addEventListener(event, listener),
+    });
+    const stopSource = guestPassSource.subscribe(source.retire);
+    const stopIdentity = homeSafe.subscribeIdentity(source.retire);
+    const stopErase = homeSafe.onErase(knowledgeStore.eraseAccount);
+    const stopMode = appMode.onSwitch(source.retire);
+    return () => { stopMode(); stopErase(); stopIdentity(); stopSource(); stopActivity(); };
+  }, [guestPassSource, homeSafe, knowledgeStore]);
+  const [practice] = useState(() => createOfficerPractice({
+    read: guestPassSource.read, commit: next => setData(next), discard: guestPassSource.publish,
+    now: () => new Date().toISOString(), selected: homeSafe.selectedPersonaId, capturePersona: homeSafe.capturePersona,
+    mounted: () => mounted.current && !charitySession.ended && appMode.reviewing() === reviewing,
+  }));
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const offMode = appMode.onSwitch(() => { charitySession.ended = true; practice.dispose(); homeSafe.end(); });
+    const offErase = homeSafe.onErase(id => { if (id === homeSafe.selectedPersonaId()) practice.close(); });
+    const offSource = guestPassSource.subscribe(practice.sourceChanged);
+    return () => {
+      mounted.current = false;
+      offMode(); offErase(); offSource(); practice.dispose();
+    };
+  }, [homeSafe, charitySession, guestPassSource, practice]);
+  const selectPersona = (id: string | null) => {
+    if (homeSafe.selectedPersonaId() !== id) { charitySession.generation++; practice.close(); }
+    homeSafe.select(id);
+    setMeId(id);
+  };
+  const setData = (next: React.SetStateAction<ClubData>) => {
+    // Commit once, before observers or React rendering: persona filtering must never
+    // look like the removal of a booking/host, and batched updates cannot erase a transition.
+    const proposed = next;
+    next = typeof proposed === 'function' ? current => practice.prepare(proposed(current)) : practice.prepare(proposed);
+    const accepted = typeof next === 'function' ? next(guestPassSource.read()) : next;
+    const beforeMembers = guestPassSource.read().members;
+    if (beforeMembers !== accepted.members) {
+      const after = new Map(accepted.members.map(member => [member.id, member]));
+      for (const member of beforeMembers) {
+        const nextMember = after.get(member.id) ?? null;
+        if (member !== nextMember) reminders.reconcile(member.id, {member, hasAuth:true}, {member:nextMember, hasAuth:!!nextMember});
+      }
+    }
+    albumContent.publish(accepted);
+    homeSafe.updateMembers(accepted.members);
+    publishData(accepted);
+    guestPassSource.publish(accepted);
+  };
+  function commitHubRegistration(next: ClubData, rideId: string, memberId: string): void {
+    waitlist.registrationChanged(rideId, memberId);
+    setData(next);
+  }
   // The routes' GPX files, by route id, apart from the club data as the database keeps them.
   const routeFiles = useRef(new Map(Object.entries(DEMO_ROUTE_GPX)));
+  const repeatCreation = useRef(createRepeatRideDemo());
   const today = useClubToday(); // the club's day, wherever the phone is, moving on at Melbourne midnight
   // Acting roles: the club as it stands today, a stint past its until date ended. Every action,
   // guard and screen reads these rows, so writing them back is the demo's lazy close.
   const data = useMemo(() => settleActing(raw, today), [raw, today]);
+  useLayoutEffect(() => { guestPassSource.publish(data); }, [data, guestPassSource]);
 
   const me = useMemo(() => data.members.find((m) => m.id === meId) ?? null, [data.members, meId]);
   const level = accessLevel(me, data.positions);
   // Family view: Family see only what the database would hand them.
-  const shown = useMemo(() => financesAsSeenBy(level === 'family' && me ? forFamily(data, me) : data, me), [level, me, data]);
+  const shown = useMemo(() => ({ ...financesAsSeenBy(level === 'family' && me ? forFamily(data, me) : data, me),
+    notificationPrefs: me ? preferences.get(me.id) ?? null : null }), [level, me, data, preferences]);
   useEffect(() => bindDemoLive(() => ({ data, me })), [data, me]);
-  const ctx: act.DemoCtx = { data, me, today };
-  // Some presses do several steps (save the minutes then share or confirm them; Draft from Otter's
-  // minutes, ticks and action items), so each step has to build on the last, not on what was rendered.
-  const latest = useRef(data);
-  useEffect(() => {
-    latest.current = data;
-  }, [data]);
-  const fresh = (): act.DemoCtx => ({ ...ctx, data: latest.current });
-  const keep = (next: ClubData) => {
-    latest.current = next;
-    setData(next);
+  // Every ordinary action builds on the last accepted publication, including writes in the same React batch.
+  const ctx: act.DemoCtx = { get data() { return guestPassSource.read(); }, me, today };
+  const ownsPersona = homeSafe.capturePersona(meId);
+  const fresh = (requireCurrentPersona = false): act.DemoCtx => {
+    if (requireCurrentPersona) assertHomeSafeCurrent(() => mounted.current && ownsPersona());
+    return { ...ctx };
+  };
+  const keep = (next: ClubData, erasedOwner?: string) => {
+    const accepted = erasedOwner && homeSafe.selectedPersonaId() === erasedOwner ? practice.retire(next) : next;
+    if (erasedOwner) homeSafe.erase(erasedOwner);
+    setData(accepted);
   };
   const refresh = useCallback(async () => {}, []);
 
   const value: ClubContextValue = {
+    knowledgeShelfSource: knowledgeStore.source,
     mode: 'demo',
     isDemo: true,
     loading: false,
@@ -80,7 +222,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     loadError: null,
     refreshError: null,
 
-    signInAs: (memberId) => setMeId(memberId),
+    signInAs: selectPersona,
     sendCode: async () => {
       throw new Error('No emails go out in the demo. Pick someone below instead.');
     },
@@ -88,10 +230,15 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       throw new Error('No emails go out in the demo. Pick someone below instead.');
     },
     // Signing out of the review demo goes back to the real sign-in screen.
-    signOut: async () => (reviewing ? appMode.endReview() : setMeId(null)),
+    signOut: async () => (reviewing ? appMode.endReview() : selectPersona(null)),
     // Ends the way signing out does, so store review mode (which signs out to the real sign-in) works the same.
     deleteMyAccount: async () => {
-      setData(act.deleteMyAccount(ctx));
+      const current = fresh(true);
+      const next = act.deleteMyAccount(current);
+      maintenance.eraseOwner(current.me!.id);
+      lending.eraseAccount(current.me!.id);
+      lostProperty.eraseAccount(current.me!.id);
+      keep(next, current.me!.id);
       await value.signOut();
     },
     refresh,
@@ -99,7 +246,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     submitApplication: async (input) => {
       const result = act.apply(ctx, input);
       setData(result.data);
-      setMeId(result.id);
+      selectPersona(result.id);
     },
     approveMember: async (memberId, status) => setData(act.approve(ctx, memberId, status)),
     // Member content rules
@@ -112,7 +259,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     setMemberStatus: async (memberId, status, byRequest) => setData(act.setStatus(ctx, memberId, status, byRequest ?? false)),
     saveProfile: async (profile, priv) => setData(act.saveProfile(ctx, profile, priv)),
     saveBike: async (bike, reg) => keep(act.saveBike(fresh(), bike, reg).data),
-    removeBike: async (bikeId) => setData(act.removeBike(ctx, bikeId)),
+    removeBike: async (bikeId) => {
+      const current = fresh();
+      const next = act.removeBike(current, bikeId);
+      const bike = current.data.bikes.find(b => b.id === bikeId);
+      if (bike) maintenance.archiveBike(bike);
+      keep(next);
+    },
     saveContact: async (contact) => setData(act.saveContact(ctx, contact)),
     removeContact: async (contactId) => setData(act.removeContact(ctx, contactId)),
     appoint: async (memberId, chapterId, role) => setData(act.appoint(ctx, memberId, chapterId, role)),
@@ -231,9 +384,24 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     rateRoute: async (routeId, stars, comment) => keep(planning.rateRoute(fresh(), routeId, stars, comment)),
     callRide: async (rideId, state, reason, newDay) => keep(planning.callRide(fresh(), rideId, state, reason, newDay)),
     saveHub: async (rideId, input) => keep(planning.saveHub(fresh(), rideId, input)),
-    registerHub: async (rideId, input) => keep(planning.registerHub(fresh(), rideId, input)),
-    withdrawHub: async (rideId) => keep(planning.withdrawHub(fresh(), rideId)),
+    registerHub: async (rideId, input) => {
+      const current = fresh(true);
+      const next = planning.registerHub({ ...current, me: homeSafe.currentMember(current.me) }, rideId, input);
+      commitHubRegistration(next, rideId, current.me!.id);
+    },
+    withdrawHub: async rideId => {
+      const current = fresh(true);
+      const next = planning.withdrawHub({ ...current, me: homeSafe.currentMember(current.me) }, rideId);
+      commitHubRegistration(next, rideId, current.me!.id);
+    },
     // Rides made in the app
+    listPastRides: async (cursor) => listDemoPastRides(fresh(), cursor),
+    repeatRideSource: async (id) => demoRepeatSource(fresh(), id),
+    repeatRide: async (attempt) => {
+      const result = repeatCreation.current(fresh(), attempt);
+      keep(result.data);
+      return result.id;
+    },
     saveRide: async (input, id) => {
       const result = rides.saveRide(fresh(), input, id);
       keep(result.data);
@@ -246,7 +414,8 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     saveCharity: async (rideId, input) => keep(charity.saveCharity(fresh(), rideId, input)),
     signUpCharity: async (rideId, input) => keep(charity.signUpCharity(fresh(), rideId, input)),
     withdrawCharity: async (rideId) => keep(charity.withdrawCharity(fresh(), rideId)),
-    bookGuestPlace: async (rideId, input) => keep(charity.bookGuestPlace(fresh(), rideId, input)),
+    bookGuestPlace: charityRuntime.demo.directBook,
+    listGuestCharityEvents: (rideId) => listGuestCharityEvents(rideId, fresh()),
     removeWebsiteSignup: async (id) => keep(charity.removeWebsiteSignup(fresh(), id)),
     askSwap: async (rideId, toId, note) => {
       const result = planning.askSwap(fresh(), rideId, toId, note);
@@ -256,7 +425,11 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     answerSwap: async (swapId, yes) => keep(planning.answerSwap(fresh(), swapId, yes)),
     withdrawSwap: async (swapId) => keep(planning.withdrawSwap(fresh(), swapId)),
     // Lane E: notifications
-    saveNotificationPrefs: async (prefs) => setData((d) => ({ ...d, notificationPrefs: prefs })),
+    saveNotificationPrefs: async prefs => {
+      const owner = fresh(true).me!;
+      preferences.set(owner.id, { ...prefs });
+      setData(d => ({ ...d }));
+    },
     // Stage 5B: treasurer
     recordCredit: async (input) => {
       const result = ledger.recordCredit(ctx, input);
@@ -334,6 +507,7 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
       return { orderId: r.id, status: (r.data.shopOrders ?? []).find((o) => o.id === r.id)?.status ?? 'sent' };
     },
     cancelShopOrder: async (id) => keep(shop.cancelShopOrder(fresh(), id)),
+    setShopOrderArchived: async (id, archived) => keep(shop.setShopOrderArchived(fresh(), id, archived)),
     saveDeliveryAddress: async (address) => keep(shop.saveDeliveryAddress(fresh(), address)),
     payShopOrder: async (id, paidOn, cents) => {
       const r = shop.payShopOrder(fresh(), id, paidOn, cents);
@@ -426,5 +600,13 @@ export function DemoClubProvider({ children }: { children: React.ReactNode }) {
     },
   };
 
-  return <ClubContext.Provider value={value}>{children}</ClubContext.Provider>;
+  return <ClubContext.Provider value={value}><BikeMaintenanceDemoContext.Provider value={maintenance}><DemoHomeSafeLifetime.Provider value={homeSafe}><DemoGuestPassSource.Provider value={guestPassSource}>
+    <HubBedWaitlistDemoContext.Provider value={waitlist}><AlbumExportLocalContent.Provider value={albumContent.capture}>
+      <ClubAssetSource.Provider value={assetSource}><CharityPlaceWaitRuntime.Provider value={charityRuntime}>
+        <OfficerPracticeContext.Provider value={practice.context}><ChosenRemindersDemoContext.Provider value={reminders}>
+          {children}
+        </ChosenRemindersDemoContext.Provider></OfficerPracticeContext.Provider>
+      </CharityPlaceWaitRuntime.Provider></ClubAssetSource.Provider>
+    </AlbumExportLocalContent.Provider></HubBedWaitlistDemoContext.Provider>
+  </DemoGuestPassSource.Provider></DemoHomeSafeLifetime.Provider></BikeMaintenanceDemoContext.Provider></ClubContext.Provider>;
 }

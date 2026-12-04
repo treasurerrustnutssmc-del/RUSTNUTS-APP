@@ -1,0 +1,41 @@
+{
+  "files": [
+    {
+      "path": "src/domain/maintenanceExport.ts",
+      "sha256": "6125B3119CF336FB4A9FB5E2F5843F2E62AE15CE769474F6076BDF538A45A883"
+    },
+    {
+      "path": "src/domain/maintenanceExport.test.ts",
+      "sha256": "94685F754AE5D16429EBDF5B2AB90C0B7BDC0DF7D941FFA5169CDC607FA9D7A7"
+    },
+    {
+      "path": "src/data/maintenanceExportController.ts",
+      "sha256": "4996569F9816DC66642D022252CC35790142C6FAA207E020599421ECBF64B1A2"
+    },
+    {
+      "path": "src/data/maintenanceExportCosts.test.ts",
+      "sha256": "D08167EE32602E960AAC648003F261A520AC6F837377B87DF3BC2A00AADEA0CE"
+    },
+    {
+      "path": "src/screens/maintenanceExportScreen.tsx",
+      "sha256": "BFF3703847C7BD3005369E367A3282185D37B6D4B2BBBEB3C832DBB796A45A3D"
+    },
+    {
+      "path": "src/screens/maintenanceExportScreen.test.ts",
+      "sha256": "CF2E8B671F815978BB662B4D0D334794AB0C5CB62CBBD1C290B0DB339522BD33"
+    },
+    {
+      "path": "docs/superpowers/specs/maintenanceExportCosts-2026-12-03-design.md",
+      "sha256": "AF62F6BC7531505EA80057A00E859CF5AE503B20C3218875635BD93E17CFB866"
+    },
+    {
+      "path": "docs/superpowers/plans/maintenanceExportCosts-2026-12-03-plan.md",
+      "sha256": "40621EC102F12259950E90482A1BAAD609704E2517C9646A5A0C935A73AC743E"
+    },
+    {
+      "path": "docs/superpowers/specs/maintenanceExportCosts-2026-12-03-validation.md",
+      "sha256": "4B4CF77E6051F265BC0AF0A498D01FF34169AA9796D6013762579A18EEC1BB77"
+    }
+  ],
+  "frozenAtUtc": "2026-12-03T07:14:28.5150535Z"
+}

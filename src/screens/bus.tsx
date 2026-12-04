@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
+import { useEquipmentEntry } from './clubAssets';
 import {
   BUS_CLASH,
   BUS_NOTES_TOO_LONG,
@@ -45,6 +46,8 @@ import {
   type BusInput,
 } from '../domain/bus';
 import { charCount } from '../domain/chat';
+import { isApprovedMember } from '../domain/access';
+import { BUS_ID } from '../data/clubAssets/clubAssetContract';
 import { bookingKm, formatKm, isBusHand, keyHolder, latestReading, visibleCosts, yearSummary } from '../domain/busLog'; // Rusty Bus extras
 import { formatCents, fyLabel, fyOf } from '../domain/fees'; // Rusty Bus extras
 import { daysBetween, formatAuDate, parseAuDate, typeDate, weekday } from '../domain/dates';
@@ -196,6 +199,7 @@ function keysLine(data: ClubData): string {
 
 export function BusScreen({ navigation }: RootScreen<'Bus'>) {
   const { me, data, today } = useClub();
+  const canOpenEquipment = useEquipmentEntry();
   if (!me) return null;
   if (me.approval !== 'approved') {
     return (
@@ -254,6 +258,8 @@ export function BusScreen({ navigation }: RootScreen<'Bus'>) {
 
       {/* Rusty Bus extras: who has the keys, the odometer, and the running costs. */}
       <Card style={{ padding: 0, gap: 0 }}>
+        {isApprovedMember(me) && <ListRow left={<IconBadge icon="construct-outline" />} title="Service and attention"
+          subtitle="Service tasks, problems and work history" onPress={() => { if (canOpenEquipment()) navigation.navigate('ClubAssetService', { id: BUS_ID, stream: 'open' }); }} />}
         <ListRow
           left={<IconBadge icon="key-outline" />}
           title="Keys and odometer"

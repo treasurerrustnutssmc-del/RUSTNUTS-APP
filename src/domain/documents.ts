@@ -434,7 +434,7 @@ export function findInDocument(body: string, query: string): BlockRef[] {
 // What the screens show
 // ---------------------------------------------------------------------------
 
-export function stateLabel(state: VersionState, version: DocumentVersion): string {
+export function stateLabel(state: VersionState, version: Pick<DocumentVersion, 'commencesOn'>): string {
   switch (state) {
     case 'awaiting':
       return 'Awaiting approval';

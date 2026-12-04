@@ -107,6 +107,12 @@ export function WhoCanHelpScreen({ navigation }: RootScreen<'WhoCanHelp'>) {
 
   return (
     <Screen onRefresh={isDemo ? undefined : () => Promise.all([refresh(), refreshClub()]).then(() => undefined)}>
+      <Card style={{ padding: 0, gap: 0 }}>
+        <ListRow title="Requests and offers" subtitle="Need a hand, a tool, a trailer or a lift" left={<IconBadge icon="hand-left-outline" tone="red" />} onPress={() => navigation.navigate('HelpPosts')} />
+        <ListRow title="Catch-ups" subtitle="Coffee, shed sessions and BBQs" left={<IconBadge icon="cafe-outline" />} onPress={() => navigation.navigate('InformalPlans')} />
+        <ListRow title="Knowledge shelf" accessibilityLabel="Knowledge shelf" subtitle="Club documents, member tips and references" left={<IconBadge icon="library-outline" />} onPress={() => navigation.navigate('KnowledgeShelf')} />
+        <ListRow title="Borrow gear" subtitle="Member-owned tools and kits, with private loan records" left={<IconBadge icon="construct-outline" />} onPress={() => navigation.navigate('LendingLibrary')} last />
+      </Card>
       <SectionTitle title="Members who can help" />
       <SkillGrid>
         {HELP_SKILLS.map((s) => (

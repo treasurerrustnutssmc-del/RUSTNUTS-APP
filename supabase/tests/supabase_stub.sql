@@ -30,6 +30,13 @@ create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
 
+-- The G06 reader checks the exact server-side session and owner. The local stub
+-- models row existence and cascade only. GoTrue controls issuance and retirement.
+create table auth.sessions (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade
+);
+
 grant usage on schema public to anon, authenticated, service_role;
 -- Supabase grants everything on new tables and leaves the locking-down to RLS.
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -52,7 +59,8 @@ create table storage.objects (
   owner uuid,
   owner_id text,
   created_at timestamptz default now(),
-  metadata jsonb
+  metadata jsonb,
+  user_metadata jsonb
 );
 alter table storage.objects enable row level security;
 grant select, insert, update, delete on storage.objects to authenticated;

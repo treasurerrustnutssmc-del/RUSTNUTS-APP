@@ -2,6 +2,7 @@
 // club or one chapter (constitution v4 5.11, 12.7), and who's eligible to ride one (5.4, 5.8). The
 // database's designate_big4 and undesignate_big4 apply the same rules with the same words.
 
+import { externalRideLabel } from './rideLabels';
 import { activePositions, isBoardOf, seesBoardOf } from './access';
 import { attended, excusedAway, meetingTypeOf } from './attendance';
 import { answersClose, melbourneDate } from './rides';
@@ -46,7 +47,7 @@ function rideProblem(rideId: string, data: ClubData, today: string): string | nu
   const ride = data.rides.find((r) => r.id === rideId);
   if (!ride) return 'No such ride.';
   if (ride.cancelledAt) return 'That ride was cancelled.';
-  if (!['club', 'north', 'west'].includes(ride.category)) return BIG4_CLUB_ONLY;
+  if (externalRideLabel(ride) !== null) return BIG4_CLUB_ONLY;
   if (melbourneDate(ride.startsAt) <= today) return BIG4_AHEAD;
   return null;
 }

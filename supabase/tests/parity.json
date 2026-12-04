@@ -300,6 +300,249 @@
     }
   ],
   "cases": [
+    {"name":"Club service: a corrected missing reading reopens a km cue and date or km suffices","as":"rusty","action":"clubAssetService","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"vehicle"},"revision":1},{"as":"rusty","op":"add_task","expected":1,"input":{"type":"routine","instruction":"Test belt","dueOn":null,"dueKm":800},"revision":2,"facts":{"needsReading":1}},{"as":"rusty","op":"set_meter","expected":2,"input":{"on":"@day","km":800},"revision":3,"facts":{"dueServices":1,"needsReading":0}},{"as":"rusty","op":"correct_meter","expected":3,"input":{"on":null,"km":null},"revision":4,"facts":{"needsReading":1}},{"as":"rusty","op":"edit_task","expected":4,"input":{"type":"routine","instruction":"Test belt","dueOn":"@day","dueKm":800,"taskId":"@task"},"revision":5,"facts":{"dueServices":1,"needsReading":0}}]},
+    {"name":"Club service: linked work supports private cost correction, void, and recompletion","as":"rusty","action":"clubAssetService","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"vehicle"},"revision":1},{"as":"rusty","op":"add_task","expected":1,"input":{"type":"routine","instruction":"Test belt","dueOn":null,"dueKm":800},"revision":2},{"as":"rusty","op":"finish_task","expected":2,"input":{"taskId":"@task","performedOn":"@day","note":"Test record","costCents":0},"revision":3,"key":42},{"as":"rusty","op":"finish_task","expected":2,"input":{"taskId":"@task","performedOn":"@day","note":"Test record","costCents":0},"revision":3,"key":42},{"as":"rusty","op":"set_work_cost","expected":null,"input":{"workId":"@work","expectedCostVersion":1,"costCents":null},"costVersion":2,"key":43},{"as":"rusty","op":"set_work_cost","expected":null,"input":{"workId":"@work","expectedCostVersion":1,"costCents":null},"costVersion":2,"key":43},{"as":"rusty","op":"void_work","expected":3,"input":{"workId":"@work"},"revision":4,"facts":{"needsReading":1}},{"as":"rusty","op":"finish_task","expected":4,"input":{"taskId":"@task","performedOn":"@day","note":"Test record","costCents":0},"revision":5,"facts":{"needsReading":0}}]},
+    {"name":"Club service: a report replays, resolves, reopens and dismisses","as":"rusty","action":"clubAssetService","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"equipment"},"revision":1},{"as":"jet","op":"flag","expected":1,"input":{"type":"damaged"},"revision":2,"key":44,"facts":{"openFlags":1,"held":false}},{"as":"jet","op":"flag","expected":1,"input":{"type":"damaged"},"revision":2,"key":44},{"as":"rusty","op":"resolve_flag","expected":2,"input":{"taskId":"@task","on":"@day","reason":"repaired"},"revision":3,"facts":{"openFlags":0}},{"as":"rusty","op":"reopen","expected":3,"input":{"taskId":"@task"},"revision":4,"facts":{"openFlags":1}},{"as":"rusty","op":"dismiss","expected":4,"input":{"taskId":"@task","reason":"entered_in_error"},"revision":5,"facts":{"openFlags":0}}]},
+    {"name":"Club service: standalone work preserves the open service and permits unknown or zero cost","as":"rusty","action":"clubAssetService","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"equipment"},"revision":1},{"as":"rusty","op":"add_task","expected":1,"input":{"type":"routine","instruction":"Test belt","dueOn":"@day","dueKm":null},"revision":2},{"as":"rusty","op":"log_work","expected":2,"input":{"type":"repair","note":"","costCents":null,"performedOn":"@day"},"revision":3,"facts":{"dueServices":1}},{"as":"rusty","op":"set_work_cost","expected":null,"input":{"workId":"@work","expectedCostVersion":1,"costCents":0},"costVersion":2},{"as":"rusty","op":"void_work","expected":3,"input":{"workId":"@work"},"revision":4,"facts":{"dueServices":1}}]},
+    {"name":"Club service: an unpowered asset refuses a distance schedule","as":"rusty","action":"clubAssetService","allowed":false,"refusal":"INVALID","steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"equipment"},"revision":1},{"as":"rusty","op":"add_task","expected":1,"input":{"type":"routine","instruction":"Test belt","dueOn":null,"dueKm":800}}]},
+    {"name":"Club service: a custodian cannot supply even a zero cost","as":"spanner","action":"clubAssetService","allowed":false,"refusal":"UNAVAILABLE","steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"equipment"},"revision":1},{"as":"rusty","op":"appoint","expected":1,"input":{"memberId":"spanner"},"revision":2},{"as":"spanner","op":"log_work","expected":2,"input":{"type":"repair","note":"","costCents":0,"performedOn":"@day"}}]},
+    {"name":"Club service: tomorrow cannot be recorded as work already performed","as":"rusty","action":"clubAssetService","allowed":false,"refusal":"INVALID","steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"equipment"},"revision":1},{"as":"rusty","op":"log_work","expected":1,"input":{"type":"repair","note":"","costCents":null,"performedOn":"9999-12-30"}}]},
+    {"name":"Club service: a valid lower reading needs a correction","as":"rusty","action":"clubAssetService","allowed":false,"refusal":"STATE","steps":[{"as":"rusty","op":"register","input":{"label":"Training service","kind":"vehicle"},"revision":1},{"as":"rusty","op":"set_meter","expected":1,"input":{"on":"@day","km":100},"revision":2},{"as":"rusty","op":"set_meter","expected":2,"input":{"on":"@day","km":99}}]},
+    {"name":"Club equipment: blocked recipient is excluded from a nomination","as":"spanner","action":"clubAssetCustody","allowed":false,"refusal":"UNAVAILABLE","steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1},{"as":"rusty","op":"receive_store","expected":1,"revision":2},{"as":"rusty","op":"appoint","expected":2,"input":{"memberId":"spanner"},"revision":3},{"as":"spanner","op":"offer","expected":3,"input":{"recipientId":"gravel","dueOn":null}}]},
+    {"name":"Club equipment: board registers a subject in unknown custody","as":"rusty","action":"clubAssetCustody","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}}]},
+    {"name":"Club equipment: ordinary member cannot register","as":"jet","action":"clubAssetCustody","allowed":false,"refusal":"UNAVAILABLE","steps":[{"as":"jet","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}}]},
+    {"name":"Club equipment: pending account cannot register","as":"dylan","action":"clubAssetCustody","allowed":false,"refusal":"UNAVAILABLE","steps":[{"as":"dylan","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}}]},
+    {"name":"Club equipment: nomination waits for an explicit decline or acceptance","as":"jet","action":"clubAssetCustody","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"appoint","expected":2,"input":{"memberId":"spanner"},"revision":3},{"as":"spanner","op":"offer","expected":3,"input":{"recipientId":"jet","dueOn":"@day"},"revision":4,"facts":{"place":"store","viewer":{"pendingRole":"sender"}}},{"as":"jet","op":"decline","expected":4,"input":{"offerId":"@offer"},"revision":5,"facts":{"place":"store","pending":null}},{"as":"spanner","op":"offer","expected":5,"input":{"recipientId":"jet","dueOn":"@day"},"revision":6,"facts":{"place":"store","viewer":{"pendingRole":"sender"}}},{"as":"jet","op":"accept","expected":6,"input":{"offerId":"@offer"},"revision":7,"facts":{"place":"member","mine":true,"viewer":{"holder":true}}}]},
+    {"name":"Club equipment: only one pending nomination","as":"spanner","action":"clubAssetCustody","allowed":false,"refusal":"STATE","steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"appoint","expected":2,"input":{"memberId":"spanner"},"revision":3},{"as":"spanner","op":"offer","expected":3,"input":{"recipientId":"jet","dueOn":"@day"},"revision":4,"facts":{"place":"store","viewer":{"pendingRole":"sender"}}},{"as":"spanner","op":"offer","expected":4,"input":{"recipientId":"jet","dueOn":"@day"},"revision":4,"facts":{"place":"store","viewer":{"pendingRole":"sender"}}}]},
+    {"name":"Club equipment: replacing and reappointing cannot resurrect a nomination","as":"jet","action":"clubAssetCustody","allowed":false,"refusal":"UNAVAILABLE","steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"appoint","expected":2,"input":{"memberId":"spanner"},"revision":3},{"as":"spanner","op":"offer","expected":3,"input":{"recipientId":"jet","dueOn":"@day"},"revision":4,"facts":{"place":"store","viewer":{"pendingRole":"sender"}}},{"as":"rusty","op":"appoint","expected":4,"input":{"memberId":null},"revision":5,"facts":{"pending":null}},{"as":"rusty","op":"appoint","expected":5,"input":{"memberId":"spanner"},"revision":6},{"as":"jet","op":"accept","expected":6,"input":{"offerId":"@offer"}}]},
+    {"name":"Club equipment: operator nomination survives replacement","as":"jet","action":"clubAssetCustody","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"appoint","expected":2,"input":{"memberId":"rusty"},"revision":3},{"as":"rusty","op":"offer","expected":3,"input":{"recipientId":"jet","dueOn":"@day"},"revision":4,"facts":{"place":"store","viewer":{"pendingRole":"sender"}}},{"as":"rusty","op":"appoint","expected":4,"input":{"memberId":"spanner"},"revision":5},{"as":"jet","op":"accept","expected":5,"input":{"offerId":"@offer"},"revision":6,"facts":{"place":"member"}}]},
+    {"name":"Club equipment: stale hold cannot commit","as":"rusty","action":"clubAssetCustody","allowed":false,"refusal":"STALE","steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"set_hold","expected":1,"input":{"held":true}}]},
+    {"name":"Club equipment: retirement requires actual storage","as":"rusty","action":"clubAssetCustody","allowed":false,"refusal":"STATE","steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"retire","expected":1,"input":{}}]},
+    {"name":"Club equipment: retirement retains an operator-visible history","as":"rusty","action":"clubAssetCustody","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"retire","expected":2,"input":{},"revision":3,"facts":{"status":"retired","place":"store"}}]},
+    {"name":"Club equipment: changed input cannot replace the original keyed registration","as":"rusty","action":"clubAssetCustody","allowed":false,"refusal":"KEY_REUSED","steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"},"key":81},{"as":"rusty","op":"register","input":{"label":"Training kit B","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"},"key":81}]},
+    {"name":"Club equipment: an accepted outcome replays once at its original revision","as":"rusty","action":"clubAssetCustody","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"},"key":81},{"as":"rusty","op":"receive_store","expected":1,"revision":2,"facts":{"place":"store","pending":null}},{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"store","revision":2},"key":81}]},
+    {"name":"Club equipment: a refusal naming an erased target settles any later payload under that key","as":"jet","action":"clubAssetCustody","allowed":true,"steps":[{"as":"rusty","op":"register","input":{"label":"Training kit A","kind":"equipment"},"revision":1,"facts":{"place":"unknown","holderLabel":"Not recorded"}},{"as":"jet","op":"appoint","expected":1,"input":{"memberId":"spanner"},"key":89,"refusal":"UNAVAILABLE"},{"as":"spanner","op":"erase"},{"as":"jet","op":"retire","expected":1,"input":{},"key":89,"settled":true}]},
+    {"name": "Chat mute: hour for a readable club chat", "as": "spanner", "action": "chatMute", "chat": "club", "duration": "hour", "allowed": true},
+    {"name": "Chat mute: eight hours for an introduced reader", "as": "nick", "action": "chatMute", "chat": "club", "duration": "eight_hours", "allowed": true},
+    {"name": "Chat mute: week for a private chat participant", "as": "spanner", "action": "chatMute", "chat": "direct:gravel:spanner", "duration": "week", "allowed": true},
+    {"name": "Chat mute: forever for a chapter reader", "as": "spanner", "action": "chatMute", "chat": "chapter:west", "duration": "forever", "allowed": true},
+    {"name": "Chat mute: off is allowed without posting rules", "as": "spanner", "action": "chatMute", "chat": "club", "duration": "off", "rulesNotAgreed": true, "allowed": true},
+    {"name": "Chat mute: anonymous is refused", "as": null, "action": "chatMute", "chat": "club", "duration": "hour", "allowed": false, "refusal": "Sign in first."},
+    {"name": "Chat mute: pending reader is refused before invalid duration", "as": "dylan", "action": "chatMute", "chat": "club", "duration": "invalid", "allowed": false, "refusal": "Only approved members can do that."},
+    {"name": "Chat mute: suspended account is refused", "as": "benched", "action": "chatMute", "chat": "club", "duration": "hour", "allowed": false, "refusal": "Only approved members can do that."},
+    {"name": "Chat mute: another chapter is inaccessible", "as": "spanner", "action": "chatMute", "chat": "chapter:north", "duration": "hour", "allowed": false},
+    {"name": "Chat mute: board privilege is required", "as": "spanner", "action": "chatMute", "chat": "board:west", "duration": "off", "allowed": false},
+    {"name": "Chat mute: unknown duration is refused", "as": "spanner", "action": "chatMute", "chat": "club", "duration": "tomorrow", "allowed": false, "refusal": "Choose 1 hour, 8 hours, 1 week, until unmuted or Unmute."},
+    {"name": "Chat mute: null duration is refused", "as": "spanner", "action": "chatMute", "chat": "club", "duration": null, "allowed": false, "refusal": "Choose 1 hour, 8 hours, 1 week, until unmuted or Unmute."},
+    { "name": "Lending: chapter reader sees available item", "action": "lendingReadItem", "as": "gravel", "allowed": true },
+    { "name": "Lending: other chapter cannot see chapter item", "action": "lendingReadItem", "as": "crank", "allowed": false, "refusal": "This item or loan is unavailable." },
+    { "name": "Lending: whole club offer reaches other chapter", "action": "lendingReadItem", "as": "crank", "audience": "club", "allowed": true },
+    { "name": "Lending: pending reader is refused", "action": "lendingReadItem", "as": "dylan", "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Lending: approved Family cannot borrow", "action": "lendingRequest", "as": "josh", "actorApproval": "approved", "audience": "club", "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Lending: signed out catalogue is refused", "action": "lendingReadItem", "as": null, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Lending: owner block hides offer", "action": "lendingReadItem", "as": "gravel", "block": "owner", "allowed": false, "refusal": "This item or loan is unavailable." },
+    { "name": "Lending: borrower block hides offer", "action": "lendingReadItem", "as": "gravel", "block": "borrower", "allowed": false, "refusal": "This item or loan is unavailable." },
+    { "name": "Lending: board has no private loan access", "action": "lendingReadLoan", "as": "rusty", "allowed": false, "refusal": "This item or loan is unavailable." },
+    { "name": "Lending: borrower sees own accepted terms", "action": "lendingReadLoan", "as": "gravel", "seedState": "reserved", "allowed": true },
+    { "name": "Lending: blocked borrower sees only settlement", "action": "lendingReadLoan", "as": "gravel", "seedState": "out", "block": "owner", "settlement": true, "allowed": true },
+    { "name": "Lending: erased owner leaves anonymous custody", "action": "lendingReadLoan", "as": "gravel", "seedState": "out", "eraseOwner": true, "settlement": true, "allowed": true },
+    { "name": "Lending: request can be due today", "action": "lendingRequest", "as": "gravel", "dueDays": 0, "allowed": true },
+    { "name": "Lending: no arbitrary future horizon", "action": "lendingRequest", "as": "gravel", "dueOn": "9999-12-31", "allowed": true },
+    { "name": "Lending: past request date refused", "action": "lendingRequest", "as": "gravel", "dueDays": -1, "allowed": false, "refusal": "Choose today or a future real date." },
+    { "name": "Lending: invalid calendar date refused", "action": "lendingRequest", "as": "gravel", "dueOn": "2027-02-29", "allowed": false, "refusal": "Choose today or a future real date." },
+    { "name": "Lending: own item cannot be borrowed", "action": "lendingRequest", "as": "spanner", "allowed": false, "refusal": "You cannot borrow your own item." },
+    { "name": "Lending: second open request refused", "action": "lendingRequest", "as": "gravel", "seedState": "requested", "allowed": false, "refusal": "You already have an open request for this item." },
+    { "name": "Lending: reserved item cannot be requested", "action": "lendingRequest", "as": "torque", "seedState": "reserved", "allowed": false, "refusal": "This item already has an accepted or current loan." },
+    { "name": "Lending: unagreed posting rules refuse request", "action": "lendingRequest", "as": "gravel", "rulesNotAgreed": true, "allowed": false, "refusal": "Agree to the club rules for chats and posts first." },
+    { "name": "Lending: only owner accepts request", "action": "lendingAction", "as": "spanner", "loanAction": "accept", "allowed": true },
+    { "name": "Lending: borrower cannot accept for owner", "action": "lendingAction", "as": "gravel", "loanAction": "accept", "allowed": false, "refusal": "That action is not available for this loan." },
+    { "name": "Lending: handover needs borrower acknowledgement", "action": "lendingAction", "as": "spanner", "loanAction": "handover", "seedState": "reserved", "allowed": false, "refusal": "That action is not available for this loan." },
+    { "name": "Lending: stale loan revision refused", "action": "lendingAction", "as": "spanner", "loanAction": "accept", "expectedRevision": 99, "allowed": false, "refusal": "This record changed. Refresh it before trying again." },
+    { "name": "Lending: block prevents collection agreement", "action": "lendingAction", "as": "gravel", "loanAction": "acknowledge", "seedState": "reserved", "block": "owner", "allowed": false, "refusal": "This arrangement is no longer available for collection. You can still settle an existing loan." },
+    { "name": "Lending: actual custody cannot be cancelled", "action": "lendingAction", "as": "gravel", "loanAction": "cancel", "seedState": "out", "allowed": false, "refusal": "That action is not available for this loan." },
+    { "name": "Lending: blocked owner can confirm actual return", "action": "lendingAction", "as": "spanner", "loanAction": "confirm_return", "seedState": "out", "block": "borrower", "allowed": true },
+    { "name": "Lending: settle without new text or posting agreement", "action": "lendingAction", "as": "spanner", "loanAction": "confirm_return", "seedState": "out", "rulesNotAgreed": true, "allowed": true },
+    { "name": "Lending: new settlement note needs posting agreement", "action": "lendingAction", "as": "spanner", "loanAction": "confirm_return", "seedState": "out", "rulesNotAgreed": true, "note": "Received", "allowed": false, "refusal": "Agree to the club rules for chats and posts first." },
+    { "name": "Lending: return claim does not free physical item", "action": "lendingAction", "as": "gravel", "loanAction": "claim_return", "seedState": "out", "allowed": true },
+    { "name": "Lending: exact action replay changes state once", "action": "lendingAction", "as": "spanner", "loanAction": "accept", "retry": true, "allowed": true },
+    { "name": "Lending: changed action payload conflicts", "action": "lendingAction", "as": "spanner", "loanAction": "accept", "retry": true, "changedPayload": true, "allowed": false, "refusal": "This request key was used for a different action." },
+    { "name": "Lending: removed history stays removed on replay", "action": "lendingAction", "as": "gravel", "loanAction": "remove_my_history", "seedState": "returned", "retry": true, "allowed": true },
+    {"name":"Dates: exact chapter offer contains only catalogue fields","action":"lendingDateSearch","as":"gravel","allowed":true,"rows":1},
+    {"name":"Dates: owner cannot search their own gear","action":"lendingDateSearch","as":"spanner","allowed":true,"rows":0},
+    {"name":"Dates: other chapter cannot find the offer","action":"lendingDateSearch","as":"crank","allowed":true,"rows":0},
+    {"name":"Dates: whole club offer reaches other chapter","action":"lendingDateSearch","as":"crank","allowed":true,"audience":"club","rows":1},
+    {"name":"Dates: block hides offer for borrower","action":"lendingDateSearch","as":"gravel","allowed":true,"block":"owner","rows":0},
+    {"name":"Dates: report hides offer for reporter","action":"lendingDateSearch","as":"gravel","allowed":true,"reported":true,"rows":0},
+    {"name":"Dates: endpoint day overlaps another member's private hold","action":"lendingDateSearch","as":"torque","allowed":true,"dated":"held","window":[4,5],"rows":0},
+    {"name":"Dates: the day following another member's private hold is free","action":"lendingDateSearch","as":"torque","allowed":true,"dated":"held","window":[5,5],"rows":1},
+    {"name":"Dates: on-time ordinary custody permits a later search","action":"lendingDateSearch","as":"gravel","allowed":true,"ordinaryDue":1,"rows":1},
+    {"name":"Dates: overdue ordinary custody prevents a later search","action":"lendingDateSearch","as":"gravel","allowed":true,"ordinaryDue":-1,"rows":0},
+    {"name":"Dates: search filters before paging and uses last-row cursor","action":"lendingDateSearch","as":"gravel","allowed":true,"page":true,"rows":3},
+    {"name":"Dates: search refuses pickup today","action":"lendingDateSearch","as":"gravel","allowed":false,"window":[0,2],"refusal":"Choose a planned pickup date after today."},
+    {"name":"Dates: first request is private and exact replay keeps its receipt","action":"lendingDateRequest","as":"gravel","allowed":true,"window":[2,2],"retry":true},
+    {"name":"Dates: on-time ordinary custody permits a later request","action":"lendingDateRequest","as":"gravel","allowed":true,"ordinaryDue":1},
+    {"name":"Dates: overdue ordinary custody prevents a new promise","action":"lendingDateRequest","as":"gravel","allowed":false,"ordinaryDue":-1,"tag":"final","refusal":"This item already has an accepted or current loan."},
+    {"name":"Dates: touching another hold is a business refusal","action":"lendingDateRequest","as":"torque","allowed":false,"dated":"held","window":[4,5],"tag":"final","refusal":"This item has a collection reserved within those dates."},
+    {"name":"Dates: ordinary request spanning a future hold is refused","action":"lendingDateAction","as":"torque","allowed":false,"dated":"held","window":[2,2],"dateAction":"legacy_request","tag":"unfenced","refusal":"This item has a collection reserved within those dates."},
+    {"name":"Dates: pickup today fences a first request","action":"lendingDateRequest","as":"gravel","allowed":false,"window":[0,2],"tag":"final","retry":true,"refusal":"Choose a planned pickup date after today."},
+    {"name":"Dates: reversed window does not fence a request key","action":"lendingDateRequest","as":"gravel","allowed":false,"window":[4,2],"tag":"unfenced","retry":true,"refusal":"Choose a return-by date on or after planned pickup."},
+    {"name":"Dates: blocked request does not fence the actor's key","action":"lendingDateRequest","as":"gravel","allowed":false,"block":"owner","tag":"unfenced","retry":true,"refusal":"This item or loan is unavailable."},
+    {"name":"Dates: other chapter cannot submit a request","action":"lendingDateRequest","as":"crank","allowed":false,"tag":"unfenced","refusal":"This item or loan is unavailable."},
+    {"name":"Dates: request while paused requires relisting","action":"lendingDateRequest","as":"gravel","allowed":false,"ordinaryDue":-3,"receipt":true,"tag":"unfenced","retry":true,"refusal":"This item or loan is unavailable."},
+    {"name":"Dates: owner accepts after planned pickup","action":"lendingDateAction","as":"spanner","allowed":true,"dated":"requested","age":3,"dateAction":"accept_dates","state":"date_held"},
+    {"name":"Dates: borrower agrees on the last collectable day","action":"lendingDateAction","as":"gravel","allowed":true,"dated":"held","age":4,"dateAction":"agree_dates","state":"date_held"},
+    {"name":"Dates: owner collects on the planned day","action":"lendingDateAction","as":"spanner","allowed":true,"dated":"agreed","age":2,"dateAction":"handover_dates","state":"out"},
+    {"name":"Dates: owner collects after the planned day","action":"lendingDateAction","as":"spanner","allowed":true,"dated":"agreed","age":3,"dateAction":"handover_dates","state":"out"},
+    {"name":"Dates: owner collects on the last collectable day","action":"lendingDateAction","as":"spanner","allowed":true,"dated":"agreed","age":4,"dateAction":"handover_dates","state":"out"},
+    {"name":"Dates: owner cannot collect before the interval","action":"lendingDateAction","as":"spanner","allowed":false,"dated":"agreed","dateAction":"handover_dates","tag":"final","retry":true,"refusal":"Collection opens on the planned pickup date."},
+    {"name":"Dates: owner cannot collect the day after the interval","action":"lendingDateAction","as":"spanner","allowed":false,"dated":"agreed","age":5,"dateAction":"handover_dates","tag":"final","retry":true,"refusal":"The collection window has ended. Close this arrangement to request new dates."},
+    {"name":"Dates: collection without agreement stays a hold","action":"lendingDateAction","as":"spanner","allowed":false,"dated":"held","age":2,"dateAction":"handover_dates","tag":"final","refusal":"That action is not available for this reservation."},
+    {"name":"Dates: unresolved earlier custody prevents collection","action":"lendingDateAction","as":"spanner","allowed":false,"dated":"agreed","age":2,"ordinaryDue":-1,"dateAction":"handover_dates","tag":"final","refusal":"Collection can\u2019t go ahead yet. The owner needs to check the item."},
+    {"name":"Dates: receipt pauses gear and the previous hold can still collect","action":"lendingDateAction","as":"spanner","allowed":true,"dated":"agreed","age":2,"ordinaryDue":-1,"receipt":true,"dateAction":"handover_dates","state":"out"},
+    {"name":"Dates: stale first action is fenced while exact successful replay still returns the receipt","action":"lendingDateAction","as":"spanner","allowed":true,"dated":"requested","age":3,"dateAction":"accept_dates","rollover":true,"state":"date_held","retry":true},
+    {"name":"Dates: borrower cannot accept in the owner's place","action":"lendingDateAction","as":"gravel","allowed":false,"dated":"requested","dateAction":"accept_dates","tag":"unfenced","refusal":"This item or loan is unavailable."},
+    {"name":"Dates: current private record shows frozen terms to borrower","action":"lendingDateRead","as":"gravel","allowed":true,"dated":"held","visibility":"participant","timing":"upcoming","actions":["agree_dates","cancel_dates"]},
+    {"name":"Dates: current private record advances timing without collecting","action":"lendingDateRead","as":"spanner","allowed":true,"dated":"agreed","age":4,"visibility":"participant","timing":"after_planned_pickup","actions":["handover_dates","cancel_dates"]},
+    {"name":"Dates: closed window stays current until a participant closes it","action":"lendingDateRead","as":"spanner","allowed":true,"dated":"agreed","age":5,"visibility":"participant","timing":"window_ended","actions":["cancel_dates"]},
+    {"name":"Dates: other member cannot resolve another borrower's reservation","action":"lendingDateRead","as":"torque","allowed":true,"dated":"held","missing":true},
+    {"name":"Dates: blocked borrower can only see redacted settlement","action":"lendingDateRead","as":"gravel","allowed":true,"dated":"held","block":"owner","visibility":"settlement","timing":"upcoming","actions":["cancel_dates"]},
+    {"name":"Dates: reported source redacts the borrower's private view","action":"lendingDateRead","as":"gravel","allowed":true,"dated":"held","reported":true,"visibility":"settlement","timing":"upcoming","actions":["cancel_dates"]},
+    {"name":"Dates: erased owner leaves a redacted terminal record outside legacy history","action":"lendingDateRead","as":"gravel","allowed":true,"dated":"held","eraseOwner":true,"visibility":"settlement","timing":"ended","actions":["remove_date_history"]},
+    {"name":"Dates: current reservations are ordered and cursor names the last returned row","action":"lendingDateRead","as":"spanner","allowed":true,"dated":"held","page":true,"rows":3},
+    { "name": "Maintenance: approved owner opens a notebook", "action": "maintenanceOpen", "as": "spanner", "allowed": true },
+    { "name": "Maintenance: approved Family owner opens a notebook", "action": "maintenanceOpen", "as": "josh", "owner": "josh", "actorApproval": "approved", "allowed": true },
+    { "name": "Maintenance: pending owner reads existing history", "action": "maintenanceRead", "as": "dylan", "owner": "dylan", "allowed": true },
+    { "name": "Maintenance: pending owner erases existing history", "action": "maintenanceErase", "as": "dylan", "owner": "dylan", "allowed": true },
+    { "name": "Maintenance: pending owner cannot open a new notebook", "action": "maintenanceOpen", "as": "dylan", "owner": "dylan", "allowed": false, "refusal": "Only approved owners can add or change service history." },
+    { "name": "Maintenance: board cannot read another owner", "action": "maintenanceRead", "as": "rusty", "allowed": false, "refusal": "This service history is unavailable." },
+    { "name": "Maintenance: board cannot open another owner bike", "action": "maintenanceOpen", "as": "rusty", "allowed": false, "refusal": "This service history is unavailable." },
+    { "name": "Maintenance: signed-out reader has no access", "action": "maintenanceRead", "as": null, "allowed": false, "refusal": "This service history is unavailable." },
+    { "name": "Maintenance: future work date is refused", "action": "maintenanceWork", "as": "spanner", "performedDays": 1, "allowed": false, "refusal": "Choose a work date today or earlier." },
+    { "name": "Maintenance: impossible work date is refused", "action": "maintenanceWork", "as": "spanner", "performedOn": "2026-02-30", "allowed": false, "refusal": "Choose a work date today or earlier." },
+    { "name": "Maintenance: zero kilometre work is accepted", "action": "maintenanceWork", "as": "spanner", "workKm": 0, "allowed": true },
+    { "name": "Maintenance: upper kilometre boundary is accepted", "action": "maintenanceWork", "as": "spanner", "workKm": 2000000, "allowed": true },
+    { "name": "Maintenance: fractional kilometres are refused", "action": "maintenanceWork", "as": "spanner", "workKm": 1.5, "allowed": false, "refusal": "Enter whole kilometres from 0 to 2,000,000." },
+    { "name": "Maintenance: task is due on its exact date", "action": "maintenanceSummary", "as": "spanner", "dueDays": 0, "expectedDue": 1, "expectedMissing": 0, "allowed": true },
+    { "name": "Maintenance: task is due at exact kilometres", "action": "maintenanceSummary", "as": "spanner", "reading": 1000, "dueKm": 1000, "expectedDue": 1, "expectedMissing": 0, "allowed": true },
+    { "name": "Maintenance: unknown reading stays explicit", "action": "maintenanceSummary", "as": "spanner", "dueDays": 5, "dueKm": 1000, "expectedDue": 0, "expectedMissing": 1, "allowed": true },
+    { "name": "Maintenance: lower reading needs correction confirmation", "action": "maintenanceReading", "as": "spanner", "reading": 1000, "newReading": 900, "allowed": false, "refusal": "Confirm that you are correcting the current reading." },
+    { "name": "Maintenance: confirmed reading correction is accepted", "action": "maintenanceReading", "as": "spanner", "reading": 1000, "newReading": 900, "correction": true, "allowed": true },
+    { "name": "Maintenance: historical work preserves current odometer", "action": "maintenanceWork", "as": "spanner", "reading": 1000, "workKm": 500, "performedDays": -5, "allowed": true },
+    { "name": "Maintenance: exact retry creates one entry", "action": "maintenanceRetry", "as": "spanner", "allowed": true },
+    { "name": "Maintenance: changed retry payload is refused", "action": "maintenanceRetry", "as": "spanner", "changedPayload": true, "allowed": false, "refusal": "This request was already used. Check your service history." },
+    { "name": "Maintenance: erased receipt cannot recreate work", "action": "maintenanceRetry", "as": "spanner", "erasedResult": true, "allowed": true },
+    { "name": "Maintenance: removed bike keeps final label", "action": "maintenanceRead", "as": "spanner", "archived": true, "allowed": true },
+    { "name": "Maintenance: removed bike cannot receive new work", "action": "maintenanceWork", "as": "spanner", "archived": true, "allowed": false, "refusal": "This bike was removed. You can read or delete its history." },
+    { "name": "Maintenance: new child work prevents stale book erasure", "action": "maintenanceErase", "as": "spanner", "seedWork": true, "expectedRevision": 1, "allowed": false, "refusal": "This record changed. Refresh it and try again." },
+    { "name": "Maintenance: completion refuses a stale task", "action": "maintenanceComplete", "as": "spanner", "expectedRevision": 0, "allowed": false, "refusal": "This record changed. Refresh it and try again." },
+    { "name": "Maintenance: deleted account cannot write with old identity", "action": "maintenanceWork", "as": "spanner", "accountDeleted": true, "allowed": false, "refusal": "This service history is unavailable." },
+    { "name": "Maintenance: task requires a date or kilometre threshold", "action": "maintenanceTask", "as": "spanner", "allowed": false, "refusal": "Choose a due date, kilometres, or both." },
+    { "name": "Catch-ups: member creates a chapter plan", "action": "informalPlanCreate", "as": "spanner", "allowed": true },
+    { "name": "Catch-ups: posting consent is required", "action": "informalPlanCreate", "as": "spanner", "rulesNotAgreed": true, "allowed": false, "refusal": "Agree to the club rules for chats and posts first." },
+    { "name": "Catch-ups: Family cannot create", "action": "informalPlanCreate", "as": "josh", "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Catch-ups: chapter member reads", "action": "informalPlanRead", "as": "torque", "allowed": true },
+    { "name": "Catch-ups: other chapter cannot read", "action": "informalPlanRead", "as": "crank", "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: other chapter reads club plan", "action": "informalPlanRead", "as": "crank", "audience": "club", "allowed": true },
+    { "name": "Catch-ups: outgoing block hides plan", "action": "informalPlanRead", "as": "torque", "block": "viewer", "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: incoming block hides plan", "action": "informalPlanRead", "as": "torque", "block": "owner", "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: reported plan is hidden", "action": "informalPlanRead", "as": "torque", "reported": true, "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: suspended owner is hidden", "action": "informalPlanRead", "as": "torque", "owner": "benched", "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: takedown hides from others", "action": "informalPlanRead", "as": "torque", "removed": true, "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: owner retains takedown history", "action": "informalPlanRead", "as": "spanner", "removed": true, "allowed": true },
+    { "name": "Catch-ups: member answers", "action": "informalPlanAnswer", "as": "torque", "answer": "in", "allowed": true },
+    { "name": "Catch-ups: other chapter cannot answer", "action": "informalPlanAnswer", "as": "crank", "answer": "in", "allowed": false, "refusal": "That catch-up is unavailable." },
+    { "name": "Catch-ups: answer refuses stale revision", "action": "informalPlanAnswer", "as": "torque", "answer": "maybe", "expected": 0, "allowed": false, "refusal": "This catch-up changed. Refresh before trying again." },
+    { "name": "Catch-ups: owner cancels", "action": "informalPlanCancel", "as": "spanner", "allowed": true },
+    { "name": "Catch-ups: board cannot cancel for owner", "action": "informalPlanCancel", "as": "rusty", "allowed": false, "refusal": "Only the member who posted it can do that." },
+    { "name": "Catch-ups: cancel refuses stale revision", "action": "informalPlanCancel", "as": "spanner", "expected": 0, "allowed": false, "refusal": "This catch-up changed. Refresh before trying again." },
+    { "name": "Catch-ups: owner changes unlocked place", "action": "informalPlanEdit", "as": "spanner", "newPlace": "Another cafe", "allowed": true },
+    { "name": "Catch-ups: answered schedule stays locked", "action": "informalPlanEdit", "as": "spanner", "locked": true, "newPlace": "Another cafe", "allowed": false, "refusal": "Someone has answered. Cancel this catch-up and make a new one to change the time or place." },
+    { "name": "Catch-ups: audience cannot change", "action": "informalPlanEdit", "as": "spanner", "newAudience": "club", "allowed": false, "refusal": "A catch-up’s audience cannot change." },
+    { "name": "Catch-ups: ended plan refuses answers", "action": "informalPlanAnswer", "as": "torque", "answer": "in", "ended": true, "allowed": false, "refusal": "This catch-up has ended." },
+    { "name": "Catch-ups: cancelled plan refuses answers", "action": "informalPlanAnswer", "as": "torque", "answer": "in", "cancelled": true, "allowed": false, "refusal": "This catch-up was cancelled." },
+    {"name": "Saved collections approved member files their route", "as": "gravel", "action": "savedCollectionAdd", "allowed": true},
+    {"name": "Saved collections approved Family files a Family message", "as": "josh", "action": "savedCollectionAdd", "familyApproval": true, "kind": "message", "allowed": true},
+    {"name": "Saved collections Family cannot file a members-only route", "as": "josh", "action": "savedCollectionAdd", "familyApproval": true, "refusal": "D08_NO_ITEM", "allowed": false},
+    {"name": "Saved collections pending owner cannot read their index", "as": "dylan", "action": "savedCollectionIndex", "refusal": "D08_ACCOUNT", "allowed": false},
+    {"name": "Saved collections suspended owner cannot create", "as": "benched", "action": "savedCollectionCreate", "refusal": "D08_ACCOUNT", "allowed": false},
+    {"name": "Saved collections missing collection is unavailable", "as": "gravel", "action": "savedCollectionRename", "missing": true, "refusal": "D08_NO_COLLECTION", "allowed": false},
+    {"name": "Saved collections foreign collection is unavailable", "as": "gravel", "action": "savedCollectionRename", "foreign": true, "refusal": "D08_NO_COLLECTION", "allowed": false},
+    {"name": "Saved collections owner unlinks after the route disappears", "as": "gravel", "action": "savedCollectionRemove", "sourceLost": true, "allowed": true},
+    {"name": "Saved collections duplicate trimmed name refused", "as": "gravel", "action": "savedCollectionCreate", "duplicate": true, "refusal": "D08_NAME_TAKEN", "allowed": false},
+    {"name": "Saved collections stale collection revision refused", "as": "gravel", "action": "savedCollectionRename", "stale": true, "refusal": "D08_STALE", "allowed": false},
+    {"name":"Chosen reminders member starts with both Off","as":"gravel","action":"chosenReminderRead","allowed":true},
+    {"name":"Chosen reminders approved Family starts with service Off","as":"josh","action":"chosenReminderRead","familyApproval":true,"allowed":true},
+    {"name":"Chosen reminders refuse a member at the posting-rules gate","as":"gravel","action":"chosenReminderRead","rulesNotAgreed":true,"refusal":"D09_ACCOUNT","allowed":false},
+    {"name":"Chosen reminders refuse a pending member","as":"dylan","action":"chosenReminderRead","refusal":"D09_ACCOUNT","allowed":false},
+    {"name":"Chosen reminders refuse a suspended member","as":"benched","action":"chosenReminderRead","refusal":"D09_ACCOUNT","allowed":false},
+    {"name":"Chosen reminders refuse a signed-out caller","as":null,"action":"chosenReminderRead","refusal":"D09_ACCOUNT","allowed":false},
+    {"name":"Chosen reminders refuse an erased member with a retained roster row","as":"gravel","action":"chosenReminderRead","erased":true,"refusal":"D09_ACCOUNT","allowed":false},
+    {"name":"Chosen reminders mark an unknown open key unavailable","as":"gravel","action":"chosenReminderRead","unknownKey":true,"allowed":true},
+    {"name":"Chosen reminders let a member choose borrowing","as":"gravel","action":"chosenReminderSet","category":"borrowed","allowed":true},
+    {"name":"Chosen reminders let Family choose service without posting agreement","as":"josh","action":"chosenReminderSet","familyApproval":true,"rulesNotAgreed":true,"category":"service","allowed":true},
+    {"name":"Chosen reminders refuse a Family borrowing choice","as":"josh","action":"chosenReminderSet","familyApproval":true,"category":"borrowed","refusal":"D09_CATEGORY","allowed":false},
+    {"name":"Chosen reminders qualify an owner’s active date-and-km task","as":"gravel","action":"chosenReminderService","scenario":"due","allowed":true},
+    {"name":"Chosen reminders qualify an approved Family owner’s task","as":"josh","action":"chosenReminderService","familyApproval":true,"rulesNotAgreed":true,"scenario":"due","allowed":true},
+    {"name":"Chosen reminders skip a kilometre-only task","as":"gravel","action":"chosenReminderService","scenario":"distance-only","allowed":false},
+    {"name":"Chosen reminders skip yesterday’s service task","as":"gravel","action":"chosenReminderService","scenario":"due-yesterday","allowed":false},
+    {"name":"Chosen reminders skip another owner’s service task","as":"gravel","action":"chosenReminderService","scenario":"wrong-owner","allowed":false},
+    {"name":"Chosen reminders skip a service book when its bike changed owners","as":"gravel","action":"chosenReminderService","scenario":"wrong-bike-owner","allowed":false},
+    {"name":"Chosen reminders skip a service book with a missing linked bike","as":"gravel","action":"chosenReminderService","scenario":"missing-bike","allowed":false},
+    {"name":"Chosen reminders skip an archived service book","as":"gravel","action":"chosenReminderService","scenario":"archived","allowed":false},
+    {"name":"Chosen reminders skip a completed service task","as":"gravel","action":"chosenReminderService","scenario":"completed","allowed":false},
+    {"name":"Chosen reminders skip an erased service owner","as":"gravel","action":"chosenReminderService","scenario":"erased","allowed":false},
+    {"name":"Chosen reminders qualify today’s physical loan for its borrower","as":"gravel","action":"chosenReminderBorrowed","scenario":"out","allowed":true},
+    {"name":"Chosen reminders qualify a physically held loan on paused gear","as":"gravel","action":"chosenReminderBorrowed","scenario":"paused","allowed":true},
+    {"name":"Chosen reminders qualify a dated reservation after physical handover","as":"gravel","action":"chosenReminderBorrowed","scenario":"dated-out","allowed":true},
+    {"name":"Chosen reminders skip a loan with return awaiting receipt","as":"gravel","action":"chosenReminderBorrowed","scenario":"return-claimed","allowed":false},
+    {"name":"Chosen reminders skip a loan hidden from its borrower","as":"gravel","action":"chosenReminderBorrowed","scenario":"hidden","allowed":false},
+    {"name":"Chosen reminders skip when the lender blocked the borrower","as":"gravel","action":"chosenReminderBorrowed","scenario":"lender-blocks","allowed":false},
+    {"name":"Chosen reminders skip when the borrower blocked the lender","as":"gravel","action":"chosenReminderBorrowed","scenario":"borrower-blocks","allowed":false},
+    {"name":"Chosen reminders skip when the lender reported the gear","as":"gravel","action":"chosenReminderBorrowed","scenario":"lender-reports","allowed":false},
+    {"name":"Chosen reminders skip when the borrower reported the gear","as":"gravel","action":"chosenReminderBorrowed","scenario":"borrower-reports","allowed":false},
+    {"name":"Chosen reminders skip a loan with an erased lender","as":"gravel","action":"chosenReminderBorrowed","scenario":"erased-lender","allowed":false},
+    {"name":"Chosen reminders skip a loan outside the borrower’s chapter access","as":"gravel","action":"chosenReminderBorrowed","scenario":"wrong-chapter","allowed":false},
+    {"name":"Chosen reminders skip gear that was taken down","as":"gravel","action":"chosenReminderBorrowed","scenario":"taken-down","allowed":false},
+    {"name":"Chosen reminders skip a held reservation before handover","as":"gravel","action":"chosenReminderBorrowed","scenario":"dated-held","allowed":false},
+    {"name":"Chosen reminders skip an expired reservation","as":"gravel","action":"chosenReminderBorrowed","scenario":"dated-expired","allowed":false},
+    {"name":"Chosen reminders skip yesterday’s physical loan","as":"gravel","action":"chosenReminderBorrowed","scenario":"due-yesterday","allowed":false},
+    {"name":"Chosen reminders skip the lender’s own outgoing loan","as":"torque","action":"chosenReminderBorrowed","scenario":"out","borrower":"gravel","allowed":false},
+    {"name":"Chosen reminders skip another borrower’s loan","as":"crank","action":"chosenReminderBorrowed","scenario":"out","borrower":"gravel","allowed":false},
+    {"name":"Chosen reminders fence a retained command after approval loss and restoration with absent preferences","as":"gravel","action":"chosenReminderTransition","transition":"approval","seed":"absent","category":"service","revision":0,"service":false,"allowed":true},
+    {"name":"Chosen reminders fence a retained command after approval loss and restoration with all-off preferences","as":"gravel","action":"chosenReminderTransition","transition":"approval","seed":"all-off","category":"service","revision":2,"service":false,"allowed":true},
+    {"name":"Chosen reminders fence a retained command after family loss and restoration with absent preferences","as":"gravel","action":"chosenReminderTransition","transition":"family","seed":"absent","category":"borrowed","revision":0,"service":false,"allowed":true},
+    {"name":"Chosen reminders fence a retained command after family loss and restoration with all-off preferences","as":"gravel","action":"chosenReminderTransition","transition":"family","seed":"all-off","category":"borrowed","revision":2,"service":false,"allowed":true},
+    {"name":"Chosen reminders fence a retained command after family loss and restoration with service-on preferences","as":"gravel","action":"chosenReminderTransition","transition":"family","seed":"service-on","category":"borrowed","revision":1,"service":true,"serviceEnabledAt":"2026-12-03T21:59:59.999Z","borrowedEnabledAt":"2026-12-03T22:00:00.001Z","allowed":true},
+    {"name":"Chosen reminders recover an exhausted revision after approval loss and restoration with service-on preferences","as":"gravel","action":"chosenReminderTransition","transition":"approval","seed":"service-on","category":"service","seedRevision":2147483647,"revision":1,"service":false,"serviceEnabledAt":"2026-12-03T21:59:59.999Z","allowed":true},
+    {"name":"Chosen reminders recover an exhausted revision after approval loss and restoration with all-off preferences","as":"gravel","action":"chosenReminderTransition","transition":"approval","seed":"all-off","category":"service","seedRevision":2147483647,"revision":1,"service":false,"allowed":true},
+    {"name":"Chosen reminders recover an exhausted revision after family loss and restoration with service-on preferences","as":"gravel","action":"chosenReminderTransition","transition":"family","seed":"service-on","category":"borrowed","seedRevision":2147483647,"revision":1,"service":true,"serviceEnabledAt":"2026-12-03T21:59:59.999Z","borrowedEnabledAt":"2026-12-03T22:00:00.001Z","allowed":true},
+    {"name":"Chosen reminders return a conflict to the loser of a same-choice race","as":"gravel","action":"chosenReminderSameChoice","allowed":true},
+    {"name":"Chosen reminders refuse a never-issued generation with a fresh conflict snapshot","as":"gravel","action":"chosenReminderUnissued","allowed":true},
+    {"name":"Chosen reminders exclude the instant before the 2026-10-04 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-10-04","at":"2026-10-03T21:59:59.999Z","start":"2026-10-03T22:00:00.000Z","end":"2026-10-03T22:15:00.000Z","allowed":false},
+    {"name":"Chosen reminders include the start of the 2026-10-04 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-10-04","at":"2026-10-03T22:00:00.000Z","start":"2026-10-03T22:00:00.000Z","end":"2026-10-03T22:15:00.000Z","allowed":true},
+    {"name":"Chosen reminders include the final millisecond of the 2026-10-04 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-10-04","at":"2026-10-03T22:14:59.999Z","start":"2026-10-03T22:00:00.000Z","end":"2026-10-03T22:15:00.000Z","allowed":true},
+    {"name":"Chosen reminders exclude the end of the 2026-10-04 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-10-04","at":"2026-10-03T22:15:00.000Z","start":"2026-10-03T22:00:00.000Z","end":"2026-10-03T22:15:00.000Z","allowed":false},
+    {"name":"Chosen reminders exclude the instant before the 2026-04-05 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-04-05","at":"2026-04-04T22:59:59.999Z","start":"2026-04-04T23:00:00.000Z","end":"2026-04-04T23:15:00.000Z","allowed":false},
+    {"name":"Chosen reminders include the start of the 2026-04-05 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-04-05","at":"2026-04-04T23:00:00.000Z","start":"2026-04-04T23:00:00.000Z","end":"2026-04-04T23:15:00.000Z","allowed":true},
+    {"name":"Chosen reminders include the final millisecond of the 2026-04-05 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-04-05","at":"2026-04-04T23:14:59.999Z","start":"2026-04-04T23:00:00.000Z","end":"2026-04-04T23:15:00.000Z","allowed":true},
+    {"name":"Chosen reminders exclude the end of the 2026-04-05 Melbourne window","as":null,"action":"chosenReminderWindow","day":"2026-04-05","at":"2026-04-04T23:15:00.000Z","start":"2026-04-04T23:00:00.000Z","end":"2026-04-04T23:15:00.000Z","allowed":false},
+    { "name": "Saved route is private for an approved member", "as": "gravel", "action": "setBookmark", "kind": "route", "target": "west-loop", "saved": true, "allowed": true },
+    { "name": "Saved archived route remains readable", "as": "gravel", "action": "setBookmark", "kind": "route", "target": "old-west", "saved": true, "allowed": true },
+    { "name": "Saved refuses a pending member", "as": "dylan", "action": "setBookmark", "kind": "route", "target": "west-loop", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved removal remains available after suspension", "as": "benched", "action": "setBookmark", "kind": "route", "target": "west-loop", "saved": false, "allowed": true },
+    { "name": "Saved readable club message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "club-hello", "saved": true, "allowed": true },
+    { "name": "Saved hides a blocked author's message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "west-hello", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved hides a removed message", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "club-gone", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved direct message for its participant", "as": "rusty", "action": "setBookmark", "kind": "message", "target": "dm-hello", "saved": true, "allowed": true },
+    { "name": "Saved cannot grant access to another private chat", "as": "gravel", "action": "setBookmark", "kind": "message", "target": "dm-hello", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved current document for an approved member", "as": "gravel", "action": "setBookmark", "kind": "document", "target": "fees", "saved": true, "allowed": true },
+    { "name": "Saved document refuses pending Family", "as": "josh", "action": "setBookmark", "kind": "document", "target": "fees", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved document refuses a pending member", "as": "dylan", "action": "setBookmark", "kind": "document", "target": "const", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved document removal survives suspension", "as": "benched", "action": "setBookmark", "kind": "document", "target": "fees", "saved": false, "allowed": true },
+    { "name": "Saved listing follows current source access", "as": "gravel", "action": "setBookmark", "kind": "listing", "target": "gravels-panniers", "saved": true, "allowed": true },
+    { "name": "Saved listing refuses pending Family", "as": "josh", "action": "setBookmark", "kind": "listing", "target": "gravels-panniers", "saved": true, "allowed": false, "refusal": "Only approved members can do that." },
+    { "name": "Saved removed listing is unavailable", "as": "gravel", "action": "setBookmark", "kind": "listing", "target": "gravels-old-jacket", "saved": true, "allowed": false, "refusal": "That item is unavailable." },
+    { "name": "Saved removed listing can be forgotten after suspension", "as": "benched", "action": "setBookmark", "kind": "listing", "target": "gravels-old-jacket", "saved": false, "allowed": true },
     { "name": "An FNG offers to ride in with other members", "as": "finn", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": true },
     { "name": "A pending applicant cannot offer a ride-in", "as": "dylan", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 45, "allowed": false, "refusal": "Only approved members can do that." },
     { "name": "A ride-in must leave before the official start", "as": "rusty", "action": "offerRideIn", "ride": "future-west", "minutesBefore": 0, "allowed": false, "refusal": "Leave before the ride starts or its first day ends." },
@@ -15642,6 +15885,86 @@
       "allowed": false
     },
     {
+      "name": "Shop: a President archives a cancelled order",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": true
+    },
+    {
+      "name": "Shop: a named runner archives a cancelled order",
+      "as": "spanner",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": true
+    },
+    {
+      "name": "Shop: a President restores a cancelled order",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": false,
+      "allowed": true
+    },
+    {
+      "name": "Shop: the buyer cannot archive their own cancelled order",
+      "as": "jet",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: the Auditor cannot archive an order",
+      "as": "kim",
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: no archive while signed out",
+      "as": null,
+      "action": "shopArchive",
+      "order": "jet-3",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: an active sent order cannot be archived",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "sent-gravel",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: a paid order cannot be archived",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "paid-torque",
+      "archived": true,
+      "allowed": false
+    },
+    {
+      "name": "Shop: a supplier order cannot be restored as cancelled history",
+      "as": "spanner",
+      "action": "shopArchive",
+      "order": "ats-hal",
+      "archived": false,
+      "allowed": false
+    },
+    {
+      "name": "Shop: an unknown order cannot be archived",
+      "as": "rusty",
+      "action": "shopArchive",
+      "order": "missing-archive-order",
+      "archived": true,
+      "allowed": false
+    },
+    {
       "name": "Shop: a President resends a held order",
       "as": "rusty",
       "action": "shopResend",
@@ -16157,6 +16480,164 @@
       "location": "Bacchus Marsh",
       "notes": "",
       "website": true
+    },
+    {
+      "name": "Ride labels: host chooses whole club",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": true,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "club"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: host chooses supported event",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": true,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "supported"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: West cannot create a North host through reordered labels",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "north",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "club",
+        "north"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: forged primary cannot hide North host",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "club",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "club",
+        "north"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: two hosts are refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "north",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "north",
+        "west"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: two external labels are refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "supported",
+        "non_nuts"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: repeated labels are refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [
+        "west",
+        "west"
+      ],
+      "guestsWelcome": true
+    },
+    {
+      "name": "Ride labels: empty selection is refused",
+      "as": "torque",
+      "action": "saveRide",
+      "allowed": false,
+      "ride": null,
+      "title": "Labelled club run",
+      "startsAt": "2030-03-01T22:00:00.000Z",
+      "endsAt": null,
+      "allDay": false,
+      "category": "west",
+      "location": null,
+      "notes": "Members only",
+      "website": true,
+      "labels": [],
+      "guestsWelcome": true
     },
     {
       "name": "App rides: the West secretary makes a West ride",
@@ -16714,6 +17195,1797 @@
       "member": "benched",
       "roadName": "Sprocket",
       "allowed": false
+    },
+    {
+      "name": "Help: chapter member reads an open request",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": true,
+      "openOnly": true
+    },
+    {
+      "name": "Help: other chapter cannot read a chapter post",
+      "action": "helpPostRead",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: other chapter reads whole-club posts",
+      "action": "helpPostRead",
+      "as": "crank",
+      "allowed": true,
+      "audience": "club"
+    },
+    {
+      "name": "Help: approved Introduced and Legacy retain member reading",
+      "action": "helpPostRead",
+      "as": "nick",
+      "allowed": true
+    },
+    {
+      "name": "Help: Legacy reads an open request",
+      "action": "helpPostRead",
+      "as": "hacker",
+      "allowed": true,
+      "openOnly": true
+    },
+    {
+      "name": "Help: pending reader cannot read",
+      "action": "helpPostRead",
+      "as": "dylan",
+      "allowed": false,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: suspended owner is hidden",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "owner": "benched",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: outgoing block hides content",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "block": "viewer",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: reverse block hides content",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "block": "owner",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: reported content is hidden",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "reported": true,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: expiry day itself is still open",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": true,
+      "postExpiresDays": 0,
+      "openOnly": true
+    },
+    {
+      "name": "Help: expired post leaves Open",
+      "action": "helpPostRead",
+      "as": "torque",
+      "allowed": false,
+      "postExpiresDays": -1,
+      "openOnly": true,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: owner retains expired history",
+      "action": "helpPostRead",
+      "as": "spanner",
+      "allowed": true,
+      "postExpiresDays": -1
+    },
+    {
+      "name": "Help: owner answers their request",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": true,
+      "change": "answered"
+    },
+    {
+      "name": "Help: owner closes their request",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": true,
+      "change": "closed"
+    },
+    {
+      "name": "Help: board cannot answer for owner",
+      "action": "helpPostChange",
+      "as": "rusty",
+      "allowed": false,
+      "change": "answered",
+      "refusal": "Only the member who posted it can do that."
+    },
+    {
+      "name": "Help: owner reopens with valid date",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": true,
+      "change": "reopen",
+      "postStatus": "closed"
+    },
+    {
+      "name": "Help: reopen refuses yesterday",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": false,
+      "change": "reopen",
+      "postStatus": "closed",
+      "expiresDays": -1,
+      "refusal": "Choose an open-until date from today to 90 days ahead."
+    },
+    {
+      "name": "Help: removed post cannot reopen",
+      "action": "helpPostChange",
+      "as": "spanner",
+      "allowed": false,
+      "change": "reopen",
+      "removed": true,
+      "refusal": "That post has been taken down."
+    },
+    {
+      "name": "Help: new post accepts day ninety",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": true,
+      "expiresDays": 90
+    },
+    {
+      "name": "Help: new post refuses day ninety-one",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": false,
+      "expiresDays": 91,
+      "refusal": "Choose an open-until date from today to 90 days ahead."
+    },
+    {
+      "name": "Help: posting consent is required",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": false,
+      "rulesNotAgreed": true,
+      "refusal": "Agree to the club rules for chats and posts first."
+    },
+    {
+      "name": "Help: expired edits do not implicitly reopen",
+      "action": "helpPostSave",
+      "as": "spanner",
+      "allowed": false,
+      "edit": true,
+      "postExpiresDays": -1,
+      "refusal": "Use Reopen to give an expired post a new date."
+    },
+    {
+      "name": "Help: eligible reader reports a post",
+      "action": "helpPostReport",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Help: other chapter cannot report guessed ID",
+      "action": "helpPostReport",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: reverse block prevents report snapshot leak",
+      "action": "helpPostReport",
+      "as": "torque",
+      "allowed": false,
+      "block": "owner",
+      "refusal": "That post is no longer available."
+    },
+    {
+      "name": "Help: owner cannot report own post",
+      "action": "helpPostReport",
+      "as": "spanner",
+      "allowed": false,
+      "refusal": "You can’t report your own post."
+    },
+    {
+      "name": "Help: board can remove a reported post",
+      "action": "helpPostRemove",
+      "as": "rusty",
+      "allowed": true
+    },
+    {
+      "name": "Help: ordinary reader cannot take down",
+      "action": "helpPostRemove",
+      "as": "finn",
+      "allowed": false,
+      "refusal": "Only the member who posted it or the board can take it down."
+    },
+    {
+      "name": "Guest recognition: organiser approves exact current photos", "action": "guestRecognitionApprove", "as": "rusty", "allowed": true
+    },
+    {
+      "name": "Guest recognition: host cannot approve their own photos", "action": "guestRecognitionApprove", "as": "spanner", "allowed": false,
+      "refusal": "Only the charity organisers can approve guest photos."
+    },
+    {
+      "name": "Guest recognition: signed-out cannot approve", "action": "guestRecognitionApprove", "as": null, "allowed": false,
+      "refusal": "Only the charity organisers can approve guest photos."
+    },
+    {
+      "name": "Guest recognition: Family cannot approve", "action": "guestRecognitionApprove", "as": "josh", "allowed": false,
+      "refusal": "Only the charity organisers can approve guest photos."
+    },
+    {
+      "name": "Guest recognition: changed host invalidates photos", "action": "guestRecognitionApprove", "as": "rusty", "hostChanged": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest recognition: withdrawn photos cannot be approved", "action": "guestRecognitionApprove", "as": "rusty", "photoWithdrawn": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest recognition: unfinished photo cannot be approved", "action": "guestRecognitionApprove", "as": "rusty", "photoMissing": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest recognition: unpublished event hides photos", "action": "guestRecognitionApprove", "as": "rusty", "unpublished": true, "allowed": false,
+      "refusal": "These guest photos are unavailable. Refresh and try again."
+    },
+    {
+      "name": "Guest meet-up: organiser approves current host consent",
+      "action": "guestMeetupApprove", "as": "rusty", "allowed": true
+    },
+    {
+      "name": "Guest meet-up: ordinary host cannot approve themselves",
+      "action": "guestMeetupApprove", "as": "spanner", "allowed": false,
+      "refusal": "Only the charity organisers can approve guest meet-ups."
+    },
+    {
+      "name": "Guest meet-up: signed-out cannot approve",
+      "action": "guestMeetupApprove", "as": null, "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Guest meet-up: Family cannot approve",
+      "action": "guestMeetupApprove", "as": "josh", "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Guest meet-up: previous host consent cannot follow ownership change",
+      "action": "guestMeetupApprove", "as": "rusty", "hostChanged": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Guest meet-up: changed place needs new consent",
+      "action": "guestMeetupApprove", "as": "rusty", "placeChanged": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Guest meet-up: withdrawn publication cannot be approved",
+      "action": "guestMeetupApprove", "as": "rusty", "withdrawn": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Guest meet-up: private event cannot be approved",
+      "action": "guestMeetupApprove", "as": "rusty", "unpublished": true, "allowed": false,
+      "refusal": "That guest meet-up is unavailable."
+    },
+    {
+      "name": "Home safe: member sends two separate private messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: FNG can use their existing private chat access",
+      "action": "homeSafeSend",
+      "as": "finn",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: approved supporter can send",
+      "action": "homeSafeSend",
+      "as": "sue",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: signed-out person cannot send",
+      "action": "homeSafeSend",
+      "as": null,
+      "allowed": false,
+      "refusal": "Sign in first."
+    },
+    {
+      "name": "Home safe: pending sender cannot send",
+      "action": "homeSafeSend",
+      "as": "dylan",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Home safe: suspended sender cannot send",
+      "action": "homeSafeSend",
+      "as": "benched",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Home safe: approved Family keeps existing private chat boundary",
+      "action": "homeSafeSend",
+      "as": "josh",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Home safe: Introduced keeps existing private chat boundary",
+      "action": "homeSafeSend",
+      "as": "nick",
+      "allowed": false,
+      "refusal": "Private chats open up once you’re an FNG."
+    },
+    {
+      "name": "Home safe: posting rules required for a fresh send",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "rulesNotAgreed": true,
+      "allowed": false,
+      "refusal": "Agree to the club rules for chats and posts first."
+    },
+    {
+      "name": "Home safe: empty audience refuses without messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [],
+      "allowed": false,
+      "refusal": "Choose 1 to 5 members."
+    },
+    {
+      "name": "Home safe: repeated recipient refuses without messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "torque"
+      ],
+      "allowed": false,
+      "refusal": "Choose each member only once."
+    },
+    {
+      "name": "Home safe: six recipients refuse without messages",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "gravel",
+        "jet",
+        "crank",
+        "smokey",
+        "ash"
+      ],
+      "allowed": false,
+      "refusal": "Choose 1 to 5 members."
+    },
+    {
+      "name": "Home safe: five explicit recipients succeed",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "gravel",
+        "jet",
+        "crank",
+        "smokey"
+      ],
+      "allowed": true
+    },
+    {
+      "name": "Home safe: self recipient refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipients": [
+        "torque",
+        "spanner"
+      ],
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: recipient pending refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipientApproval": "pending",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: Family recipient refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipientStatus": "family",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: Introduced recipient refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "recipientStatus": "introduced",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: sender block refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "block": "sender",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: reverse block refuses whole batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "block": "recipient",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: erased recipient cannot receive through a retained roster row",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "eraseRecipient": true,
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: expired new statement refuses",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "offsetSeconds": -1801,
+      "allowed": false,
+      "refusal": "This check-in is too old to send. Check your chats before starting again."
+    },
+    {
+      "name": "Home safe: future new statement refuses",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "offsetSeconds": 300,
+      "allowed": false,
+      "refusal": "The check-in time is ahead of the server. Check your phone’s clock."
+    },
+    {
+      "name": "Home safe: exact retry consumes one request once",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: changed timestamp under consumed key refuses",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "changedIntent": true,
+      "allowed": false,
+      "refusal": "This check-in request was already used for different details."
+    },
+    {
+      "name": "Home safe: successful receipt remains checkable after recipient erasure",
+      "action": "homeSafeCheck",
+      "as": "spanner",
+      "eraseRecipient": true,
+      "expectedOutcome": "unavailable",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: blocked recipient identities are hidden on receipt",
+      "action": "homeSafeCheck",
+      "as": "spanner",
+      "block": "recipient",
+      "expectedOutcome": "unavailable",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: another member cannot read the sender receipt",
+      "action": "homeSafeCheck",
+      "as": "gravel",
+      "expectMissing": true,
+      "allowed": true
+    },
+    {
+      "name": "Home safe: removed message never reappears on exact retry",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "removeSource": "message",
+      "expectedOutcome": "removed",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: deleted conversation never reappears on exact retry",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "removeSource": "conversation",
+      "expectedOutcome": "removed",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: reopened conversation cannot reattach the historical source",
+      "action": "homeSafeRetry",
+      "as": "spanner",
+      "removeSource": "reopen",
+      "expectedOutcome": "removed",
+      "allowed": true
+    },
+    {
+      "name": "Home safe: missing private-chat recipient refuses without partial batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "badChat": "missing",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: substituted private-chat recipient refuses without partial batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "badChat": "substituted",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "Home safe: extra private-chat recipient refuses without partial batch",
+      "action": "homeSafeSend",
+      "as": "spanner",
+      "badChat": "extra",
+      "allowed": false,
+      "refusal": "Your recipients changed. Review who you’re messaging."
+    },
+    {
+      "name": "availability: ordinary member explicitly publishes to own chapter",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "west",
+      "allowed": true
+    },
+    {
+      "name": "availability: approved introduced member can volunteer",
+      "action": "availabilitySave",
+      "as": "nick",
+      "audience": "club",
+      "allowed": true
+    },
+    {
+      "name": "availability: legacy member can volunteer",
+      "action": "availabilitySave",
+      "as": "hacker",
+      "audience": "club",
+      "allowed": true
+    },
+    {
+      "name": "availability: Family is excluded",
+      "action": "availabilitySave",
+      "as": "josh",
+      "actorApproval": "approved",
+      "audience": "club",
+      "allowed": false
+    },
+    {
+      "name": "availability: pending account cannot volunteer",
+      "action": "availabilitySave",
+      "as": "dylan",
+      "audience": "club",
+      "allowed": false
+    },
+    {
+      "name": "availability: posting agreement required",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "rulesNotAgreed": true,
+      "audience": "club",
+      "allowed": false
+    },
+    {
+      "name": "availability: audience must be explicit",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "missing",
+      "allowed": false
+    },
+    {
+      "name": "availability: cannot publish in another chapter",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "north",
+      "allowed": false
+    },
+    {
+      "name": "availability: duration is bounded",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "audience": "club",
+      "durationHours": 25,
+      "allowed": false
+    },
+    {
+      "name": "availability: active note must end first",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "seedActive": true,
+      "expectedRevision": 1,
+      "allowed": false
+    },
+    {
+      "name": "availability: stale save cannot replace a new note",
+      "action": "availabilitySave",
+      "as": "spanner",
+      "seedActive": true,
+      "expectedRevision": 0,
+      "allowed": false
+    },
+    {
+      "name": "availability: chapter reader can read",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "allowed": true
+    },
+    {
+      "name": "availability: another chapter cannot read",
+      "action": "availabilityRead",
+      "as": "crank",
+      "allowed": false
+    },
+    {
+      "name": "availability: whole club permits another chapter",
+      "action": "availabilityRead",
+      "as": "crank",
+      "audience": "club",
+      "allowed": true
+    },
+    {
+      "name": "availability: owner block hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "blocked": "owner",
+      "allowed": false
+    },
+    {
+      "name": "availability: reader block hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "blocked": "reader",
+      "allowed": false
+    },
+    {
+      "name": "availability: exact expiry hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "expired": true,
+      "allowed": false
+    },
+    {
+      "name": "availability: owner can see expired note",
+      "action": "availabilityRead",
+      "as": "spanner",
+      "expired": true,
+      "allowed": true
+    },
+    {
+      "name": "availability: ended note is private",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "ended": true,
+      "allowed": false
+    },
+    {
+      "name": "availability: owner losing membership hides note",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "ownerApproval": "suspended",
+      "allowed": false
+    },
+    {
+      "name": "availability: owner chapter change hides old scope",
+      "action": "availabilityRead",
+      "as": "rusty",
+      "ownerChapter": "north",
+      "allowed": false
+    },
+    {
+      "name": "availability: signed out cannot read",
+      "action": "availabilityRead",
+      "as": null,
+      "allowed": false
+    },
+    {
+      "name": "availability: own note can end early",
+      "action": "availabilityEnd",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "availability: another person cannot end the note",
+      "action": "availabilityEnd",
+      "as": "rusty",
+      "allowed": false
+    },
+    {
+      "name": "availability: stale end cannot change newer note",
+      "action": "availabilityEnd",
+      "as": "spanner",
+      "expectedRevision": 0,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: approved member reads",
+      "action": "rideJobsRead",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: other chapter member reads",
+      "action": "rideJobsRead",
+      "as": "crank",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: no guest read",
+      "action": "rideJobsRead",
+      "as": null,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: pending cannot read",
+      "action": "rideJobsRead",
+      "as": "dylan",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: approved Family cannot read",
+      "action": "rideJobsRead",
+      "as": "josh",
+      "actorApproval": "approved",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: cancelled ride retains private history",
+      "action": "rideJobsRead",
+      "as": "spanner",
+      "ride": "cancelled-north",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: manager creates",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: other chapter manager cannot manage",
+      "action": "rideJobsCreate",
+      "as": "crank",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: ordinary member cannot manage",
+      "action": "rideJobsEdit",
+      "as": "spanner",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: FNG assignee is permitted",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "assignee": "finn",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: pending assignee is refused",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "assignee": "dylan",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: invalid due date is refused",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "dueOn": "2027-02-29",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: empty description is refused",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "description": " ",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: own assignee completes",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: another member cannot complete",
+      "action": "rideJobsComplete",
+      "as": "gravel",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: stale completion is refused",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "expectedVersion": 0,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: already done cannot complete again",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "seedDone": true,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: reassigned member cannot complete",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "seedAssignee": "gravel",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: suspended assignee cannot complete",
+      "action": "rideJobsComplete",
+      "as": "spanner",
+      "actorApproval": "suspended",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: lost management cannot edit",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "managerLost": true,
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: changed completed facts require reopen",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "state": "done",
+      "description": "Different work",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: manager reopens changed completed job",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "state": "open",
+      "description": "Different work",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: manager cancels",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: job cannot move across rides",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "targetRide": "future-club",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: cancel retains suspended historical assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: cancel retains Family historical assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "assigneeStatus": "family",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: cancel completed job retains unavailable historical assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: cancel cannot assign different unavailable member",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedAssignee": "gravel",
+      "assignee": "spanner",
+      "unavailableMember": "spanner",
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: cancelled creation cannot assign unavailable member",
+      "action": "rideJobsCreate",
+      "as": "rusty",
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: reopen cannot retain suspended assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "assigneeApproval": "suspended",
+      "state": "open",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: reopen can explicitly unassign Family assignee",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "seedDone": true,
+      "assigneeStatus": "family",
+      "assignee": null,
+      "state": "open",
+      "allowed": true
+    },
+    {
+      "name": "Ride jobs: historical cancellation requires current manager",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "managerLost": true,
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {
+      "name": "Ride jobs: historical cancellation requires current version",
+      "action": "rideJobsEdit",
+      "as": "rusty",
+      "expectedVersion": 0,
+      "assigneeApproval": "suspended",
+      "state": "cancelled",
+      "allowed": false
+    },
+    {"name": "quiet hours: approved owner reads default off", "action": "quietHoursRead", "as": "spanner", "allowed": true},
+    {"name": "quiet hours: signed out cannot read", "action": "quietHoursRead", "as": null, "allowed": false},
+    {"name": "quiet hours: pending cannot read", "action": "quietHoursRead", "as": "dylan", "allowed": false},
+    {"name": "quiet hours: approved Family may opt in", "action": "quietHoursSave", "as": "josh", "actorApproval": "approved", "allowed": true},
+    {"name": "quiet hours: overnight opt in", "action": "quietHoursSave", "as": "spanner", "allowed": true},
+    {"name": "quiet hours: daytime opt in", "action": "quietHoursSave", "as": "spanner", "start": "09:00", "end": "17:00", "allowed": true},
+    {"name": "quiet hours: off retains chosen times", "action": "quietHoursSave", "as": "spanner", "enabled": false, "allowed": true},
+    {"name": "quiet hours: initial off requires no time", "action": "quietHoursSave", "as": "spanner", "enabled": false, "start": "", "end": "", "allowed": true},
+    {"name": "quiet hours: signed out cannot save", "action": "quietHoursSave", "as": null, "allowed": false},
+    {"name": "quiet hours: suspended owner cannot save", "action": "quietHoursSave", "as": "spanner", "actorApproval": "suspended", "allowed": false},
+    {"name": "quiet hours: equal times refused", "action": "quietHoursSave", "as": "spanner", "start": "22:00", "end": "22:00", "allowed": false},
+    {"name": "quiet hours: absent times refused when enabled", "action": "quietHoursSave", "as": "spanner", "start": "", "end": "", "allowed": false},
+    {"name": "quiet hours: unpadded hour refused", "action": "quietHoursSave", "as": "spanner", "start": "7:00", "allowed": false},
+    {"name": "quiet hours: invalid hour refused", "action": "quietHoursSave", "as": "spanner", "start": "24:00", "allowed": false},
+    {"name": "quiet hours: invalid minute refused", "action": "quietHoursSave", "as": "spanner", "start": "22:60", "allowed": false},
+    {"name": "my ride jobs: own open assignments", "action": "myRideJobsRead", "as": "spanner", "allowed": true},
+    {"name": "my ride jobs: someone else's work stays out", "action": "myRideJobsRead", "as": "rusty", "expectedCount": 0, "allowed": true},
+    {"name": "my ride jobs: approved introduced assignee", "action": "myRideJobsRead", "as": "nick", "seedAssignee": "nick", "allowed": true},
+    {"name": "my ride jobs: Family excluded", "action": "myRideJobsRead", "as": "josh", "actorApproval": "approved", "allowed": false},
+    {"name": "my ride jobs: pending excluded", "action": "myRideJobsRead", "as": "dylan", "allowed": false},
+    {"name": "my ride jobs: signed out excluded", "action": "myRideJobsRead", "as": null, "allowed": false},
+    {"name": "my ride jobs: current suspension revokes read", "action": "myRideJobsRead", "as": "spanner", "actorApproval": "suspended", "allowed": false},
+    {"name": "my ride jobs: first tied page has continuation", "action": "myRideJobsRead", "as": "spanner", "limit": 2, "expectedCount": 2, "more": true, "allowed": true},
+    {"name": "my ride jobs: next tied page has final job", "action": "myRideJobsRead", "as": "spanner", "page2": true, "limit": 2, "expectedCount": 1, "more": false, "allowed": true},
+    {"name": "my ride jobs: cursor belongs to account", "action": "myRideJobsRead", "as": "spanner", "cursorForeign": true, "allowed": false},
+    {"name": "my ride jobs: bounded page size", "action": "myRideJobsRead", "as": "spanner", "limit": 51, "allowed": false},
+    {"name": "my ride jobs: reassignment removes prior assignee", "action": "myRideJobsRead", "as": "spanner", "reassignTo": "rusty", "expectedCount": 0, "allowed": true},
+    {"name": "my ride jobs: reassignment appears for new assignee", "action": "myRideJobsRead", "as": "rusty", "reassignTo": "rusty", "allowed": true},
+    {"name": "my ride jobs: reassignments are rechecked on later pages", "action": "myRideJobsRead", "as": "spanner", "page2": true, "limit": 2, "reassignTo": "rusty", "expectedCount": 0, "allowed": true},
+    {"name": "my ride jobs: completed work excluded", "action": "myRideJobsRead", "as": "spanner", "seedDone": true, "expectedCount": 0, "allowed": true},
+    {"name": "my ride jobs: cancelled job excluded", "action": "myRideJobsRead", "as": "spanner", "cancelledJob": true, "expectedCount": 0, "allowed": true},
+    {"name": "my ride jobs: cancelled ride remains explicit", "action": "myRideJobsRead", "as": "spanner", "cancelledRide": true, "allowed": true},
+    {"name": "my ride jobs: removed ride excluded", "action": "myRideJobsRead", "as": "spanner", "rideMissing": true, "expectedCount": 0, "allowed": true},
+    {"name":"Attachments: approved owner saves a private PDF","action":"maintenanceAttachmentAdd","as":"spanner","allowed":true},
+  {"name":"Attachments: approved Family owner saves a private PDF","action":"maintenanceAttachmentAdd","as":"josh","owner":"josh","actorApproval":"approved","allowed":true},
+  {"name":"Attachments: archived owner retains exact receipt read","action":"maintenanceAttachmentRead","as":"spanner","archived":true,"seedAttachment":true,"allowed":true},
+  {"name":"Attachments: suspended owner retains exact receipt read","action":"maintenanceAttachmentRead","as":"spanner","actorApproval":"suspended","seedAttachment":true,"allowed":true},
+  {"name":"Attachments: archived owner can remove a receipt","action":"maintenanceAttachmentRemove","as":"spanner","archived":true,"seedAttachment":true,"allowed":true},
+  {"name":"Attachments: suspended owner can remove a receipt","action":"maintenanceAttachmentRemove","as":"spanner","actorApproval":"suspended","seedAttachment":true,"allowed":true},
+  {"name":"Attachments: suspended owner cannot upload","action":"maintenanceAttachmentAdd","as":"spanner","actorApproval":"suspended","allowed":false,"refusal":"Only approved owners can add or change service history."},
+  {"name":"Attachments: archived owner cannot upload","action":"maintenanceAttachmentAdd","as":"spanner","archived":true,"allowed":false,"refusal":"This bike was removed. You can read or delete its history."},
+  {"name":"Attachments: board cannot read another owner's receipt","action":"maintenanceAttachmentRead","as":"rusty","seedAttachment":true,"allowed":false,"refusal":"This service history is unavailable."},
+  {"name":"Attachments: board cannot remove another owner's receipt","action":"maintenanceAttachmentRemove","as":"rusty","seedAttachment":true,"allowed":false,"refusal":"This service history is unavailable."},
+  {"name":"Attachments: exact retry returns one publication and one revision increment","action":"maintenanceAttachmentRetry","as":"spanner","allowed":true},
+  {"name":"Attachments: changed filename under the same request is refused","action":"maintenanceAttachmentRetry","as":"spanner","changedPayload":"name","allowed":false,"refusal":"This request was already used. Check your service history."},
+  {"name":"Attachments: changed book revision under the same request is refused","action":"maintenanceAttachmentRetry","as":"spanner","changedPayload":"bookRevision","allowed":false,"refusal":"This request was already used. Check your service history."},
+  {"name":"Attachments: removed receipt cannot return on exact retry","action":"maintenanceAttachmentRetry","as":"spanner","erasedResult":"attachment","allowed":true},
+  {"name":"Attachments: deleted entry cannot return on exact retry","action":"maintenanceAttachmentRetry","as":"spanner","erasedResult":"entry","allowed":true},
+  {"name":"Attachments: deleted request still rejects a changed filename","action":"maintenanceAttachmentRetry","as":"spanner","erasedResult":"entry","changedPayload":"name","allowed":false,"refusal":"This request was already used. Check your service history."},
+  {"name":"Attachments: three pending uploads block a fourth","action":"maintenanceAttachmentCapacity","as":"spanner","allowed":false,"refusal":"This service entry already has three receipts or pending uploads."},
+  {"name":"Attachments: stale book revision with current entry revision is refused","action":"maintenanceAttachmentAdd","as":"spanner","staleBook":true,"allowed":false,"refusal":"This record changed. Refresh it and try again."},
+    {"name": "Costs: Family can record zero", "action": "maintenanceCostSet", "as": "josh", "owner": "josh", "actorApproval": "approved", "amountCents": 0, "allowed": true},
+    {"name": "Costs: maximum exact cents", "action": "maintenanceCostSet", "as": "spanner", "amountCents": 99999999, "allowed": true},
+    {"name": "Costs: unknown stays unknown", "action": "maintenanceCostRead", "as": "spanner", "allowed": true},
+    {"name": "Costs: malformed fractional cents refused", "action": "maintenanceCostSet", "as": "spanner", "amountCents": 1.5, "allowed": false, "refusal": "Enter an AUD amount from 0 to 999999.99, with no more than two decimal places."},
+    {"name": "Costs: stale entry revision refused", "action": "maintenanceCostSet", "as": "spanner", "seedCost": true, "expectedRevision": 1, "allowed": false, "refusal": "This record changed. Refresh it and try again."},
+    {"name": "Costs: board cannot read someone else", "action": "maintenanceCostRead", "as": "rusty", "allowed": false, "refusal": "This service history is unavailable."},
+    {"name": "Costs: board cannot write someone else", "action": "maintenanceCostSet", "as": "rusty", "allowed": false, "refusal": "This service history is unavailable."},
+    {"name": "Costs: suspended retained read", "action": "maintenanceCostRead", "as": "spanner", "actorApproval": "suspended", "seedCost": true, "allowed": true},
+    {"name": "Costs: suspended cannot add", "action": "maintenanceCostSet", "as": "spanner", "actorApproval": "suspended", "allowed": false, "refusal": "Only approved owners can add or change service history."},
+    {"name": "Costs: suspended can clear", "action": "maintenanceCostClear", "as": "spanner", "actorApproval": "suspended", "seedCost": true, "allowed": true},
+    {"name": "Costs: archived retained read", "action": "maintenanceCostRead", "as": "spanner", "archived": true, "seedCost": true, "allowed": true},
+    {"name": "Costs: archived cannot change", "action": "maintenanceCostSet", "as": "spanner", "archived": true, "allowed": false, "refusal": "This bike was removed. You can read or delete its history."},
+    {"name": "Costs: archived can clear", "action": "maintenanceCostClear", "as": "spanner", "archived": true, "seedCost": true, "allowed": true},
+    {"name": "Costs: exact retry once", "action": "maintenanceCostRetry", "as": "spanner", "amountCents": 100, "allowed": true},
+    {"name": "Costs: changed retry refused", "action": "maintenanceCostRetry", "as": "spanner", "amountCents": 100, "changedPayload": true, "allowed": false, "refusal": "This request was already used. Check your service history."},
+    {"name": "Costs: removed result cannot be recreated", "action": "maintenanceCostRetry", "as": "spanner", "amountCents": 100, "erasedResult": true, "allowed": true},
+    {"name": "Costs: erased account refused", "action": "maintenanceCostSet", "as": "spanner", "accountDeleted": true, "allowed": false, "refusal": "This service history is unavailable."},
+    {
+      "name": "Lost property: member can post",
+      "as": "spanner",
+      "action": "lostPropertyPost",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: guest cannot post",
+      "as": null,
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: family cannot post",
+      "as": "spanner",
+      "actorStatus": "family",
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: suspended actor cannot read",
+      "as": "spanner",
+      "actorApproval": "suspended",
+      "action": "lostPropertyRead",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: posting rules required",
+      "as": "spanner",
+      "rulesNotAgreed": true,
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "Agree to the club rules for chats and posts first."
+    },
+    {
+      "name": "Lost property: unicode blank refused",
+      "as": "spanner",
+      "action": "lostPropertyPost",
+      "description": " ",
+      "allowed": false,
+      "refusal": "Choose Lost or Found and a description of 1–160 characters without line breaks."
+    },
+    {
+      "name": "Lost property: missing source denied",
+      "as": "spanner",
+      "rideMissing": true,
+      "action": "lostPropertyPost",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: current notices visible",
+      "as": "chair",
+      "action": "lostPropertyRead",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: owner block hides notice",
+      "as": "chair",
+      "blocked": true,
+      "expectedCount": 0,
+      "action": "lostPropertyRead",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: suspended poster hidden",
+      "as": "chair",
+      "ownerApproval": "suspended",
+      "expectedCount": 0,
+      "action": "lostPropertyRead",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: owner resolves explicitly",
+      "as": "spanner",
+      "action": "lostPropertyResolve",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: owner withdraws explicitly",
+      "as": "spanner",
+      "action": "lostPropertyWithdraw",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: board cannot close another owner notice",
+      "as": "chair",
+      "action": "lostPropertyResolve",
+      "allowed": false,
+      "refusal": "This lost-property notice is unavailable."
+    },
+    {
+      "name": "Lost property: stale revision refused",
+      "as": "spanner",
+      "action": "lostPropertyWithdraw",
+      "expectedRevision": 9,
+      "allowed": false,
+      "refusal": "This notice changed. Refresh before trying again."
+    },
+    {
+      "name": "Lost property: same request retries once",
+      "as": "spanner",
+      "action": "lostPropertyRetry",
+      "allowed": true
+    },
+    {
+      "name": "Lost property: changed retry refused",
+      "as": "spanner",
+      "action": "lostPropertyRetry",
+      "changedPayload": true,
+      "allowed": false,
+      "refusal": "This request was already used. Check the original request."
+    },
+    {
+      "name": "Gallery request: an approved member can request another member's photo",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "allowed": true
+    },
+    {
+      "name": "Gallery request: a video with no retained uploader can still be reported",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "kind": "video",
+      "nullUploader": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery request: approved Family cannot request removal",
+      "as": "josh",
+      "action": "galleryRemovalRequest",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery request: a pending member cannot request removal",
+      "as": "dylan",
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery request: a suspended member cannot request removal",
+      "as": "benched",
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery request: a signed-out guest cannot request removal",
+      "as": null,
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Sign in first."
+    },
+    {
+      "name": "Gallery request: the uploader uses Take down",
+      "as": "gravel",
+      "action": "galleryRemovalRequest",
+      "allowed": false,
+      "refusal": "Use Take down for your own photo or video."
+    },
+    {
+      "name": "Gallery request: blocking the uploader makes the target unavailable",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "block": "reader",
+      "allowed": false,
+      "refusal": "That photo or video is unavailable."
+    },
+    {
+      "name": "Gallery request: an uploader's reverse block does not hide the target",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "block": "owner",
+      "allowed": true
+    },
+    {
+      "name": "Gallery request: a removed source is unavailable",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "removed": true,
+      "allowed": false,
+      "refusal": "That photo or video is unavailable."
+    },
+    {
+      "name": "Gallery request: a missing source is unavailable",
+      "as": "spanner",
+      "action": "galleryRemovalRequest",
+      "missing": true,
+      "allowed": false,
+      "refusal": "That photo or video is unavailable."
+    },
+    {
+      "name": "Gallery retry: a trimmed request returns the same receipt",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "allowed": true
+    },
+    {
+      "name": "Gallery retry: reusing a key with a changed reason is refused",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "changedReason": true,
+      "allowed": false,
+      "refusal": "That request was already used for different details."
+    },
+    {
+      "name": "Gallery retry: reusing a key with a changed target is refused",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "changedTarget": true,
+      "allowed": false,
+      "refusal": "That request was already used for different details."
+    },
+    {
+      "name": "Gallery retry: a new key cannot duplicate an open request",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "differentKey": true,
+      "allowed": false,
+      "refusal": "You already have an open request for this item."
+    },
+    {
+      "name": "Gallery retry: owner takedown and source disappearance preserve the receipt",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "takenDown": true,
+      "missing": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery retry: current suspension prevents replaying an earlier request",
+      "as": "spanner",
+      "action": "galleryRemovalRetry",
+      "actorApproval": "suspended",
+      "allowed": false,
+      "refusal": "Only approved members can do that."
+    },
+    {
+      "name": "Gallery history: own minimal history survives owner takedown and source disappearance",
+      "as": "spanner",
+      "action": "galleryRemovalHistory",
+      "takenDown": true,
+      "missing": true,
+      "expectedCount": 1,
+      "allowed": true
+    },
+    {
+      "name": "Gallery history: another member sees none of the requester's receipts",
+      "as": "torque",
+      "action": "galleryRemovalHistory",
+      "expectedCount": 0,
+      "allowed": true
+    },
+    {
+      "name": "Gallery history: a currently suspended requester sees no receipts",
+      "as": "spanner",
+      "action": "galleryRemovalHistory",
+      "actorApproval": "suspended",
+      "expectedCount": 0,
+      "allowed": true
+    },
+    {
+      "name": "Gallery resolve: board removal closes sibling requests and repeats unchanged",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": true,
+      "sibling": true,
+      "retry": "same",
+      "allowed": true
+    },
+    {
+      "name": "Gallery resolve: board dismissal closes sibling requests and repeats unchanged",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": false,
+      "sibling": true,
+      "retry": "same",
+      "allowed": true
+    },
+    {
+      "name": "Gallery resolve: changing a completed removal to dismissal is refused",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": true,
+      "retry": "conflict",
+      "allowed": false,
+      "refusal": "That report was already dealt with."
+    },
+    {
+      "name": "Gallery resolve: changing a completed dismissal to removal is refused",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": false,
+      "retry": "conflict",
+      "allowed": false,
+      "refusal": "That report was already dealt with."
+    },
+    {
+      "name": "Gallery resolve: an ordinary member cannot resolve a request",
+      "as": "spanner",
+      "action": "galleryRemovalResolve",
+      "remove": true,
+      "allowed": false,
+      "refusal": "Only the board can do that."
+    },
+    {
+      "name": "Gallery resolve: dismissing a disappeared source records removed",
+      "as": "torque",
+      "action": "galleryRemovalResolve",
+      "remove": false,
+      "missing": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: board report media bypasses that board member's own hide and block",
+      "as": "torque",
+      "action": "galleryRemovalReview",
+      "reporter": "torque",
+      "block": "reader",
+      "expectedVisible": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: an ordinary member receives no report media",
+      "as": "spanner",
+      "action": "galleryRemovalReview",
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: a closed report grants no review media",
+      "as": "torque",
+      "action": "galleryRemovalReview",
+      "closed": true,
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery review: a missing report grants no review media",
+      "as": "torque",
+      "action": "galleryRemovalReview",
+      "wrongReport": true,
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery normal read: an open request hides the source from its requester",
+      "as": "spanner",
+      "action": "galleryRemovalRead",
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Gallery normal read: another member can still open the source",
+      "as": "torque",
+      "action": "galleryRemovalRead",
+      "expectedVisible": true,
+      "allowed": true
+    },
+    {
+      "name": "Gallery normal read: the reader's block hides the source",
+      "as": "torque",
+      "action": "galleryRemovalRead",
+      "block": "reader",
+      "expectedVisible": false,
+      "allowed": true
+    },
+    {
+      "name": "Buddy request: explicit guest consent and current selection create a request",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "allowed": true
+    },
+    {
+      "name": "Buddy request: missing explicit guest consent is refused",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "consent": false,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy request: an official-start guest without a selected meetup is refused",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "joined": false,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy request: a stale selection cannot create an introduction",
+      "as": null,
+      "action": "guestRideBuddyRequest",
+      "staleSelection": true,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy retry: the same request preserves one unchanged introduction",
+      "as": null,
+      "action": "guestRideBuddyRetry",
+      "allowed": true
+    },
+    {
+      "name": "Buddy retry: a request key cannot be reused with the new selection",
+      "as": null,
+      "action": "guestRideBuddyRetry",
+      "changedSelection": true,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy confirm: requested then offered then organiser-confirmed supports name-only introduction",
+      "as": "torque",
+      "action": "guestRideBuddyConfirm",
+      "allowed": true
+    },
+    {
+      "name": "Buddy confirm: an organiser cannot skip the host offer",
+      "as": "torque",
+      "action": "guestRideBuddyConfirm",
+      "beforeOffer": true,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy offer: an ordinary member who is not the selected host is refused",
+      "as": "gravel",
+      "action": "guestRideBuddyOffer",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy offer: approved Family cannot offer",
+      "as": "josh",
+      "action": "guestRideBuddyOffer",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy confirm: an ordinary member cannot confirm the host offer",
+      "as": "gravel",
+      "action": "guestRideBuddyConfirm",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy confirm: approved Family cannot confirm the host offer",
+      "as": "josh",
+      "action": "guestRideBuddyConfirm",
+      "actorApproval": "approved",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy offer: the selected host must give explicit consent",
+      "as": "spanner",
+      "action": "guestRideBuddyOffer",
+      "consent": false,
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Buddy cancel: the guest ends a confirmed introduction and terminal retries never revive it",
+      "as": null,
+      "action": "guestRideBuddyCancel",
+      "allowed": true
+    },
+    {
+      "name": "Buddy selection: an RSVP change ends confirmation and old request retry stays ended",
+      "as": null,
+      "action": "guestRideBuddySelectionChange",
+      "allowed": true
+    },
+    {
+      "name": "Buddy slot: one host cannot offer a second simultaneous introduction",
+      "as": "spanner",
+      "action": "guestRideBuddySlot",
+      "allowed": false,
+      "refusal": "This introduction is unavailable."
+    },
+    {
+      "name": "Charity places: Mixed member and website occupancy needs a fresh whole-party guest promotion",
+      "action": "charityPlaceWaitMixedGuest",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Target ride changes on and manager off enqueue once",
+      "action": "charityPlaceWaitMemberOn",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Target ride changes off and manager on enqueue nothing",
+      "action": "charityPlaceWaitMemberOff",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Member helper keeps original signing details through upgrade",
+      "action": "charityPlaceWaitMemberHelper",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Guest helper keeps canonical identity contact and creation time",
+      "action": "charityPlaceWaitGuestHelper",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Lost join and withdrawal receipts survive a newer request",
+      "action": "charityPlaceWaitWithdraw",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Waiting-only guest has no booked capabilities and revocation ends access",
+      "action": "charityPlaceWaitGuestPrivacy",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Own state and manager authority follow current membership",
+      "action": "charityPlaceWaitMemberPrivacy",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Restoring the shown schedule still retires first-delivery consent",
+      "action": "charityPlaceWaitSchedule",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Calling off and back on still retires first-delivery consent",
+      "action": "charityPlaceWaitCall",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Guest publication off then on retires first-delivery consent",
+      "action": "charityPlaceWaitPublication",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Replacing the helper with equal values retires consent",
+      "action": "charityPlaceWaitReplace",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Restoring eligibility still retires first-delivery consent",
+      "action": "charityPlaceWaitEligibility",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: An absent booked absent member slot retires first-delivery consent",
+      "action": "charityPlaceWaitSlot",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Capacity-only movement permits a fresh fit or wait decision",
+      "action": "charityPlaceWaitCapacity",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Equivalent timestamp spellings keep the same occurrence",
+      "action": "charityPlaceWaitOffset",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Timed waiting closes exactly at the ride start",
+      "action": "charityPlaceWaitTimed",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: All-day waiting closes at the next Melbourne midnight",
+      "action": "charityPlaceWaitAllDay",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Moving the ride later leaves the original wait horizon frozen",
+      "action": "charityPlaceWaitHorizon",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: An earlier helper pass expiry wins over the later wait horizon",
+      "action": "charityPlaceWaitEarlierPass",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "Charity places: Wait and confirmed pages advance independently of a target lookup",
+      "action": "charityPlaceWaitPages",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "An approved supporter keeps their own accommodation while waiting on an open hub",
+      "action": "hubBedWaitlistRetain",
+      "as": "crank",
+      "status": "supporter",
+      "baseline": "own",
+      "allowed": true
+    },
+    {
+      "name": "An FNG keeps a camping booking while waiting on a members-only hub",
+      "action": "hubBedWaitlistRetain",
+      "as": "throttle",
+      "owner": "throttle",
+      "membersOnly": true,
+      "baseline": "camping",
+      "allowed": true
+    },
+    {
+      "name": "A pending applicant cannot join the bed waitlist",
+      "action": "hubBedWaitlistDenyJoin",
+      "as": "dylan",
+      "owner": "dylan",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "An approved Family member cannot join even an open hub waitlist",
+      "action": "hubBedWaitlistDenyJoin",
+      "as": "crank",
+      "status": "family",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "A supporter cannot join a members-only hub waitlist",
+      "action": "hubBedWaitlistDenyJoin",
+      "as": "crank",
+      "status": "supporter",
+      "membersOnly": true,
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "A one-bed group booking stays intact while waiting and converts to two on promotion",
+      "action": "hubBedWaitlistGroupUpgrade",
+      "as": "torque",
+      "baseline": "group",
+      "allowed": true
+    },
+    {
+      "name": "A fitting party receives a lasting use-booking decision",
+      "action": "hubBedWaitlistUseBooking",
+      "as": "crank",
+      "beds": 2,
+      "allowed": true
+    },
+    {
+      "name": "An unlimited hub gives a lasting use-booking decision",
+      "action": "hubBedWaitlistUseBooking",
+      "as": "crank",
+      "beds": null,
+      "allowed": true
+    },
+    {
+      "name": "Already waiting takes precedence when the whole party now fits",
+      "action": "hubBedWaitlistAlreadyWaiting",
+      "as": "crank",
+      "allowed": true
+    },
+    {
+      "name": "A foreign member sees no private request and cannot withdraw it",
+      "action": "hubBedWaitlistForeign",
+      "as": "jet",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "A nonmanager cannot review or promote a waiting request",
+      "action": "hubBedWaitlistNonmanager",
+      "as": "jet",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_UNAVAILABLE"
+    },
+    {
+      "name": "Exact join and withdraw replay survive termination and changed payloads conflict",
+      "action": "hubBedWaitlistWithdrawReplay",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CONFLICT"
+    },
+    {
+      "name": "A demoted manager can replay only their historical promotion receipt after ordinary withdrawal",
+      "action": "hubBedWaitlistPromotionReplay",
+      "as": "torque",
+      "allowed": true
+    },
+    {
+      "name": "An ordinary same-value save rotates the booking generation and closes the request",
+      "action": "hubBedWaitlistBaselineChange",
+      "as": "crank",
+      "baseline": "camping",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CHANGED"
+    },
+    {
+      "name": "A schedule change rotates event generation and an old intent cannot rejoin",
+      "action": "hubBedWaitlistEventChange",
+      "as": "crank",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CHANGED"
+    },
+    {
+      "name": "Clearing an elapsed Melbourne closing day still closes the old request",
+      "action": "hubBedWaitlistOldDeadline",
+      "as": "crank",
+      "closingToday": true,
+      "allowed": true
+    },
+    {
+      "name": "Only a fresh promotion rechecks capacity and only booked people enter signup counts",
+      "action": "hubBedWaitlistRecheck",
+      "as": "torque",
+      "baseline": "own",
+      "allowed": true
+    },
+    {
+      "name": "Current target loss leaves only the owner's terminal acknowledgement and forbids promotion",
+      "action": "hubBedWaitlistTargetLoss",
+      "as": "torque",
+      "allowed": false,
+      "refusal": "HUB_WAITLIST_CHANGED"
     }
   ],
   "chapters": [

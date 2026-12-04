@@ -52,7 +52,7 @@ export function FamilyHomeScreen({ navigation }: TabScreen<'Home'>) {
     <Screen onRefresh={isDemo ? undefined : refresh}>
       <Card>
         <H1>G’day, {displayName(me).split(' ')[0]}</H1>
-        <Row style={{ gap: 6 }}>
+        <Row style={{ gap: 6, flexWrap: 'wrap' }}>
           <StatusChip status={me.status} />
           {chapter ? <Chip label={`${chapter.name} chapter`} tone="bone" /> : null}
         </Row>
@@ -113,11 +113,12 @@ export function FamilyRideScreen({ route, navigation }: RootScreen<'RideDetail'>
   return (
     <Screen>
       <Card>
-        <Row style={{ gap: 6 }}>
-          <RideChip category={ride.category} />
+        <Row style={{ gap: 6, flexWrap: 'wrap' }}>
+          <RideChip category={ride.category} labels={ride.labels} />
           {cancelled ? <Chip label="Cancelled" tone="danger" /> : null}
         </Row>
         <H1 style={cancelled ? { textDecorationLine: 'line-through', color: colors.boneDim } : undefined}>{ride.title}</H1>
+        {ride.guestsWelcome ? <Small>Guests welcome</Small> : null}
         <Row style={{ gap: space.sm, flexWrap: 'nowrap' }}>
           <Ionicons name="calendar-outline" size={18} color={colors.boneDim} />
           <Text style={type.name}>
@@ -174,7 +175,7 @@ export function FamilyMeScreen({ navigation }: TabScreen<'Me'>) {
             <Small>
               {me.fullName} · {chapter?.name} chapter
             </Small>
-            <Row style={{ gap: 6 }}>
+            <Row style={{ gap: 6, flexWrap: 'wrap' }}>
               <StatusChip status={me.status} />
             </Row>
           </View>
@@ -183,6 +184,8 @@ export function FamilyMeScreen({ navigation }: TabScreen<'Me'>) {
       </Card>
 
       <Card style={{ padding: 0, gap: 0 }}>
+        <ListRow left={<IconBadge icon="bookmark-outline" />} title="Saved" subtitle="Your messages and pictures for later"
+          onPress={() => navigation.navigate('Saved')} />
         <ListRow
           last
           left={<IconBadge icon="card-outline" tone="red" />}
@@ -237,7 +240,8 @@ export function FamilyMeScreen({ navigation }: TabScreen<'Me'>) {
             />
           );
         })}
-        <ListRow last left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+        <ListRow left={<IconBadge icon="add" tone="red" />} title="Add a bike" onPress={() => navigation.navigate('EditBike', {})} />
+        <ListRow last left={<IconBadge icon="build-outline" />} title="Service history" subtitle="Only you" onPress={() => navigation.navigate('BikeMaintenance')} />
       </Card>
 
       <ClubLinksSection />

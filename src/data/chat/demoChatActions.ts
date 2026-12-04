@@ -64,6 +64,8 @@ export interface ChatData {
   reports: ChatReport[];
   /** Photos and videos added straight to the gallery (src/domain/gallery.ts). */
   gallery?: GalleryItem[];
+  /** Current reader projection only; canonical reports live above Chat and Social. */
+  reportedGalleryIds?: string[];
 }
 
 export interface ChatCtx {

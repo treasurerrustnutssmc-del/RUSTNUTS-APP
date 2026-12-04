@@ -3,6 +3,7 @@
 // which calls into these for the parity cases.
 
 import { callOffProblem, cleanRideInput, putBackProblem, RIDE_GONE, saveRideProblem, takeOverProblem, type RideInput } from '../domain/newRide';
+import { RIDE_CATEGORIES } from '../domain/labels';
 import { setLegsProblem } from '../domain/rideLegs';
 import { signedInProblem } from '../domain/routes';
 import type { ClubData, Ride } from '../domain/types';
@@ -29,6 +30,8 @@ export function saveRide(ctx: DemoCtx, raw: RideInput, id?: string): { data: Clu
     title: input.title, startsAt: new Date(input.startsAt).toISOString(),
     endsAt: input.endsAt ? new Date(input.endsAt).toISOString() : null, allDay: input.allDay,
     location: input.location, notes: input.notes === '' ? null : input.notes, category: input.category, website: input.website,
+    ...(input.labels != null ? { labels: RIDE_CATEGORIES.filter(label => input.labels!.includes(label)) } : existing && existing.category !== input.category ? { labels: null } : {}),
+    ...(input.guestsWelcome !== undefined ? { guestsWelcome: input.guestsWelcome } : {}),
   };
   if (existing) {
     return { data: { ...ctx.data, rides: ctx.data.rides.map((r) => (r.id === existing.id ? { ...r, ...fields } : r)) }, id: existing.id };

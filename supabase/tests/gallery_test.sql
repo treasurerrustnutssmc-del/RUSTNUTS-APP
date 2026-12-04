@@ -107,7 +107,8 @@ begin
   assert pg_temp.up(paul, 'p.jpg') is not null, 'pending can''t upload';
   assert pg_temp.try_as(nell, format($q$insert into storage.objects (bucket_id, name, owner, owner_id) values ('chat-media', %L, %L, %L)$q$,
     'gallery/' || snap || '/sneaky.jpg', nell, nell)) is not null, 'not into someone else''s folder';
-  assert pg_temp.value_as(nell, format($q$select count(*) from storage.objects where bucket_id = 'chat-media' and name = %L$q$, 'gallery/' || snap || '/a.jpg')) = '1', 'members can read gallery files';
+  assert pg_temp.value_as(snap, format($q$select count(*) from storage.objects where bucket_id = 'chat-media' and name = %L$q$, 'gallery/' || snap || '/a.jpg')) = '1', 'owner can read their unfinished upload';
+  assert pg_temp.value_as(nell, format($q$select count(*) from storage.objects where bucket_id = 'chat-media' and name = %L$q$, 'gallery/' || snap || '/a.jpg')) = '0', 'other members cannot read an unfinished upload';
   assert pg_temp.value_as(paul, format($q$select count(*) from storage.objects where bucket_id = 'chat-media' and name = %L$q$, 'gallery/' || snap || '/a.jpg')) = '0', 'pending can''t';
   -- Tidying an unlisted upload works for its owner only (and never errors for other buckets).
   perform pg_temp.up(snap, 'tidy.jpg');

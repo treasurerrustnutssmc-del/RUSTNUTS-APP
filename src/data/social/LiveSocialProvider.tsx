@@ -1,10 +1,19 @@
+import { AlbumExportLocalContent, emptyArchivePublications } from '../albumExportLocalContent';
+import { beginArchiveSession, createArchiveLifetime, ArchiveRefused } from '../archiveRepository';
+import { createLiveArchiveBackend } from '../archiveRepositoryLive';
+import { HistoryUnavailable,type HistoryPhase } from '../strictHistoryRows';
+import { createAlbumExportFiles } from '../albumExportFiles';
 // Live build: the social extras in Supabase. Row-level security and the database's actions decide
 // who reads and does what; the app checks the same rules first only so members get a clear message
 // without a round trip.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { memberProblem } from '../../domain/chat';
+import { newClientRef } from '../../domain/shopCart';
+import { planFromJson, planPageFromJson, planInputJson, planCreateRefusal, PlanCreateRefused, type PlanSubmissions } from './informalPlansApi';
+import { createPlanAuthority, planRpc, planTransport, reportPlanContent, type PlanClient } from './informalPlansLive';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config';
 import {
   archiveProblem,
   mechanicProblem,
@@ -51,7 +60,7 @@ import type { Ride, RideRoute } from '../../domain/types';
 import type { PickedMedia } from '../../domain/chat';
 import { prepareUpload } from '../chat/media';
 import { NotAllowedError, useClub } from '../clubContext';
-import { friendlyError, supabase } from '../supabase';
+import { friendlyError, supabase, accountAuthStorage } from '../supabase';
 import { toFeedItem, uploadName, type FeedJson } from '../chat/liveChat';
 import {
   bragRideWindow,
@@ -75,7 +84,6 @@ import {
   saveListingArgs,
   saveMechanicArgs,
   toBuildUpdates,
-  toHistory,
   toHonours,
   toListings,
   toBirthdays,
@@ -84,7 +92,6 @@ import {
   toVouches,
   type BirthdayRow,
   type BuildUpdateRow,
-  type HistoryRow,
   type HonourRow,
   type ListingRow,
   type MechanicRow,
@@ -102,21 +109,22 @@ import {
   type OtherClubRow,
 } from './liveSocial';
 import { SocialContext, type SocialContextValue } from './socialContext';
-import { reportContentProblem, type ContentReport, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
+import { reportContentProblem, type OpenReportRef, type ReportKind } from '../../domain/reports'; // Member content rules
 import { findReportTarget } from './demoSocialActions';
-
-/** A content report as content_reports() hands it over. */
-interface ContentReportJson {
-  id: string; kind: ReportKind; target_id: string; author_id: string | null; reporter_id: string; reason: string | null;
-  snapshot: string; created_at: string;
-}
-const toContentReport = (r: ContentReportJson): ContentReport => ({
-  id: r.id, kind: r.kind, targetId: r.target_id, authorId: r.author_id ?? '', reporterId: r.reporter_id, reason: r.reason,
-  snapshot: r.snapshot, createdAt: r.created_at, resolvedAt: null, resolvedBy: null, outcome: null,
-});
+import { helpPostFromRow, helpPostPageFromJson, helpPostQueryArgs, helpPostSaveArgs, helpPostStatusArgs } from './helpPostsApi';
+import { reportLendingLive } from '../lending/lendingReports';
+import { lendingTransport } from '../lending/lendingLive';
+import { useLendingHub } from '../lending/LendingHub';
+import { useLostPropertyHub } from '../lostPropertyHub';
+import { reportLostPropertyLive } from '../lostPropertyReports';
+import { myRideJobsTransport } from '../myRideJobsLive';
+import { useChat } from '../chat/chatContext';
+import { useKnowledgeBinding } from '../knowledgeShelf/controller';
 
 // The social tables and actions aren't in the generated types, so they go through an untyped client.
 const db = () => supabase() as unknown as SupabaseClient;
+const planDb = (): PlanClient => ({ auth: db().auth,
+  transport: (token,current) => planTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,current) });
 
 const refuse = (problem: string | null) => {
   if (problem) throw new NotAllowedError(problem);
@@ -135,16 +143,88 @@ async function call(fn: string, args: Record<string, unknown>): Promise<unknown>
   return data;
 }
 
-export function LiveSocialProvider({ children }: { children: React.ReactNode }) {
-  const { me, data: club, today } = useClub();
+export function LiveSocialProvider({ children, submissions }: { children: React.ReactNode; submissions: PlanSubmissions }) {
+  const chat = useChat();
+  const lending = useLendingHub();
+  const lostProperty = useLostPropertyHub();
+  const { me, data: club, today, knowledgeShelfSource } = useClub();
+  const knowledgeShelf = useKnowledgeBinding(knowledgeShelfSource, undefined, JSON.stringify(chat.blocks));
+  const contentReportQueue = () => knowledgeShelf.begin(() => true).readKnowledgeQueue();
   const [ready, setReady] = useState(false);
+  const [helpPostsRevision, setHelpPostsRevision] = useState(0);
+  const [plansRevision, setPlansRevision] = useState(0);
+  const [planAuthority] = useState(() => createPlanAuthority(me?.id ?? null));
+  const planMember = useRef(me);
+  useLayoutEffect(()=>{
+    const old=planMember.current;
+    if(old?.id!==me?.id||old?.approval!==me?.approval||old?.status!==me?.status||old?.chapterId!==me?.chapterId)planAuthority.invalidate();
+    planMember.current=me;
+  },[me,planAuthority]);
+  useEffect(() => {
+    const {data}=db().auth.onAuthStateChange((_event,session)=>{
+      planAuthority.session(session?.user.id??null);
+      if(session?.user.id!==planMember.current?.id)setPlansRevision(v=>v+1);
+    });
+    return()=>{planAuthority.invalidate();data.subscription.unsubscribe();};
+  },[planAuthority]);
+  const planOwner = () => {
+    const id = me?.id;
+    return planAuthority.capture(() => !!id && planMember.current?.id === id && !memberProblem(planMember.current));
+  };
+  const planCall = async (name:string,args:Record<string,unknown>,current=planOwner()) => {
+    const result=await planRpc(planDb(),me?.id??'',current,name,args);
+    if(result.error)throw friendlyError(result.error);return result.data;
+  };
+  const planWrite = async (name: string, args: Record<string, unknown>) => {
+    await planCall(name,args);setPlansRevision(v => v+1);
+  };
   const [birthdays, setBirthdays] = useState<Birthday[]>([]);
   const [skills, setSkillsList] = useState<MemberSkills[]>([]);
   const [mechanics, setMechanics] = useState<Mechanic[]>([]);
   const [vouches, setVouches] = useState<MechanicVouch[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [buildUpdates, setBuildUpdates] = useState<BuildUpdate[]>([]);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const storage=accountAuthStorage(), identity=storage.sessionIdentity;
+  const sessionRevision=useSyncExternalStore(identity.subscribe,identity.revision,identity.revision);
+  const historyKey=JSON.stringify([me?.id,me?.approval,me?.status,sessionRevision,today]);
+  const currentHistoryKey=useRef<string|null>(null);
+  useLayoutEffect(()=>{currentHistoryKey.current=historyKey;return ()=>{currentHistoryKey.current=null;};},[historyKey]);
+  const [historyRequest]=useState(()=>{
+    let active:AbortController|null=null;
+    return {begin(){active?.abort();active=new AbortController();return active.signal;},cancel(){active?.abort();active=null;}};
+  });
+  const [historyState,setHistoryState]=useState<{key:string;phase:HistoryPhase;rows:HistoryEntry[]}>({key:'',phase:'loading',rows:[]});
+  const [archiveLifetime]=useState(createArchiveLifetime);
+  const publications = React.useContext(AlbumExportLocalContent);
+  const snapshot = publications?.archiveSnapshot ?? emptyArchivePublications.archiveSnapshot;
+  const clubArchiveRevision = useSyncExternalStore(publications?.subscribeArchive ?? emptyArchivePublications.subscribeArchive, snapshot, snapshot);
+  const archiveRevision=useSyncExternalStore(archiveLifetime.subscribe,archiveLifetime.snapshot,archiveLifetime.snapshot);
+  const archiveChanged=archiveLifetime.changed;
+  const acceptedHistory=useRef('');
+  const archiveProjection=JSON.stringify([historyKey,club.positions,clubArchiveRevision,chat.albumContentRevision]);
+  useLayoutEffect(()=>{archiveLifetime.publish(archiveProjection);return ()=>archiveLifetime.publish(null);},[archiveLifetime,archiveProjection]);
+  const readHistory=useCallback(async()=>{
+    const ownsKey=()=>currentHistoryKey.current===historyKey && identity.revision()===sessionRevision;
+    if(!ownsKey())return;
+    const signal=historyRequest.begin();
+    const latest=()=>ownsKey()&&!signal.aborted;
+    if(!me || memberProblem(me) || !identity.capture(me.id)()){
+      setHistoryState({key:historyKey,phase:'unavailable',rows:[]});return;
+    }
+    const current=identity.capture(me.id),owned=storage.capture(),sdk=db();
+    const guard=()=>{if(!latest()||!current())throw new ArchiveRefused();owned();};
+    setHistoryState(previous=>({key:historyKey,phase:'loading',rows:previous.key===historyKey?previous.rows:[]}));
+    try{
+      const backend=createLiveArchiveBackend({ownerId:me.id,identity,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,
+        getSession:()=>sdk.auth.getSession(),assertBearer:storage.assertBearer,guard});
+      const rows=await backend.history(today,signal);guard();
+      const signature=JSON.stringify(rows);
+      if(acceptedHistory.current && acceptedHistory.current!==signature)archiveChanged();
+      acceptedHistory.current=signature;setHistoryState({key:historyKey,phase:'ready',rows});
+    }catch(error){if(latest())setHistoryState({key:historyKey,phase:error instanceof HistoryUnavailable||error instanceof ArchiveRefused?'unavailable':'error',rows:[]});}
+  },[archiveChanged,historyKey,historyRequest,identity,me,sessionRevision,setHistoryState,storage,today]);
+  useEffect(()=>{let mounted=true;void Promise.resolve().then(()=>{if(mounted)return readHistory();});return ()=>{mounted=false;historyRequest.cancel();};},[historyRequest,readHistory]);
+  const history=historyState.key===historyKey && historyState.phase==='ready'?historyState.rows:[];
   const [honours, setHonours] = useState<Honour[]>([]);
   const [awards, setAwards] = useState<Award[]>([]);
   const [nominations, setNominations] = useState<Nomination[]>([]);
@@ -172,14 +252,13 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
     }
     // Each table on its own: one that isn't live yet (or a dropped connection) leaves that part
     // empty, not the rest broken.
-    const [b, s, m, v, l, u, hy, ho, aw, no, bv, bt, rr, oc, ci] = await Promise.all([
+    const [b, s, m, v, l, u, ho, aw, no, bv, bt, rr, oc, ci] = await Promise.all([
       db().from('member_birthdays').select('member_id, month, day'),
       db().from('member_skills').select('member_id, skills'),
       db().from('mechanics').select('id, name, suburb, phone, website, speciality, notes, added_by, added_at, archived_at'),
       db().from('mechanic_vouches').select('mechanic_id, member_id, vouched'),
       db().from('listings').select('id, seller_id, kind, title, price_dollars, details, photos, listed_at, sold_at, taken_down_at'),
       db().from('build_updates').select('id, bike_id, author_id, body, photos, posted_at, taken_down_at'),
-      db().from('club_history').select('id, happened_on, precision, title, story, added_by, archived_at'),
       db().from('club_honours').select('id, member_id, name, honour, year, note, added_by, archived_at'),
       db().from('brag_awards').select('id, kind, title, year, nominations_close, voting_close, opened_by, archived_at'),
       db().from('brag_nominations').select('id, award_id, nominated_by, ride_id, title, photo, story, reason, nominated_at, withdrawn_at'),
@@ -197,7 +276,6 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
     if (!v.error) setVouches(toVouches((v.data ?? []) as VouchRow[]));
     if (!l.error) setListings(toListings((l.data ?? []) as ListingRow[]));
     if (!u.error) setBuildUpdates(toBuildUpdates((u.data ?? []) as BuildUpdateRow[]));
-    if (!hy.error) setHistory(toHistory((hy.data ?? []) as HistoryRow[]));
     if (!ho.error) setHonours(toHonours((ho.data ?? []) as HonourRow[]));
     if (!aw.error) {
       const list = toAwards((aw.data ?? []) as AwardRow[]);
@@ -207,7 +285,7 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
       if (window) {
         const rides = await db()
           .from('rides')
-          .select('id, title, starts_at, ends_at, all_day, location, notes, category, cancelled_at')
+          .select('id, title, starts_at, ends_at, all_day, location, notes, category, labels, guests_welcome, cancelled_at')
           .gte('starts_at', window.from)
           .lt('starts_at', window.to);
         if (!rides.error) setBragRides(toBragRides((rides.data ?? []) as BragRideRow[]));
@@ -273,6 +351,40 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
   }, [load]);
 
   const value: SocialContextValue = {
+    knowledgeShelf, contentReportQueue,
+    archive:{revision:archiveRevision,begin(screenGuard){
+      if(!me || memberProblem(me))throw new ArchiveRefused();
+      const captured=archiveLifetime.capture(archiveProjection),owned=storage.capture(),sdk=db();
+      const guard=()=>{screenGuard();captured();owned();};
+      const backend=createLiveArchiveBackend({ownerId:me.id,identity,url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY,
+        getSession:()=>sdk.auth.getSession(),assertBearer:storage.assertBearer,guard});
+      return beginArchiveSession({owner:me.id,today,mode:'live',guard,changed:archiveChanged,photos:chat.beginArchivePhotos(guard),backend,open:createAlbumExportFiles().openBytes});
+    }},
+    historyRead:{phase:historyState.key===historyKey?historyState.phase:'loading',retry:()=>{void readHistory();}},
+    plansRevision,
+    pendingPlan: () => me ? submissions.pending(me.id) : null,
+    loadPlans: async q => planPageFromJson(await planCall('informal_plans_page',{ p_scope:q.scope,p_cursor:q.cursor??null,p_limit:q.limit??30 })),
+    loadPlan: async id => { const p = planFromJson(await planCall('informal_plan',{ p_id:id })); if (p && p.id!==id) throw new Error('That catch-up is unavailable.'); return p; },
+    createPlan: async input => {
+      refuse(memberProblem(me)); const current = planOwner();
+      const result = submissions.submit(me!.id,input,newClientRef,current,async (request,saved) => {
+        const result = await planRpc(planDb(),me!.id,current,'create_informal_plan',{ p_request:request,p_input:planInputJson(saved) });
+        if(result.error){if(result.error.code==='P0001'&&planCreateRefusal(result.error.message))throw new PlanCreateRefused(result.error.message);throw friendlyError(result.error);}
+        const id=result.data;
+        if (typeof id!=='string') throw new Error('The catch-up could not be confirmed. Try again.'); return id;
+      });
+      setPlansRevision(v=>v+1);
+      try { return await result; } finally { if (current()) setPlansRevision(v=>v+1); }
+    },
+    editPlan: (id,revision,input) => planWrite('edit_informal_plan',{p_id:id,p_revision:revision,p_input:planInputJson(input)}),
+    answerPlan: (id,revision,answer) => planWrite('answer_informal_plan',{p_id:id,p_revision:revision,p_answer:answer}),
+    cancelPlan: (id,revision) => planWrite('cancel_informal_plan',{p_id:id,p_revision:revision}),
+    helpPostsRevision,
+    loadHelpPosts: async (query) => helpPostPageFromJson(await call('help_posts_page', helpPostQueryArgs(query))),
+    loadHelpPost: async (id) => helpPostFromRow(await call('help_post', { p_id: id })),
+    saveHelpPost: async (input) => { const id = (await call('save_help_post', helpPostSaveArgs(input))) as string; setHelpPostsRevision(v => v + 1); return id; },
+    setHelpPostStatus: async (id, action, expiresOn, chapterId) => { await call('set_help_post_status', helpPostStatusArgs(id, action, expiresOn, chapterId)); setHelpPostsRevision(v => v + 1); },
+    takeDownHelpPost: async (id) => { await call('take_down_help_post', { p_id: id }); setHelpPostsRevision(v => v + 1); },
     ready,
     birthdays,
     setBirthday: async (month, day) => {
@@ -362,13 +474,13 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
     saveHistoryEntry: async (input) => {
       refuse(historyProblem(me, input, history, club.positions, today));
       const id = (await call('save_history_entry', saveHistoryArgs(input))) as string;
-      await load().catch(() => undefined);
+      if(currentHistoryKey.current===historyKey && identity.revision()===sessionRevision){archiveChanged();await readHistory();}
       return id;
     },
     archiveHistoryEntry: async (id) => {
       refuse(archiveEntryProblem(me, id, history, club.positions));
       await call('archive_history_entry', { p_id: id });
-      await load().catch(() => undefined);
+      if(currentHistoryKey.current===historyKey && identity.revision()===sessionRevision){archiveChanged();await readHistory();}
     },
     saveHonour: async (input) => {
       refuse(honourProblem(me, input, honours, club.members, club.positions, today));
@@ -461,21 +573,60 @@ export function LiveSocialProvider({ children }: { children: React.ReactNode }) 
       await load().catch(() => undefined);
     },
     // Member content rules
-    myOpenReports,
+    myOpenReports: [...myOpenReports.filter(r => r.kind !== 'gallery_media'),
+      ...chat.reportedGalleryIds.map(targetId => ({ kind: 'gallery_media' as const, targetId }))],
     reportContent: async (kind, targetId, reason) => {
-      refuse(reportContentProblem(me, kind, findReportTarget(kind, targetId, { listings, buildUpdates, nominations, mechanics }, club), reason));
+      if(kind==='lending_item') {
+        refuse(memberProblem(me));const current=planOwner();
+        const guard=()=>{if(!current())throw new Error('Your account changed. Open Borrow gear again.');};
+        await reportLendingLive({auth:db().auth,transport:(token,g)=>lendingTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,g)},me!,guard,targetId,reason);guard();
+        setMyOpenReports(prior=>prior.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?prior:[...prior,{kind:'lending_item',targetId}]);lending.changed();
+        // The report is confirmed. A queue refresh failure cannot undo the local hide or present submission as failed.
+        try {
+          const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];guard();
+          const fresh=mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id}));
+          setMyOpenReports(fresh.some(r=>r.kind==='lending_item'&&r.targetId===targetId)?fresh:[...fresh,{kind:'lending_item',targetId}]);
+        }catch{/* Keep the confirmed target hidden until a later successful refresh. */}
+        return;
+      }
+      if(kind==='lost_property') {
+        refuse(memberProblem(me));const current=planOwner();
+        const guard=()=>{if(!current())throw new Error('Your account changed. Reopen Lost property.');};
+        await reportLostPropertyLive({auth:db().auth,transport:(token,valid)=>myRideJobsTransport(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,token,valid)},me!,current,targetId,reason);guard();
+        setMyOpenReports(prior=>prior.some(r=>r.kind==='lost_property'&&r.targetId===targetId)?prior:[...prior,{kind:'lost_property',targetId}]);lostProperty.changed();
+        // Confirmation already hides this notice; an optional queue refresh cannot undo it.
+        try {
+          const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];guard();
+          const fresh=mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id}));
+          setMyOpenReports(fresh.some(r=>r.kind==='lost_property'&&r.targetId===targetId)?fresh:[...fresh,{kind:'lost_property',targetId}]);
+        }catch{/* Keep the confirmed hide until a later successful refresh. */}
+        return;
+      }
+      if(kind==='informal_plan'){
+        refuse(memberProblem(me));const current=planOwner();
+        await reportPlanContent(planDb(),me!,current,targetId,reason);
+        const mine=((await planCall('my_open_reports',{},current))??[]) as {kind:string;target_id:string}[];
+        if(current())setMyOpenReports(mine.filter(r=>r.kind!=='message').map(r=>({kind:r.kind as ReportKind,targetId:r.target_id})));
+        return;
+      }
+      const helpPost = kind === 'help_post' ? helpPostFromRow(await call('help_post', { p_id: targetId })) : null;
+      refuse(reportContentProblem(me, kind, findReportTarget(kind, targetId, { listings, buildUpdates, nominations, mechanics, helpPosts: helpPost ? [helpPost] : [] }, club), reason));
       await call('report_content', { p_kind: kind, p_target: targetId, p_reason: reason });
       await loadMyReports();
     },
-    contentReports: async () => {
-      if (!approved) return [];
-      return (((await call('content_reports', {})) ?? []) as ContentReportJson[]).map(toContentReport);
-    },
+    contentReports: async () => (await contentReportQueue()).ordinary,
     resolveContentReport: async (id, remove) => {
-      await call('resolve_content_report', { p_report: id, p_remove: remove });
+      const current=planOwner();await planCall('resolve_content_report', { p_report: id, p_remove: remove },current);
+      if(!current())throw new Error('Your account changed. Open the reports again.');
+      lending.changed();
+      lostProperty.changed();
+      chat.invalidateGallery();
+      await chat.refresh();
+      setHelpPostsRevision(v => v + 1);
+      setPlansRevision(v => v + 1);
       await load();
     },
-    refresh: load,
+    refresh: async()=>{await Promise.all([load(),readHistory()]);},
   };
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }

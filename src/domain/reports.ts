@@ -9,15 +9,20 @@ import { charCount, MAX_REASON } from './chat';
 import { isAnyBoard } from './social/help';
 import type { Member, Position } from './types';
 
-export const REPORT_KINDS = ['listing', 'build_update', 'nomination', 'mechanic', 'profile'] as const;
+export const REPORT_KINDS = ['listing', 'build_update', 'nomination', 'mechanic', 'profile', 'help_post', 'informal_plan', 'lending_item', 'gallery_media', 'lost_property'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_KIND_LABEL: Record<ReportKind, string> = {
+  gallery_media: 'Gallery photo or video',
+  lost_property: 'Lost-property notice',
+  lending_item: 'Lending item',
   listing: 'Listing',
   build_update: 'Build update',
   nomination: 'Nomination',
   mechanic: 'Workshop',
   profile: 'Profile',
+  help_post: 'Help post',
+  informal_plan: 'Catch-up',
 };
 
 /** The thing being reported, as far as the rules care: who posted it and whether it's still up. */
@@ -35,7 +40,7 @@ export interface ContentReport {
   id: string;
   kind: ReportKind;
   targetId: string;
-  authorId: string;
+  authorId: string | null;
   reporterId: string;
   reason: string | null;
   snapshot: string;
@@ -44,6 +49,8 @@ export interface ContentReport {
   resolvedBy: string | null;
   outcome: 'removed' | 'dismissed' | null;
 }
+
+export type BoardReportRow = ContentReport | import('./knowledgeShelf').KnowledgeReportSummary;
 
 /** Something the member has reported that the board hasn't dealt with yet (hidden from them). */
 export interface OpenReportRef {
@@ -60,6 +67,11 @@ export const NOT_MEMBER_BOARD = 'Only that member’s chapter board can do that.
 export const REASON_TOO_LONG = 'Keep the reason under 500 characters.';
 
 const MISSING: Record<ReportKind, string> = {
+  lost_property: 'This lost-property notice is unavailable.',
+  gallery_media: 'That photo or video is unavailable.',
+  lending_item: 'This item or loan is unavailable.',
+  informal_plan: 'That catch-up is unavailable.',
+  help_post: 'That post is no longer available.',
   listing: 'No such listing.',
   build_update: 'No such update.',
   nomination: 'No such nomination.',
@@ -67,6 +79,11 @@ const MISSING: Record<ReportKind, string> = {
   profile: 'That member no longer exists.',
 };
 const GONE: Record<ReportKind, string> = {
+  lost_property: 'This lost-property notice is unavailable.',
+  gallery_media: 'That photo or video is unavailable.',
+  lending_item: 'This item or loan is unavailable.',
+  informal_plan: 'That catch-up is unavailable.',
+  help_post: 'That post has been taken down.',
   listing: 'That listing has been taken down.',
   build_update: 'That update has been taken down.',
   nomination: 'That nomination has been withdrawn.',
@@ -74,6 +91,11 @@ const GONE: Record<ReportKind, string> = {
   profile: 'They’re not an approved member.',
 };
 const OWN: Record<ReportKind, string> = {
+  lost_property: 'You cannot report your own notice.',
+  gallery_media: 'Use Take down for your own photo or video.',
+  lending_item: 'You cannot report your own item.',
+  informal_plan: 'You can’t report your own catch-up.',
+  help_post: 'You can’t report your own post.',
   listing: 'You can’t report your own listing.',
   build_update: 'You can’t report your own update.',
   nomination: 'You can’t report your own nomination.',
@@ -98,6 +120,7 @@ function approvedProblem(me: Member | null): string | null {
 export function reportContentProblem(me: Member | null, kind: string, target: ReportTarget | undefined, reason: string): string | null {
   const notIn = approvedProblem(me);
   if (notIn || !me) return notIn;
+  if (kind === 'gallery_media') return 'Use Request removal for a gallery photo or video.';
   if (!(REPORT_KINDS as readonly string[]).includes(kind)) return BAD_REPORT_KIND;
   const k = kind as ReportKind;
   if (!target) return MISSING[k];
