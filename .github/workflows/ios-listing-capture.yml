@@ -87,7 +87,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Open the Rides tab and capture native pixels
+      - name: Open the public Charity Rides screen and capture native pixels
         run: |
           set -euo pipefail
           app=$(find "$RUNNER_TEMP/rustnuts-ios" -maxdepth 3 -name '*.app' -print -quit)
@@ -102,36 +102,15 @@ jobs:
           - launchApp
           - extendedWaitUntil:
               visible:
-                text: 'View as Member:.*'
+                text: '(?i)^charity rides & events$'
               timeout: 30000
           - tapOn:
-              text: 'View as Member:.*'
+              text: '(?i)^charity rides & events$'
               retryTapIfNoChange: true
-          - runFlow:
-              when:
-                visible: 'Chat and posting rules'
-              commands:
-                - scrollUntilVisible:
-                    element:
-                      text: '^I agree$'
-                    direction: DOWN
-                    speed: 75
-                    timeout: 40000
-                - tapOn:
-                    text: '^I agree$'
-                    retryTapIfNoChange: true
-                - extendedWaitUntil:
-                    notVisible: 'Chat and posting rules'
-                    timeout: 20000
-          - runFlow:
-              when:
-                visible: 'Later.*Remind me tomorrow.*'
-              commands:
-                - tapOn: 'Later.*Remind me tomorrow.*'
-          - tapOn:
-              text: '^Rides$'
-              retryTapIfNoChange: true
-          - assertVisible: 'Show rides by colour|Route library|^Rides$'
+          - extendedWaitUntil:
+              visible:
+                text: '(?i).*come along for a good cause.*'
+              timeout: 30000
           FLOW
           mkdir -p screenshots
           if ! maestro --device "$CAPTURE_DEVICE" test "$RUNNER_TEMP/rustnuts-rides.yaml"; then
