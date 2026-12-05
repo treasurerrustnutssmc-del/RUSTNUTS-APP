@@ -1,0 +1,98 @@
+name: Capture Rustnuts iPhone demo for App Store
+
+on:
+  push:
+    branches: [codex/ios-build-10-screenshot]
+    paths: [.github/workflows/ios-listing-capture.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      EXPO_PUBLIC_FORCE_DEMO: "1"
+      EXPO_NO_TELEMETRY: "1"
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm the checkout matches the build 10 source
+        run: |
+          git fetch --depth=1 origin c17b7abd5b7bc4ce8c6facc2f633383aa625fa99
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/ios-listing-capture.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Start a medium Dynamic Island iPhone simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | jq -r '
+            [.devices[][] | select(.isAvailable and (.name | test("^iPhone (17|16)( Pro)?$|^iPhone (18|15|14) Pro$")))] |
+            sort_by(.name) | last | .udid // empty')
+          if [ -z "$device" ]; then
+            xcrun simctl list devices available
+            echo "::error::No simulator matching the App Store screenshot slot is installed"
+            exit 1
+          fi
+          echo "CAPTURE_DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+      - name: Compile the native demo app
+        run: |
+          set -euo pipefail
+          npm ci
+          npx expo run:ios --configuration Release --device generic --no-bundler --output "$RUNNER_TEMP/rustnuts-ios"
+      - name: Open the Rides tab and capture native pixels
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/rustnuts-ios" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          xcrun simctl bootstatus "$CAPTURE_DEVICE" -b
+          xcrun simctl install "$CAPTURE_DEVICE" "$app"
+          xcrun simctl status_bar "$CAPTURE_DEVICE" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          brew install mobile-dev-inc/tap/maestro
+          cat > "$RUNNER_TEMP/rustnuts-rides.yaml" <<'FLOW'
+          appId: au.com.rustnutssmc.app
+          ---
+          - launchApp
+          - extendedWaitUntil:
+              visible:
+                text: 'View as Member:.*'
+              timeout: 30000
+          - tapOn:
+              text: 'View as Member:.*'
+              retryTapIfNoChange: true
+          - runFlow:
+              when:
+                visible: 'Later.*Remind me tomorrow.*'
+              commands:
+                - tapOn: 'Later.*Remind me tomorrow.*'
+          - tapOn:
+              text: '^Rides$'
+              retryTapIfNoChange: true
+          - assertVisible: 'Show rides by colour|Route library|^Rides$'
+          FLOW
+          maestro --device "$CAPTURE_DEVICE" test "$RUNNER_TEMP/rustnuts-rides.yaml"
+          mkdir -p screenshots
+          xcrun simctl io "$CAPTURE_DEVICE" screenshot screenshots/Rustnuts-Rides-iPhone.png
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+
+          png = Path('screenshots/Rustnuts-Rides-iPhone.png').read_bytes()
+          assert png[:8] == b'\x89PNG\r\n\x1a\n', 'Screenshot is not a PNG'
+          size = struct.unpack('>II', png[16:24])
+          print(f'Native screenshot dimensions: {size[0]} × {size[1]}')
+          assert size in {(1179, 2556), (1206, 2622)}, size
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustnuts-build-10-iphone-rides
+          path: screenshots/Rustnuts-Rides-iPhone.png
+          if-no-files-found: error
+          retention-days: 3
