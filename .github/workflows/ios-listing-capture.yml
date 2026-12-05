@@ -80,7 +80,10 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CAPTURE_ARCHIVE_URL"
-          curl --fail --silent --show-error --location "$CAPTURE_ARCHIVE_URL" --output "$RUNNER_TEMP/rustnuts-ios.tar.gz"
+          curl --fail --silent --show-error --location \
+            --retry 3 --retry-all-errors --retry-delay 3 --retry-max-time 600 \
+            --connect-timeout 25 --max-time 360 \
+            "$CAPTURE_ARCHIVE_URL" --output "$RUNNER_TEMP/rustnuts-ios.tar.gz"
           mkdir "$RUNNER_TEMP/rustnuts-ios"
           tar -xzf "$RUNNER_TEMP/rustnuts-ios.tar.gz" -C "$RUNNER_TEMP/rustnuts-ios"
       - uses: actions/setup-java@v4
