@@ -107,7 +107,7 @@ export function BoardFilesRow({ last }: { last?: boolean }) {
   );
 }
 
-export function BoardFilesScreen({ navigation }: RootScreen<'BoardFiles'>) {
+export function BoardFilesScreen({ navigation, route }: RootScreen<'BoardFiles'>) {
   const { me, data, level, isDemo, refresh } = useClub();
   const practice = React.useContext(OfficerPracticeContext);
   const entryIsCurrent = useCurrentBoardEntry(navigation, 'ordinary');
@@ -123,7 +123,8 @@ export function BoardFilesScreen({ navigation }: RootScreen<'BoardFiles'>) {
       </Screen>
     );
   }
-  const folders = boardFolders(me, data);
+  const role = route.params?.guideRole;
+  const folders = boardFolders(me, data).filter(folder => !role || folder.role === role);
   const sections = [...new Set(folders.map((f) => f.section))];
   return (
     <Screen onRefresh={isDemo ? undefined : refresh}>

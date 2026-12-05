@@ -152,16 +152,17 @@ function DeviceEventPasses({ open }: { open: (rideId: string) => void }) {
 type CharityHomePreference = { startsHere: boolean; onChangeHome: (enabled: boolean) => Promise<void> };
 
 export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestCharity'>) {
-  return <GuestCharityContent rideId={route.params?.rideId} navigation={navigation} />;
+  return <GuestCharityContent rideId={route.params?.rideId} guideIntent={route.params?.guideIntent} navigation={navigation} />;
 }
 
 export function CharityRiderScreen({ navigation, startsHere, onChangeHome }: RootScreen<'CharityRider'> & CharityHomePreference) {
   return <GuestCharityContent navigation={navigation} homePreference={{ startsHere, onChangeHome }} />;
 }
 
-function GuestCharityContent({ navigation, rideId, homePreference }: {
+function GuestCharityContent({ navigation, rideId, guideIntent, homePreference }: {
   navigation: Pick<RootScreen<'GuestCharity'>['navigation'], 'navigate' | 'push'>;
   rideId?: string;
+  guideIntent?: 'booking' | 'pass' | 'declaration';
   homePreference?: CharityHomePreference;
 }) {
   const { events, error, retry } = useGuestEvents(rideId);
@@ -218,6 +219,9 @@ function GuestCharityContent({ navigation, rideId, homePreference }: {
     <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}{guide}</Screen>;
   return <Screen onRefresh={retry}>
     <H2>Charity rides & events</H2>
+    {guideIntent ? <Body strong>{guideIntent === 'pass' ? 'Choose your event to open your own pass.' :
+      guideIntent === 'declaration' ? 'Choose your event to open its declaration when sign-in is available.' :
+      'Choose the event you want to book.'}</Body> : null}
     <Body>{homePreference
       ? 'Book a bike or offer to help at an upcoming charity ride. Approved meet-ups appear in your event pass.'
       : 'Come along for a good cause. Browse the day, book your bike or offer to help — no club account needed.'}</Body>
@@ -225,7 +229,11 @@ function GuestCharityContent({ navigation, rideId, homePreference }: {
     {recovery}
     {events.length ? <Card>{events.map((event, index) => <ListRow key={event.rideId} lines="all" last={index === events.length - 1}
       title={event.title} subtitle={[event.cause, guestEventWhen(event), event.location, eventStatus(event)].filter(Boolean).join('\n')}
-      onPress={() => navigation.push('GuestCharity', { rideId: event.rideId })} />)}</Card>
+      onPress={() => {
+        if (guideIntent === 'pass') navigation.navigate('GuestEventPass', { rideId: event.rideId });
+        else if (guideIntent === 'declaration' && event.declarationAvailable) navigation.navigate('RideParticipation', { rideId: event.rideId });
+        else navigation.push('GuestCharity', { rideId: event.rideId });
+      }} />)}</Card>
       : <Notice title="No upcoming public events">There are no charity events published for guests at the moment. Check back soon or contact the club.</Notice>}
     <Button label="Refresh events" kind="quiet" icon="refresh" onPress={retry} />
     {homeActions}

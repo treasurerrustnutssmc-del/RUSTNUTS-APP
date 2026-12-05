@@ -10,7 +10,7 @@ import { HeaderBackButton, HeaderTitle } from '@react-navigation/elements';
 import { createNavigationContainerRef, DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usageNewVisit, usageScreenChanged, usageScreenReader, useUsageSender } from '../data/usage';
 import { startsNewVisit } from '../domain/appUsage';
@@ -69,7 +69,6 @@ import { GuestEventPassScreen } from '../screens/guestEventPass';
 import { GuestMeetupReviewScreen } from '../screens/guestMeetupReview';
 import { ParticipationDeskScreen } from '../screens/participationDesk';
 import { RideIncidentsScreen } from '../screens/rideIncidents';
-import { participationRideFromUrl } from '../domain/participationLinks';
 import { CharityScreen, EditCharityScreen } from '../screens/charity'; // Charity ride sign-ups
 import { EditRideScreen, RideLegsScreen } from '../screens/editRide'; // Rides made in the app, and rides ridden in legs
 import { PastRidesScreen } from '../screens/repeatRide';
@@ -138,6 +137,8 @@ import { PrivacyPolicyScreen } from '../screens/privacy'; // Privacy policy
 import { RideCalendarScreen } from '../screens/rideCalendar'; // Rides in my calendar
 import { PostingRulesScreen } from '../screens/postingRules'; // Chat and posting rules
 import { FeedbackScreen } from '../screens/feedback'; // Feedback and issues
+import { HandbookOpenScreen } from '../screens/handbookOpen';
+import type { useAppEntryLinks } from './useAppEntryLinks';
 import { CharityGuideScreen, CharityGuideTopicScreen, MemberHandbookScreen, MemberHandbookTopicScreen } from '../screens/tapHandbook';
 import { ClubWordsScreen } from '../screens/clubWords'; // Club words
 import { useToastScreenChange } from '../ui/Toast';
@@ -379,7 +380,7 @@ function AlbumSlideshowRoute({ route, navigation }: RootScreen<'AlbumSlideshow'>
   return <AlbumSlideshowScreen rideId={route.params.rideId} onBack={() => navigation.goBack()} />;
 }
 
-export function RootNavigator() {
+export function RootNavigator({ entryLinks }: { entryLinks: ReturnType<typeof useAppEntryLinks> }) {
   const { level, me, authEmail, loading, needsApplication, loadError, isDemo } = useClub();
   const canChooseCharityHome = canUseCharityRiderHome({
     level, signedIn: !!(me || authEmail), loading, needsApplication, hasLoadError: !!loadError,
@@ -400,23 +401,22 @@ export function RootNavigator() {
   }, [canChooseCharityHome, isDemo]);
 
   const stackKey = loadError ? 'load-error' : me?.id ?? (needsApplication ? 'applying' : 'signed-out');
-  const pendingGuestRide = useRef<string | null>(null);
-  const openGuest = useCallback((url: string | null | undefined) => {
-    const rideId = url && participationRideFromUrl(url);
-    if (!rideId) return;
-    if (navigationRef.isReady()) navigationRef.navigate('GuestCharity', { rideId });
-    else pendingGuestRide.current = rideId;
-  }, []);
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      openGuest(globalThis.location?.href);
-      return;
+  const { pendingRef, afterSignInRef, revision } = entryLinks;
+  const openPending = useCallback(() => {
+    if (!navigationRef.isReady() || loading) return;
+    const intent = pendingRef.current;
+    if (intent) {
+      pendingRef.current = null;
+      if ('rideId' in intent) navigationRef.navigate('GuestCharity', intent);
+      else navigationRef.navigate('HandbookOpen', intent);
+    } else if (afterSignInRef.current && level !== 'public' && !needsApplication && !loadError) {
+      if (level !== 'pending' && level !== 'family' && needsPostingRules(me)) return;
+      const key = afterSignInRef.current;
+      afterSignInRef.current = null;
+      navigationRef.navigate('HandbookOpen', { key });
     }
-    let active = true;
-    Linking.getInitialURL().then(url => { if (active) openGuest(url); }).catch(() => {});
-    const listener = Linking.addEventListener('url', ({ url }) => openGuest(url));
-    return () => { active = false; listener.remove(); };
-  }, [openGuest]);
+  }, [afterSignInRef, pendingRef, level, loading, needsApplication, loadError, me]);
+  useEffect(() => { openPending(); }, [revision, openPending]);
   const toastScreenChange = useToastScreenChange();
   useUsageSender();
   // App usage: signing in carries the visit on; a sign-out or someone else starts a new one, so two
@@ -438,14 +438,12 @@ export function RootNavigator() {
       theme={navTheme}
       onReady={() => {
         usageScreenChanged(navigationRef.getRootState());
-        if (pendingGuestRide.current) {
-          navigationRef.navigate('GuestCharity', { rideId: pendingGuestRide.current });
-          pendingGuestRide.current = null;
-        }
+        openPending();
       }}
       onStateChange={(state) => {
         // Toasts clear when you move on, and sit lower on a stack screen (no tab bar).
         const focused = state?.routes[state.index ?? 0];
+        if (level === 'public' && !loading && focused?.name !== 'SignIn' && focused?.name !== 'HandbookOpen') afterSignInRef.current = null;
         toastScreenChange(focused?.name === 'Tabs');
         // App usage counts: which screen is showing (nothing about who).
         usageScreenChanged(state);
@@ -853,6 +851,12 @@ export function RootNavigator() {
             <Stack.Screen name="MediaViewer" component={MediaViewerScreen} options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
           </>
         )}
+        <Stack.Screen name="HandbookOpen" options={{ title: 'Open in Rustnuts' }}>
+          {props => <HandbookOpenScreen {...props} signIn={key => {
+            afterSignInRef.current = key;
+            props.navigation.replace('SignIn');
+          }} />}
+        </Stack.Screen>
         <Stack.Screen name="GuestCharity" component={GuestCharityScreen} options={{ title: 'Charity rides' }} />
         <Stack.Screen name="CharityGuide" component={CharityGuideScreen} options={{ title: 'Charity ride guide' }} />
         <Stack.Screen name="CharityGuideTopic" component={CharityGuideTopicScreen} options={{ title: 'Charity ride guide' }} />

@@ -24,6 +24,7 @@ import { GuestEventPassProvider } from './src/data/GuestEventPassProvider';
 import { SocialProvider } from './src/data/social/SocialProvider';
 // Lane E: ride comms
 import { RideVoiceProvider } from './src/data/rideVoice';
+import { useAppEntryLinks } from './src/navigation/useAppEntryLinks';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { colors } from './src/theme';
 import { DemoBar } from './src/ui/DemoBar';
@@ -41,6 +42,7 @@ import { useAppFonts } from './src/useAppFonts';
 import { DeviceCleanupNotice, useDeviceCleanupPending } from './src/ui/DeviceCleanupNotice';
 
 function Shell() {
+  const entryLinks = useAppEntryLinks();
   const { isDemo, loading, refreshError, level, needsApplication, loadError, me } = useClub();
   const insets = useSafeAreaInsets();
   const cleanupPending=useDeviceCleanupPending();
@@ -69,7 +71,7 @@ function Shell() {
         {updateReady ? <UpdateReadyStrip padTop={!refreshError && !cleanupPending && !share} /> : null}
         <SafeAreaInsetsContext.Provider value={refreshError || cleanupPending || share || updateReady ? { ...insets, top: 0 } : insets}>
           <View style={{ flex: 1 }}>
-            <RootNavigator />
+            <RootNavigator entryLinks={entryLinks} />
           </View>
         </SafeAreaInsetsContext.Provider>
       </View>
@@ -83,7 +85,7 @@ function Shell() {
       {updateReady ? <UpdateReadyStrip padTop={false} /> : null}
       <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
         <View style={{ flex: 1 }}>
-          <RootNavigator />
+          <RootNavigator entryLinks={entryLinks} />
         </View>
       </SafeAreaInsetsContext.Provider>
     </View>

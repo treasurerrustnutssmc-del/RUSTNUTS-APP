@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import type { RootScreen } from '../navigation/types';
 import { findHandbookTopics, handbookSections, handbookTopics, type HandbookAudience } from '../domain/tapHandbook';
+import { handbookLinkForPage } from '../domain/handbookLinks';
 import { handbookImages } from '../handbook/images';
-import { Body, Button, Card, Field, H2, ListRow, Screen, SectionTitle, Small } from '../ui/primitives';
+import { Body, Button, Card, Field, H2, ListRow, Screen, SectionTitle, Skull, Small } from '../ui/primitives';
 
 function Contents({ audience, eventTitle, open, close }: {
   audience: HandbookAudience; eventTitle?: string; open: (page: number) => void; close: () => void;
@@ -30,18 +31,23 @@ function Contents({ audience, eventTitle, open, close }: {
   </Screen>;
 }
 
-function Topic({ audience, page, next, back }: {
-  audience: HandbookAudience; page: number; next: (page: number) => void; back: () => void;
+function Topic({ audience, page, next, back, openApp }: {
+  audience: HandbookAudience; page: number; next: (page: number) => void; back: () => void; openApp: (key: string) => void;
 }) {
   const topics = handbookTopics(audience);
   const index = topics.findIndex(topic => topic.page === page);
   const topic = topics[index];
   if (!topic) return <Screen><Body>This topic is unavailable in this guide.</Body><Button label="Back to topics" onPress={back} /></Screen>;
+  const appLink = handbookLinkForPage(page);
   const chooseSigner = page === 9;
   const finishedSigning = page === 12 || page === 15 || page === 19;
   const following = finishedSigning ? topics.find(item => item.page === 20) : topics[index + 1];
   return <Screen scrollToTopKey={page}>
     <H2>{topic.title}</H2><Body>{topic.intro}</Body>
+    {appLink ? <Pressable accessibilityRole="button" accessibilityLabel={'Open in app: ' + appLink.label}
+      onPress={() => openApp(appLink.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}>
+      <Skull size={25} /><Body strong>{'Open in app · ' + appLink.label}</Body>
+    </Pressable> : null}
     {topic.figures.map(figure => <React.Fragment key={figure.id}>
       <SectionTitle title={figure.caption} />
       <View style={{ width: '100%', maxWidth: 540, alignSelf: 'center', aspectRatio: figure.aspect }}>
@@ -68,12 +74,12 @@ export function MemberHandbookScreen({ navigation }: RootScreen<'MemberHandbook'
   return <Contents audience="member" close={() => navigation.goBack()} open={page => navigation.navigate('MemberHandbookTopic', { page })} />;
 }
 export function MemberHandbookTopicScreen({ navigation, route }: RootScreen<'MemberHandbookTopic'>) {
-  return <Topic audience="member" page={route.params.page} back={() => navigation.goBack()} next={page => navigation.replace('MemberHandbookTopic', { page })} />;
+  return <Topic audience="member" page={route.params.page} back={() => navigation.goBack()} openApp={key => navigation.navigate('HandbookOpen', { key })} next={page => navigation.replace('MemberHandbookTopic', { page })} />;
 }
 export function CharityGuideScreen({ navigation, route }: RootScreen<'CharityGuide'>) {
   return <Contents audience="charity" close={() => navigation.goBack()} eventTitle={route.params?.eventTitle} open={page => navigation.navigate('CharityGuideTopic', { page })} />;
 }
 export function CharityGuideTopicScreen({ navigation, route }: RootScreen<'CharityGuideTopic'>) {
-  return <Topic audience="charity" page={route.params.page} back={() => navigation.goBack()} next={page => navigation.replace('CharityGuideTopic', { page })} />;
+  return <Topic audience="charity" page={route.params.page} back={() => navigation.goBack()} openApp={key => navigation.navigate('HandbookOpen', { key })} next={page => navigation.replace('CharityGuideTopic', { page })} />;
 }
 

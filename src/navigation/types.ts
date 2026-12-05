@@ -101,7 +101,8 @@ export type RootParams = {
   // Charity ride sign-ups
   Charity: { rideId: string };
   CharityRider: undefined;
-  GuestCharity: { rideId?: string } | undefined;
+  HandbookOpen: { key: string };
+  GuestCharity: { rideId?: string; guideIntent?: 'booking' | 'pass' | 'declaration' } | undefined;
   GuestEventPass: { rideId: string };
   GuestMeetupReview: { rideId: string };
   RideParticipation: { rideId: string };
@@ -262,7 +263,7 @@ export type RootParams = {
   AuditReport: { reportId?: string } | undefined;
   // Stage 5C: document library. `version` opens that version instead of the one in force.
   Documents: undefined;
-  BoardFiles: undefined;
+  BoardFiles: { guideRole?: PositionRole } | undefined;
   BoardFolder: { chapterId: string | null; role: PositionRole | null };
   OfficerContinuity: BoardFolderRef;
   OfficerPractice: undefined;
