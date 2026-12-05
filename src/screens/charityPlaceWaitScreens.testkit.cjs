@@ -6,7 +6,7 @@ const React = req('react');
 const { createRoot } = req('react-dom/client');
 const { flushSync } = req('react-dom');
 const el = React.createElement;
-const win = { HTMLIFrameElement: class {} };
+const win = Object.assign(new EventTarget(), { HTMLIFrameElement: class {} });
 const doc = Object.assign(new EventTarget(), { nodeType: 9, defaultView: win, activeElement: null });
 const container = () => Object.assign(new EventTarget(), { ownerDocument: doc, nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml' });
 Object.assign(doc, { documentElement: container() });
@@ -108,7 +108,7 @@ function ScreenBoundary({ children, onRefresh }) {
 }
 const ui = { Screen: ScreenBoundary, Stack: wrap, Row: wrap, Card: wrap, Notice: edge('Notice'),
   ...Object.fromEntries(['Avatar', 'Ionicons', 'IconBadge', 'Chip', 'SectionTitle', 'Label', 'ListRow', 'H2', 'Body', 'Small', 'Button', 'Field', 'Choices', 'Toggle', 'ConfirmButton'].map(k => [k, edge(k)])) };
-const appListeners = { change: new Set(), blur: new Set(), focus: new Set() };
+const appListeners = { change: new Set() };
 const AppState = { currentState: 'active', addEventListener: (name, fn) => {
   appListeners[name].add(fn); return { remove: () => appListeners[name].delete(fn) };
 } };
