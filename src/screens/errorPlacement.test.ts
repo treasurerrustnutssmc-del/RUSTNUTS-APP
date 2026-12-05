@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const read = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, f), 'utf8');
+const read = (f: string) => fs.readFileSync(path.resolve(import.meta.dirname, f), 'utf8').replace(/\r\n/g, '\n');
 
 test('the profile, bike and contact forms show a save error directly under the leave prompt, and scroll to it', () => {
   const me = read('me.tsx');

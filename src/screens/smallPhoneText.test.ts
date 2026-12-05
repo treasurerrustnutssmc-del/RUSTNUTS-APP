@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, file), 'utf8');
+const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dirname, file), 'utf8').replace(/\r\n/g, '\n');
 
 /** One top-level function or component: from `signature` to the first `}` alone on its line. */
 function block(source: string, signature: string): string {
