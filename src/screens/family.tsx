@@ -247,6 +247,8 @@ export function FamilyMeScreen({ navigation }: TabScreen<'Me'>) {
       <ClubLinksSection />
       {/* Sponsors: anyone with the app sees them */}
       <SponsorsSection />
+      <SectionTitle title="Help" />
+      <Button label="App handbook" kind="secondary" icon="book-outline" onPress={() => navigation.navigate('MemberHandbook')} />
       <FeedbackRow />
 
       <SectionTitle title="Privacy" />

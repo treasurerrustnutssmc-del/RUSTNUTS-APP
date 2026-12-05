@@ -306,6 +306,12 @@ export function MeScreen({ navigation }: TabScreen<'Me'>) {
                 <Card style={{ padding: 0, gap: 0 }}>
                   <ListRow
                     left={<IconBadge icon="book-outline" />}
+                    title="App handbook"
+                    subtitle="Find where to tap with numbered screenshots"
+                    onPress={() => navigation.navigate('MemberHandbook')}
+                  />
+                  <ListRow
+                    left={<IconBadge icon="book-outline" />}
                     title="Club words"
                     subtitle="What FNG, Nomad, Big 4 and the short role names mean"
                     onPress={() => navigation.navigate('ClubWords')}

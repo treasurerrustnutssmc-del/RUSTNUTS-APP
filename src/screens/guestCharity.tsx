@@ -195,12 +195,15 @@ function GuestCharityContent({ navigation, rideId, homePreference }: {
   const recovery = pendingIds.map((id, index) => <Button key={id}
     label={pendingIds.length === 1 ? 'Check a previous sign-in on this device' : 'Check previous sign-in ' + (index + 1)}
     kind="secondary" onPress={() => navigation.navigate('RideParticipation', { rideId: id })} />);
+  const eventTitle = events?.find(item => item.rideId === rideId)?.title;
+  const guide = <Button label="Charity ride guide" icon="book-outline" kind="secondary"
+    onPress={() => navigation.navigate('CharityGuide', { eventTitle })} />;
   const browse = rideId ? <Button label="Browse charity events" kind="quiet"
     onPress={() => canUseCharityHome ? navigation.navigate('CharityRider') : navigation.push('GuestCharity', {})} /> : null;
   if (rideId) {
     return <GuestRide key={JSON.stringify([rideId, isDemo, me?.id])} rideId={rideId}
       event={events?.find(item => item.rideId === rideId) ?? null} checking={!events && !error} feedError={error} refresh={retry}
-      onSign={() => navigation.navigate('RideParticipation', { rideId })} onPass={() => navigation.navigate('GuestEventPass', { rideId })} browse={browse} />;
+      onSign={() => navigation.navigate('RideParticipation', { rideId })} onPass={() => navigation.navigate('GuestEventPass', { rideId })} browse={<>{guide}{browse}</>} />;
   }
   const homeActions = homePreference ? <>
     <Toggle label="Open here next time" description="Remember Charity Rider on this device."
@@ -210,9 +213,9 @@ function GuestCharityContent({ navigation, rideId, homePreference }: {
     <Button label="Welcome screen" kind="quiet" onPress={() => navigation.navigate('Welcome')} />
   </> : null;
   if (error) return <Screen><H2>Charity events</H2><Notice tone="warn">{error}</Notice><Button label="Try again" onPress={retry} />
-    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}<GuestContact /></Screen>;
+    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}{guide}<GuestContact /></Screen>;
   if (events === null) return <Screen><Body>Checking charity events…</Body>
-    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}</Screen>;
+    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}{guide}</Screen>;
   return <Screen onRefresh={retry}>
     <H2>Charity rides & events</H2>
     <Body>{homePreference
@@ -226,6 +229,7 @@ function GuestCharityContent({ navigation, rideId, homePreference }: {
       : <Notice title="No upcoming public events">There are no charity events published for guests at the moment. Check back soon or contact the club.</Notice>}
     <Button label="Refresh events" kind="quiet" icon="refresh" onPress={retry} />
     {homeActions}
+    {guide}
     <GuestContact />
   </Screen>;
 }

@@ -1,0 +1,2375 @@
+[
+  {
+    "page": 3,
+    "title": "Find your way around",
+    "intro": "Start with the row along the bottom of the screen",
+    "paragraphs": [
+      [
+        "Tap once to open",
+        "Tap means touch the named word or picture once. Match each number to the instruction below the screenshots. A tab is a button along the bottom, such as Chat, Rides or Me."
+      ],
+      [
+        "Scroll to see the rest",
+        "Slide your finger upwards to see more of the page. Tap a row with a small arrow to open its details."
+      ],
+      [
+        "Go back one screen",
+        "Look for the back arrow at the top left. To start somewhere else, return to the tab row and tap the section you want."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p03_1",
+        "caption": "A member’s Home screen",
+        "aspect": 0.48452,
+        "steps": [
+          "1. Open the live ride"
+        ]
+      },
+      {
+        "id": "p03_2",
+        "caption": "Member tabs, enlarged",
+        "aspect": 6.0,
+        "steps": [
+          "2. Tap Chat",
+          "3. Tap Rides",
+          "4. Tap Me"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 4,
+    "title": "Sign in or ask to join",
+    "intro": "Start on Welcome. Choose the button that describes why you’re here",
+    "paragraphs": [
+      [
+        "Already a member?",
+        "Tap Member sign in. Enter your club email address, tap Email me a code, then use the code from your inbox."
+      ],
+      [
+        "Joining the club?",
+        "Choose Ask to join from Welcome to start a membership application."
+      ],
+      [
+        "Coming for a charity ride?",
+        "On Welcome, tap Charity Rider. You can open a published event, book a bike or offer to help without a member account."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p04_1",
+        "caption": "Welcome",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Member sign in",
+          "4. New applicant? Tap Ask to join"
+        ]
+      },
+      {
+        "id": "p04_2",
+        "caption": "Member sign in",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Enter your email",
+          "3. Tap Email me a code"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 5,
+    "title": "Membership and guest access",
+    "intro": "Find your membership level and check which screens, chats and ballots it opens.",
+    "paragraphs": [
+      [
+        "Public visitor",
+        "Welcome and public listings. Chat: None. Patched-member votes: None."
+      ],
+      [
+        "Charity rider / helper",
+        "One event and its guest pass. Chat: None. Patched-member votes: None."
+      ],
+      [
+        "Applicant",
+        "Application and eligible check-in. Chat: None. Patched-member votes: None."
+      ],
+      [
+        "Family",
+        "Home, Chat, Rides, Me. Chat: Family only. Patched-member votes: None."
+      ],
+      [
+        "Introduced",
+        "Six member tabs. Chat: Whole club and eligible rides. Patched-member votes: None."
+      ],
+      [
+        "FNG",
+        "Six member tabs. Chat: Member conversations¹. Patched-member votes: None."
+      ],
+      [
+        "Supporter",
+        "Six member tabs. Chat: Member conversations¹. Patched-member votes: None."
+      ],
+      [
+        "Full",
+        "Six member tabs. Chat: Member conversations¹. Patched-member votes: Own chapter and club-wide."
+      ],
+      [
+        "Nomad",
+        "Six member tabs. Chat: Member conversations¹. Patched-member votes: Club-wide only."
+      ],
+      [
+        "Legacy (approved)",
+        "Six member tabs. Chat: Member conversations¹. Patched-member votes: None."
+      ],
+      [
+        "Member conversations",
+        "Member conversations include Whole club, available chapter and ride chats, eligible groups and your private messages."
+      ],
+      [
+        "Member tabs",
+        "Six member tabs: Home, Chat, Rides, Members, Merch and Me. Board and national tools depend on a separate office or duty."
+      ]
+    ],
+    "figures": []
+  },
+  {
+    "page": 6,
+    "title": "Public visitor",
+    "intro": "Start on Welcome. You can explore public club information without an account.",
+    "paragraphs": [
+      [
+        "Find a public ride",
+        "Tap Charity Rider on Welcome. On the Charity Rider screen, tap a published event to see the meeting place, booking options and event contact."
+      ],
+      [
+        "Find club information",
+        "Scroll down Welcome for chapter information and public club links. In the public event list, Email the club opens a way to contact the organisers."
+      ],
+      [
+        "If you decide to take part",
+        "Booking a ride gives you access to that event. Choose Ask to join only if you want to apply for membership. Visitors have no member tabs, chat, directory or ballots."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p06_1",
+        "caption": "Public Welcome screen",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Charity Rider"
+        ]
+      },
+      {
+        "id": "p06_2",
+        "caption": "Charity Rider · published events",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Open a published event"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 7,
+    "title": "Charity rider or volunteer",
+    "intro": "Choose your ride, reserve a place and complete a declaration for each person riding.",
+    "paragraphs": [
+      [
+        "1 and 2 · Find your ride",
+        "On Welcome, tap Charity Rider. Tap the name of your event to see its time, meeting place and booking options."
+      ],
+      [
+        "3 · Come back to Charity Rider",
+        "Turn on Open here next time if you want the app to open on this screen on this device. Member sign in and Welcome screen are below the switch."
+      ],
+      [
+        "What guests can use",
+        "Guests can book, offer to help and email the club. Whole club chat, member directories, ballots and Board are for eligible club accounts."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p07_1",
+        "caption": "Start at Welcome",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Charity Rider"
+        ]
+      },
+      {
+        "id": "p07_2",
+        "caption": "Charity Rider · event and return switch",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Select your ride",
+          "3. Remember this screen"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 8,
+    "title": "Book a place on a charity ride",
+    "intro": "One booking can include a rider and one passenger. Each person riding also needs a declaration.",
+    "paragraphs": [
+      [
+        "1 · Choose how to take part",
+        "Open your event and tap Book a bike. To volunteer, use Offer to help instead. If the ride is full, use Join the waiting list when the organiser offers it."
+      ],
+      [
+        "2 and 3 · Enter the booking details",
+        "Tap Rider’s name and type your name. Tap Booking email and enter your email address. Turn on Include one passenger if someone is coming with you, then fill in the details shown."
+      ],
+      [
+        "4 · Reserve the place",
+        "Tap Book places and wait for Places booked. Open your event pass to see the booking. To sign, go back to the event and tap Already booked · ride declaration when available."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p08_1",
+        "caption": "Open the published event",
+        "aspect": 0.51603,
+        "steps": [
+          "1. Tap Book a bike",
+          "5. Already booked? Open declaration"
+        ]
+      },
+      {
+        "id": "p08_2",
+        "caption": "Enter the booking details",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Enter the rider’s name",
+          "3. Enter a booking email",
+          "4. Tap Book places"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 9,
+    "title": "Find your booking confirmation",
+    "intro": "Your event pass holds your booking reference. The ride declaration produces a separate receipt.",
+    "paragraphs": [
+      [
+        "1 · Open your event pass",
+        "When you see Places booked, tap Open your event pass. If you have just booked, this is where you can check the result."
+      ],
+      [
+        "2 and 3 · Check and save",
+        "Look for Booking confirmed and the number of people on this booking. Scroll down to the booking reference. Take a screenshot or copy it for the ride desk."
+      ],
+      [
+        "Now complete the declaration",
+        "Return to your event and tap Already booked · ride declaration when available. Choose Adult rider, Adult passenger or Parent or guardian. Each person riding needs their own form."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p09_1",
+        "caption": "Booking confirmation",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open your event pass"
+        ]
+      },
+      {
+        "id": "p09_2",
+        "caption": "Your event pass",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Check the party size",
+          "3. Save the booking reference"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 10,
+    "title": "Open your ride declaration",
+    "intro": "Book places reserves a spot. Each person riding also needs a declaration for this event.",
+    "paragraphs": [
+      [
+        "After you book",
+        "Open your event and tap Already booked · ride declaration when sign-in is open. If Continue to ride declaration appears after booking, you can use that too. Ask the ride desk if the form is closed."
+      ],
+      [
+        "Choose who is signing",
+        "For yourself as the rider, tap Adult rider and enter your full name. An adult passenger signs for themselves. A parent or guardian completes a separate permission for each child passenger."
+      ],
+      [
+        "Read before you tick",
+        "Scroll down and tap Read my declaration. Read the event instructions and the My ride section. It includes your agreement to follow the road rules and to ride within your licence conditions."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p10_1",
+        "caption": "Choose your role and enter your name",
+        "aspect": 0.53808,
+        "steps": [
+          "1. Choose Adult rider",
+          "2. Enter your full name"
+        ]
+      },
+      {
+        "id": "p10_2",
+        "caption": "Scroll down to continue",
+        "aspect": 0.501,
+        "steps": [
+          "3. Tap Read my declaration"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 11,
+    "title": "Tick the four statements",
+    "intro": "On the review screen, scroll down to Your signature. These four statements are for an adult rider.",
+    "paragraphs": [
+      [
+        "4 and 5 · Ride details and choices",
+        "Tick the first square when you have read the ride details and understand the risks. Tick the second to confirm you understand riding is voluntary and how to stop, regroup or get help."
+      ],
+      [
+        "6 and 7 · Responsibility and signature",
+        "Tick the third square to agree to the responsibilities for your role. Tick the fourth to confirm you are signing electronically with your own name for this ride."
+      ],
+      [
+        "If something is unclear",
+        "Only tick a statement you agree with. You can tap Leave without signing and speak to the ride desk. Your existing booking stays in place."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p11_1",
+        "caption": "Your signature · adult rider",
+        "aspect": 1.07563,
+        "steps": [
+          "4. Ride details and risks",
+          "5. Voluntary participation",
+          "6. Your responsibilities",
+          "7. Electronic signature"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 12,
+    "title": "Sign and keep your receipt",
+    "intro": "Once all four boxes are ticked, Sign my declaration becomes available.",
+    "paragraphs": [
+      [
+        "8 · Sign for this ride",
+        "Check the name shown under Your signature. If it is yours and the details are correct, tap Sign my declaration. The app attaches your typed name to the declaration."
+      ],
+      [
+        "9 · Keep the reference",
+        "Wait for the confirmation screen. Take a screenshot or copy the reference under Your receipt. Tap Read signed wording if you want to see the text you agreed to."
+      ],
+      [
+        "At the ride desk",
+        "Bring your booking reference for your place and your declaration reference if asked about signing. The event team checks arrivals separately. Each adult passenger signs their own declaration."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p12_1",
+        "caption": "All four statements ticked",
+        "aspect": 0.49299,
+        "steps": [
+          "8. Tap Sign my declaration"
+        ]
+      },
+      {
+        "id": "p12_2",
+        "caption": "Example practice receipt",
+        "aspect": 0.51403,
+        "steps": [
+          "9. Keep the receipt reference"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 13,
+    "title": "Adult passenger details",
+    "intro": "Choose this form if you will ride as a passenger and are 18 or older on ride day.",
+    "paragraphs": [
+      [
+        "Open your own declaration",
+        "Open the booked event and tap Already booked · ride declaration when sign-in is open. If Continue to ride declaration appears after booking, it also opens the form."
+      ],
+      [
+        "1–3 · Choose your seat and enter your name",
+        "Tap Adult passenger. Choose Pillion (behind rider) or Sidecar to match your seat, then type your own full name. The screenshot shows a pillion passenger."
+      ],
+      [
+        "4 · Read the passenger declaration",
+        "Scroll down and tap Read my declaration. Read the ride details, the risks and the responsibilities shown for your chosen seat."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p13_1",
+        "caption": "Passenger role, seat and name",
+        "aspect": 0.49299,
+        "steps": [
+          "1. Select Adult passenger",
+          "2. Choose your seat",
+          "3. Enter your full name"
+        ]
+      },
+      {
+        "id": "p13_2",
+        "caption": "Scroll down to read the form",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Tap Read my declaration"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 14,
+    "title": "Passenger acknowledgements",
+    "intro": "Scroll to Your signature. The name shown here is the person who will sign.",
+    "paragraphs": [
+      [
+        "5 and 6 · Risks and choices",
+        "Tick the first square once you have read the ride details and understand the risks. Tick the second when you understand taking part is voluntary and how to stop, regroup or get help."
+      ],
+      [
+        "7 and 8 · Your responsibilities",
+        "Tick the third square to agree to the responsibilities for your passenger role. Tick the fourth to confirm you are signing electronically in your own name for this ride."
+      ],
+      [
+        "If you have a question",
+        "Leave a box empty until you understand and agree with the statement. You can tap Leave without signing and ask the ride desk for help."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p14_1",
+        "caption": "Adult passenger · Your signature",
+        "aspect": 1.07773,
+        "steps": [
+          "5. Ride details and risks",
+          "6. Voluntary participation",
+          "7. Passenger responsibilities",
+          "8. Electronic signature"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 15,
+    "title": "Sign as an adult passenger",
+    "intro": "All four passenger statements must be ticked before the sign button becomes available.",
+    "paragraphs": [
+      [
+        "9 · Sign in your own name",
+        "Check the name under Your signature, then tap Sign my declaration. Each adult passenger completes this step themselves, even when the rider booked both places."
+      ],
+      [
+        "10 · Save your reference",
+        "Wait for the confirmation screen. Under Your receipt, check the passenger’s name and seat. Screenshot the receipt or copy its reference."
+      ],
+      [
+        "On a shared phone",
+        "Each person needs their own form and receipt. After saving yours, tap Start for another person if someone else is ready to complete theirs."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p15_1",
+        "caption": "Passenger ready to sign",
+        "aspect": 0.48497,
+        "steps": [
+          "9. Tap Sign my declaration"
+        ]
+      },
+      {
+        "id": "p15_2",
+        "caption": "Passenger practice receipt",
+        "aspect": 0.48497,
+        "steps": [
+          "10. Keep your receipt reference"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 16,
+    "title": "Permission for a child",
+    "intro": "A parent or guardian completes one permission form for each child passenger on this ride.",
+    "paragraphs": [
+      [
+        "1 · Choose the guardian form",
+        "Open the event’s ride declaration. Under Who is signing?, tap Parent or guardian. Have the child’s details and their planned seat ready."
+      ],
+      [
+        "2 and 3 · Identify the child",
+        "Enter the child’s full name. Select their age on the day of the ride: Under 8 or 8–17. The example shows Under 8."
+      ],
+      [
+        "4 · Choose the child’s actual seat",
+        "Tap Sidecar or Pillion (behind rider) to match the arrangements. For Under 8, the app accepts Sidecar only. Speak to the ride desk if the arrangements need to change."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p16_1",
+        "caption": "Parent or guardian · child details",
+        "aspect": 1.02546,
+        "steps": [
+          "1. Select Parent or guardian",
+          "2. Enter the child’s full name",
+          "3. Choose age on ride day",
+          "4. Choose the child’s seat"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 17,
+    "title": "Enter the guardian’s details",
+    "intro": "Scroll below the child’s details. The signing adult enters their own information here.",
+    "paragraphs": [
+      [
+        "5 · Enter your full name",
+        "In Parent or guardian’s full name, enter the name of the adult who will give permission. The child’s name belongs in the separate field above."
+      ],
+      [
+        "6 · Enter your relationship",
+        "In Your relationship to the child, enter your relationship, such as Parent. The phone number and emergency contact fields are optional."
+      ],
+      [
+        "7 · Read the permission form",
+        "Tap Read my declaration. Check the child’s name, age group, seat, your name and relationship. If anything needs changing, tap Edit details before signing."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p17_1",
+        "caption": "The adult who is signing",
+        "aspect": 0.48497,
+        "steps": [
+          "5. Enter your full name",
+          "6. Enter your relationship"
+        ]
+      },
+      {
+        "id": "p17_2",
+        "caption": "Scroll down to read the form",
+        "aspect": 0.48497,
+        "steps": [
+          "7. Tap Read my declaration"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 18,
+    "title": "Guardian acknowledgements",
+    "intro": "Under Your signature, read and tick the five statements for this child and this ride.",
+    "paragraphs": [
+      [
+        "8 and 9 · Risks and choices",
+        "Tick the first two squares when you understand the ride details, risks, voluntary participation and how to stop, regroup or get help."
+      ],
+      [
+        "10 and 11 · Permission and the child’s wishes",
+        "Tick the third square to confirm you have authority and agree to the passenger arrangements. Tick the fourth only after checking the child’s wishes in a way that suits them and agreeing to respect a change of mind."
+      ],
+      [
+        "12 · Sign in your own name",
+        "Tick the fifth square to confirm you are signing electronically with your own name. If you cannot agree to a statement, tap Leave without signing and speak to the ride desk."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p18_1",
+        "caption": "Parent or guardian · Your signature",
+        "aspect": 0.87598,
+        "steps": [
+          "8. Ride risks",
+          "9. Voluntary choice",
+          "10. Authority and seat",
+          "11. Child’s wishes",
+          "12. Your signature"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 19,
+    "title": "Sign the child’s permission",
+    "intro": "Once all five statements are ticked, the guardian can give permission for the named child.",
+    "paragraphs": [
+      [
+        "13 · Give permission",
+        "Check the signing adult’s name under Your signature, then tap Sign child’s permission. This form covers one child on this ride."
+      ],
+      [
+        "14 · Save the child’s receipt",
+        "Wait for confirmation. Under Your receipt, check the child and signing adult shown. Take a screenshot or copy the reference for the ride desk."
+      ],
+      [
+        "For another child",
+        "Tap Start for another person and complete a fresh guardian form for the next child. Keep a separate receipt for each child. Booking a place and checking in on arrival are separate steps."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p19_1",
+        "caption": "Guardian ready to sign",
+        "aspect": 0.48497,
+        "steps": [
+          "13. Tap Sign child’s permission"
+        ]
+      },
+      {
+        "id": "p19_2",
+        "caption": "Child permission practice receipt",
+        "aspect": 0.48497,
+        "steps": [
+          "14. Keep the child’s reference"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 20,
+    "title": "Using your charity event pass",
+    "intro": "The organiser controls which ride-day options are available for your booking.",
+    "paragraphs": [
+      [
+        "Save your pass",
+        "Choose Remember this ride on this device if offered. Open Your event passes on the same device to return to your booking. Keep the booking reference."
+      ],
+      [
+        "Before and during the ride",
+        "Open your pass for booking details and available meet-ups. If you join a meet-up, you can see its approved time, place and host. Adults can request a ride-buddy introduction through the organiser."
+      ],
+      [
+        "At check-in",
+        "Check in with the event team when you arrive. Your event pass identifies the booking. Your separate declaration receipt confirms your signature for this ride."
+      ],
+      [
+        "After the event",
+        "The pass expires seven days after the scheduled end. If no end time was set, the seven days run from the end of the first ride day. Organisers can revoke access earlier."
+      ],
+      [
+        "If your pass goes missing",
+        "Email the club with your booking reference. It helps the organiser find your booking. Forget pass removes the pass from this device. You can still browse future public rides on Welcome."
+      ]
+    ],
+    "figures": []
+  },
+  {
+    "page": 21,
+    "title": "Applicant waiting for approval",
+    "intro": "Use the email you applied with to return to your application.",
+    "paragraphs": [
+      [
+        "Apply with your chapter",
+        "On Welcome, tap Ask to join. Follow the email check, fill in your details and send your application."
+      ],
+      [
+        "What you can open",
+        "Sign in again to see which chapter has your application. Look under What you sent to check your details. The member tabs, club chats and ballots are closed while you wait."
+      ],
+      [
+        "Record your introduction",
+        "If Your introduction appears, open an eligible meeting or ride and tap Check in when you arrive. Booking a charity ride follows a separate guest process."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p21_1",
+        "caption": "Public Welcome screen",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Ask to join"
+        ]
+      },
+      {
+        "id": "p21_2",
+        "caption": "Application waiting for West",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Tap Check in when eligible"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 22,
+    "title": "Family membership",
+    "intro": "Family is for the children and partners of Full members. Approved Family accounts have four tabs.",
+    "paragraphs": [
+      [
+        "Home and Rides",
+        "Tap an upcoming ride to read the time and meeting place. If you want to come along as a passenger, arrange it with your rider."
+      ],
+      [
+        "Chat",
+        "Tap Chat for the Family conversation. Family access excludes Whole club, the Members directory, Merch, Board and patched-member ballots."
+      ],
+      [
+        "Me",
+        "Open your own card, garage or emergency contacts. Make changes under your own account and save them there."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p22_1",
+        "caption": "Family Home",
+        "aspect": 0.51603,
+        "steps": [
+          "1. Open Family Chat",
+          "2. Open Rides",
+          "3. Open Me"
+        ]
+      },
+      {
+        "id": "p22_2",
+        "caption": "Family Me",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Edit your profile"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 23,
+    "title": "Introduced member",
+    "intro": "Also called a Hang Around. Your chapter has approved you for the introduction stage.",
+    "paragraphs": [
+      [
+        "Find your way around",
+        "Your six tabs are Home, Chat, Rides, Members, Merch and Me. Open Me to see your recorded class. Use Home to check in when you arrive at an eligible activity."
+      ],
+      [
+        "Who you can talk to",
+        "Tap Chat. You can open Whole club and ride chats you qualify for. Chapter chat, group chats and private messages become available after the introduction stage."
+      ],
+      [
+        "Votes and duties",
+        "Introduced members have no patched-member ballot or ride-crew access by class. Ask your chapter board when your introduction will be reviewed."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p23_1",
+        "caption": "Example Introduced profile",
+        "aspect": 0.82245,
+        "steps": [
+          "1. Read the Introduced badge"
+        ]
+      },
+      {
+        "id": "p23_2",
+        "caption": "Six member tabs, enlarged",
+        "aspect": 6.0,
+        "steps": [
+          "2. Open Chat",
+          "3. Open Me"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 24,
+    "title": "FNG member",
+    "intro": "An FNG is an approved member working towards a full patch.",
+    "paragraphs": [
+      [
+        "Your six tabs",
+        "Open Home, Chat, Rides, Members, Merch or Me. On Me, scroll to My club year to check the attendance counted towards your review."
+      ],
+      [
+        "Chat and rides",
+        "Open Chat for Whole club, your chapter, eligible ride or group chats and your private messages. Open Rides, choose the event, then select your attendance response."
+      ],
+      [
+        "Reviews and ballots",
+        "Ask your chapter board about a missed check-in or your next review. FNG status gives no patched-member ballot or ride-crew authority."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p24_1",
+        "caption": "Example FNG profile",
+        "aspect": 0.82245,
+        "steps": [
+          "1. Read the FNG badge"
+        ]
+      },
+      {
+        "id": "p24_2",
+        "caption": "Six member tabs, enlarged",
+        "aspect": 6.0,
+        "steps": [
+          "2. Open Chat",
+          "3. Open Me"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 25,
+    "title": "Supporter member",
+    "intro": "A board-approved Supporter can take part in public rides and social activities.",
+    "paragraphs": [
+      [
+        "Your six tabs",
+        "Use Home, Chat, Rides, Members, Merch and Me. Open Rides for a meeting place and start time, or Merch to browse club gear."
+      ],
+      [
+        "Who you can talk to",
+        "Open Chat for Whole club, your chapter, eligible ride or group chats and your own private conversations. Open Members to find a club contact."
+      ],
+      [
+        "Club-only activities",
+        "Supporters cannot join Big 4 club-only rides, hold club office, crew a ride or vote on internal club business. Me shows the class your chapter has recorded for you."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p25_1",
+        "caption": "Example Supporter profile",
+        "aspect": 0.82245,
+        "steps": [
+          "1. Read the Supporter badge"
+        ]
+      },
+      {
+        "id": "p25_2",
+        "caption": "Six member tabs, enlarged",
+        "aspect": 6.0,
+        "steps": [
+          "2. Open Rides",
+          "3. Open Merch"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 26,
+    "title": "Full member",
+    "intro": "A Full member has earned the round MEMBER patch, known as the disc, and belongs to a home chapter.",
+    "paragraphs": [
+      [
+        "Member tabs and chat",
+        "Use Home, Chat, Rides, Members, Merch and Me. Chat includes Whole club, your chapter, eligible ride and group conversations, and your private messages."
+      ],
+      [
+        "Where to vote",
+        "Open the ballot shown on Home or in Club business. An eligible Full member can vote in their own chapter’s patched-member ballots and in club-wide patched-member ballots."
+      ],
+      [
+        "Ride crew and Board",
+        "Full members can serve on ride crew when eligible and assigned. The Board tab appears when you hold a qualifying office. Open Me → Membership card to check your class."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p26_1",
+        "caption": "Example Full member card",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Check your class"
+        ]
+      },
+      {
+        "id": "p26_2",
+        "caption": "Example ballot list",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Open your eligible ballot"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 27,
+    "title": "Nomad member",
+    "intro": "A patched member who has moved away and has no active chapter nearby may be recognised as a Nomad.",
+    "paragraphs": [
+      [
+        "Member tabs and chat",
+        "Use Home, Chat, Rides, Members, Merch and Me. Open Chat for Whole club, available chapter, ride or group conversations and your private messages."
+      ],
+      [
+        "Which ballots you can answer",
+        "Nomads can vote in club-wide patched-member ballots. A home chapter’s patched-member ballot is reserved for Full members of that chapter."
+      ],
+      [
+        "Ride-day duties",
+        "Nomads can hold non-board duties and serve on ride crew when eligible and assigned. Open Me to confirm your class, or Rides to see available events."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p27_1",
+        "caption": "Example Nomad profile",
+        "aspect": 0.82245,
+        "steps": [
+          "1. Read the Nomad badge"
+        ]
+      },
+      {
+        "id": "p27_2",
+        "caption": "Six member tabs, enlarged",
+        "aspect": 6.0,
+        "steps": [
+          "2. Open Chat",
+          "3. Open Me"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 28,
+    "title": "Legacy member",
+    "intro": "A Legacy member is a Full member who has stepped away. This guide covers a Legacy account that is still approved.",
+    "paragraphs": [
+      [
+        "Member tabs",
+        "Use Home, Chat, Rides, Members, Merch and Me. Open Me to check the class against your name, or Rides for available event information."
+      ],
+      [
+        "Conversations",
+        "Open Chat for Whole club, available chapter, ride or group conversations and your private messages. A chat must be available to your account to appear in the list."
+      ],
+      [
+        "Voting and finances",
+        "Legacy members have no internal ballot or access to presented finance reports. Ask your chapter board about reinstatement or a change to your recorded class."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p28_1",
+        "caption": "Example Legacy profile",
+        "aspect": 0.82245,
+        "steps": [
+          "1. Read the Legacy badge"
+        ]
+      },
+      {
+        "id": "p28_2",
+        "caption": "Six member tabs, enlarged",
+        "aspect": 6.0,
+        "steps": [
+          "2. Open Rides",
+          "3. Open Me"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 29,
+    "title": "When extra tools appear",
+    "intro": "Tap Me for your role chips. Tap Members, then Chapters to look up officeholders",
+    "paragraphs": [
+      [
+        "Chapter board or national officer",
+        "A qualifying seat adds Board to the six member tabs. Its lists and action buttons depend on the chapter, office and whether someone is acting."
+      ],
+      [
+        "National Auditor",
+        "The Auditor opens Audit under Me. The audit appointment gives review and reporting tools. Any additional Board access comes from a separate qualifying seat."
+      ],
+      [
+        "Other club duties",
+        "Officer, Tail Gunner, Assistant Tail Gunner, Social Media Officer, Club Coach, Ride Committee and Charity Committee are separate duties. Founder is an honour. These labels alone do not add a board vote."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p29_1",
+        "caption": "Chapter directory",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Search the directory",
+          "2. Open a member"
+        ]
+      },
+      {
+        "id": "p29_2",
+        "caption": "Chapter board view",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open Board",
+          "4. Open Board files"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 31,
+    "title": "Home",
+    "intro": "Tap Home at the bottom. Start with anything marked Needs you",
+    "paragraphs": [
+      [
+        "Read what needs an answer",
+        "Tap a row under Needs you. A vote opens its ballot. A fee opens the relevant payment details. The items change with your duties."
+      ],
+      [
+        "Check in when you arrive",
+        "If the correct ride or meeting offers I’m here, tap it once. Where confirmation is required, the ride leader or board checks your attendance."
+      ],
+      [
+        "Look ahead",
+        "Scroll down for Next ride, club news, birthdays, patch anniversaries and reminders. Tap the next ride to see where and when to meet."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p31_1",
+        "caption": "Member Home",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open the live ride",
+          "2. Open the vote",
+          "3. Check your fees",
+          "4. Tap I’m here"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 32,
+    "title": "Chat",
+    "intro": "Tap Chat at the bottom. The number beside it counts unread messages",
+    "paragraphs": [
+      [
+        "Pick the audience",
+        "Tap Whole club, your chapter or another conversation you belong to. Read the name at the top before you write. Use Message on the chat list for a private chat."
+      ],
+      [
+        "Send a message",
+        "Tap the Message box, type your words, then tap Send. To answer a particular message, select it and choose Reply."
+      ],
+      [
+        "Add a picture or change alerts",
+        "Use the photo control beside Message to attach a picture. In a ride conversation, Alerts opens the notification settings for that chat."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p32_1",
+        "caption": "List of conversations",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Whole club"
+        ]
+      },
+      {
+        "id": "p32_2",
+        "caption": "Inside a ride chat",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Tap the message box",
+          "3. Add an attachment",
+          "4. Set ride chat alerts"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 33,
+    "title": "Photos and ride albums",
+    "intro": "Open Chat, then tap Photos at the top",
+    "paragraphs": [
+      [
+        "Find a ride album",
+        "Tap Ride albums, enter a ride name or place, then tap Search. Tap the matching row. Latest shows individual photos and videos you can see."
+      ],
+      [
+        "Add photos",
+        "In the ride album, tap Add photos and videos. Choose the files and check the destination before confirming. Photos shared in that ride’s chat also appear in the album."
+      ],
+      [
+        "Offer a picture for the website",
+        "If everyone pictured agrees, turn on OK for the website when adding the photo. The website crew reviews it before publication."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p33_1",
+        "caption": "Chat",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Photos"
+        ]
+      },
+      {
+        "id": "p33_2",
+        "caption": "Photos",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Choose Ride albums",
+          "3. Add photos and videos",
+          "4. Open Website photos"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 34,
+    "title": "Add photos from your phone",
+    "intro": "Start in Chat → Photos. Pick the place you want the pictures to go.",
+    "paragraphs": [
+      [
+        "Open the photo picker",
+        "Tap Add photos and videos. The next screen offers ways to add a picture."
+      ],
+      [
+        "Choose an existing picture",
+        "Tap From your phone. Find the picture on your device and follow the prompts to select it."
+      ],
+      [
+        "Take a new picture",
+        "Tap Camera to take a new picture. Check the album and any caption before completing the upload."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p34_1",
+        "caption": "Photos",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Add photos and videos"
+        ]
+      },
+      {
+        "id": "p34_2",
+        "caption": "Choose a photo source",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Choose From your phone",
+          "3. Or tap Camera"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 35,
+    "title": "Rides",
+    "intro": "Tap Rides at the bottom. Pick the event you want from the calendar",
+    "paragraphs": [
+      [
+        "Find your ride",
+        "Open Rides and choose a date. Use Show rides by colour to narrow the calendar to the rides you want."
+      ],
+      [
+        "Check the details",
+        "Open a ride for its time, meeting place and forecast. Tap the meeting place to open it in maps."
+      ],
+      [
+        "Tell the crew",
+        "Under Your answer, tap Going, Maybe or Can’t make it. If you’re on crew, read the notice before changing your answer."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p35_1",
+        "caption": "Ride calendar",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Rides",
+          "2. Open the breakfast run"
+        ]
+      },
+      {
+        "id": "p35_2",
+        "caption": "Your answer",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Tap Going if attending",
+          "4. Tap Can’t make it if absent"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 36,
+    "title": "Ride details and meet-ups",
+    "intro": "Open Rides, tap your ride, then look below the time and meeting place",
+    "paragraphs": [
+      [
+        "Open Ride in together",
+        "Start from the ride you’re attending. Check the official start time and meeting point first."
+      ],
+      [
+        "Arrange a meet-up",
+        "Choose Offer a meet-up to suggest a public spot to meet other riders on the way in."
+      ],
+      [
+        "Keep your ride RSVP current",
+        "A meet-up has its own attendance list. Set your Going or Maybe answer on the original ride as well."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p36_1",
+        "caption": "Ride details",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Ride in together",
+          "4. Share this ride"
+        ]
+      },
+      {
+        "id": "p36_2",
+        "caption": "Ride in together",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Offer a meet-up",
+          "3. Refresh the list"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 37,
+    "title": "Live ride and home safe",
+    "intro": "Start at Home or open the ride in Rides",
+    "paragraphs": [
+      [
+        "Talk to the ride group",
+        "Open the live ride. Choose Comms only or Keep music when offered, then tap Connect. Under Road noise filter, tap the setting you want."
+      ],
+      [
+        "Share your position",
+        "Share my location opens location sharing for this ride. The screen shows who can see you and when sharing switches off."
+      ],
+      [
+        "Let someone know you’re home",
+        "Open I’m home safe from the ride or Me. Choose the people who should get a private message and review it before sending."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p37_1",
+        "caption": "Live ride",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Connect",
+          "2. Choose a road noise filter"
+        ]
+      },
+      {
+        "id": "p37_2",
+        "caption": "I’m home safe",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Find your contact",
+          "4. Select the contact"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 38,
+    "title": "Live ride location sharing",
+    "intro": "Open your ride, then its live ride screen.",
+    "paragraphs": [
+      [
+        "Connect for the ride",
+        "Under Call audio, choose Keep music if available to continue listening while connected. Tap Connect and follow your phone’s prompts. With Keep music, use the in-app mute control."
+      ],
+      [
+        "Find the location control",
+        "Scroll down the live ride screen to the location-sharing section. Use the control shown to choose whether to share your position."
+      ],
+      [
+        "When the ride is over",
+        "Use the live ride controls to finish sharing. To let a particular person know you made it home, use I’m home safe and choose the recipient."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p38_1",
+        "caption": "Live ride",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Tap Connect"
+        ]
+      },
+      {
+        "id": "p38_2",
+        "caption": "Location controls farther down",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Choose location sharing"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 39,
+    "title": "Public charity rides",
+    "intro": "On Welcome, tap Charity Rider",
+    "paragraphs": [
+      [
+        "Browse as a guest",
+        "Tap Charity Rider on Welcome. Guests can browse published events without a club account. Turn on Open here next time to return straight to this screen on this device."
+      ],
+      [
+        "Check the event listing",
+        "Look for the cause, date, Melbourne start time and meeting place. The listing shows whether bookings are open."
+      ],
+      [
+        "Get in touch",
+        "For questions about the booking or the day, scroll to Email the club. Refresh events reloads the list."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p39_1",
+        "caption": "The Build 10 Charity Rider screen",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open the public event",
+          "2. Refresh events",
+          "3. Email the club"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 40,
+    "title": "Members",
+    "intro": "Tap Members at the bottom to open the club directory",
+    "paragraphs": [
+      [
+        "Find someone",
+        "Tap Search and type a name, road name or bike. Tap West or North to show that chapter, then tap a person’s row to open their profile."
+      ],
+      [
+        "Read the information you can see",
+        "The profile shows membership and role details. A member can choose to share their mobile number. Private details such as an emergency contact have tighter access."
+      ],
+      [
+        "Find club activities",
+        "Scroll down to More from the club. Chapters lists boards and the national committee. Help and mechanics, Swap and sell and Garage builds each open a different section."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p40_1",
+        "caption": "Directory and chapter filters",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Type a name",
+          "2. Choose a chapter",
+          "3. Open a member"
+        ]
+      },
+      {
+        "id": "p40_2",
+        "caption": "Farther down Members",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Open Help and mechanics"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 41,
+    "title": "Help and borrowed gear",
+    "intro": "Open Members, scroll to More from the club, then tap Help and mechanics",
+    "paragraphs": [
+      [
+        "Find a member with a skill",
+        "Under Members, open Help and mechanics. Pick the skill you need, such as electrics, servicing or welding."
+      ],
+      [
+        "Ask to borrow gear",
+        "Open Borrow gear, choose dates and select an available item. Agree on its condition with the owner."
+      ],
+      [
+        "Keep track of a loan",
+        "Use My borrowing & lending to find the record and keep track of the return."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p41_1",
+        "caption": "Help and mechanics",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Choose a skill",
+          "2. Open Borrow gear"
+        ]
+      },
+      {
+        "id": "p41_2",
+        "caption": "Borrow gear",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Choose dates",
+          "4. Check your loans"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 42,
+    "title": "Knowledge shelf",
+    "intro": "From Help and mechanics, tap Knowledge shelf",
+    "paragraphs": [
+      [
+        "Find the shelf",
+        "In Members, open Help and mechanics, then Knowledge shelf. Search or choose a source to narrow the results."
+      ],
+      [
+        "Check which version applies",
+        "Choose Club documents, Member tips or Member references. For a club document, check the version and status before relying on it."
+      ],
+      [
+        "Share what you know",
+        "Choose Share a tip or reference to contribute. Reopen Your contributions to find your own entries."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p42_1",
+        "caption": "Knowledge shelf",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Enter search words",
+          "2. Tap Find",
+          "3. Open a document"
+        ]
+      },
+      {
+        "id": "p42_2",
+        "caption": "Farther down the shelf",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Start a member tip"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 43,
+    "title": "Rusty Bus and equipment",
+    "intro": "Open Rides and scroll down to Ride tools",
+    "paragraphs": [
+      [
+        "Book the bus",
+        "From Rides, open Rusty Bus. Check existing bookings before choosing Book the Rusty Bus. Look for Waiting or Booked on the request."
+      ],
+      [
+        "Hand over the bus",
+        "Use Keys and odometer to record who has the keys and the latest reading. Log a running cost is for fuel, tolls and other bus expenses."
+      ],
+      [
+        "Find club equipment",
+        "In Rides, open Club equipment. Choose Mine for equipment in your care or Needs attention to check for work to follow up."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p43_1",
+        "caption": "Rusty Bus",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Book the Rusty Bus",
+          "2. Record keys and odometer"
+        ]
+      },
+      {
+        "id": "p43_2",
+        "caption": "Club equipment",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Choose Mine",
+          "4. Open the equipment record"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 44,
+    "title": "Club history and photos",
+    "intro": "Open Members, then History and hall of fame",
+    "paragraphs": [
+      [
+        "Explore the club’s history",
+        "From Members, open History and hall of fame. Choose Timeline to browse milestones by year or Hall of fame to see club honours."
+      ],
+      [
+        "See pictures from a milestone",
+        "Choose Archive photos on a timeline entry to see photos linked to it. Some entries are still waiting for their first photo."
+      ],
+      [
+        "Revisit a past ride",
+        "In Chat, tap Photos and choose Ride albums. Search by ride name or place, then open the matching album."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p44_1",
+        "caption": "History timeline",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Hall of fame",
+          "2. Open archive photos"
+        ]
+      },
+      {
+        "id": "p44_2",
+        "caption": "Ride albums",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Choose Ride albums",
+          "4. Enter search words"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 45,
+    "title": "Merch",
+    "intro": "Tap Merch at the bottom. Start under Club shop for an in-app order",
+    "paragraphs": [
+      [
+        "Choose your gear",
+        "Open Merch and select a design under Club shop. Choose the garment and available options before adding it to your cart."
+      ],
+      [
+        "Request an invoice",
+        "Review the cart and checkout details, then send the order. The shop emails an invoice for payment by bank transfer."
+      ],
+      [
+        "Check an existing order",
+        "Return to Your shop orders on Merch for the current status. Orders placed through Discord have their own ordering channel."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p45_1",
+        "caption": "Merch",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open a design",
+          "2. Open your order"
+        ]
+      },
+      {
+        "id": "p45_2",
+        "caption": "Example shop order",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Read the order number",
+          "4. Read how to pay"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 46,
+    "title": "Me",
+    "intro": "Tap Me at the bottom to find your own records",
+    "paragraphs": [
+      [
+        "Check your details",
+        "Tap Edit profile to change your contact details or road name. Open Membership card to show your card. Scroll down the card for Chapter achievements or Fees and receipts."
+      ],
+      [
+        "Find personal records",
+        "Scroll to My details for emergency contacts and bikes. My plans brings together your rides and duties. Saved keeps items you set aside for later."
+      ],
+      [
+        "Find settings and help",
+        "Scroll to Notifications and privacy to change alerts or mobile sharing. Under Help, Club words explains abbreviations and Show the quick tour again replays the introduction."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p46_1",
+        "caption": "Your profile and shortcuts",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Edit your profile",
+          "2. Open My plans",
+          "3. Open Membership card"
+        ]
+      },
+      {
+        "id": "p46_2",
+        "caption": "Your membership card",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Check fees and receipts"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 47,
+    "title": "Bike and loan reminders",
+    "intro": "Open Me, scroll to Notifications and privacy, then choose Personal reminders",
+    "paragraphs": [
+      [
+        "Add work for a bike",
+        "In your bike’s Service history, add a service task. Open Service reminders to see outstanding tasks for your active bikes."
+      ],
+      [
+        "Keep the odometer current",
+        "Update the bike’s reading when you record work. Distance-based reminders use the last kilometres you entered."
+      ],
+      [
+        "Choose your reminders",
+        "In Me, open Personal reminders. Turn on service tasks due today, borrowed gear due back today, or both."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p47_1",
+        "caption": "Personal reminders",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Turn on service reminders",
+          "2. Open service reminders",
+          "4. Turn on gear reminders"
+        ]
+      },
+      {
+        "id": "p47_2",
+        "caption": "Service reminders",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open service history"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 48,
+    "title": "Board",
+    "intro": "If your role has Board access, tap Board at the bottom",
+    "paragraphs": [
+      [
+        "Start with Needs you",
+        "Tap an item to open the relevant person, review or list. Approvals shows applications. People covers renewal reminders, missing contacts and FNG reviews."
+      ],
+      [
+        "Find a meeting or the books",
+        "Scroll to Meetings, votes and attendance for agendas, minutes and check-ins. Open Money for Treasury and chapter fees. Tap a section heading to expand it."
+      ],
+      [
+        "Find files and other board work",
+        "Use Board files for office paperwork, Club documents for controlled documents and Conduct records for formal club decisions. Access can vary between chapters."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p48_1",
+        "caption": "Secretary’s chapter view",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open an application",
+          "2. Open Board files"
+        ]
+      },
+      {
+        "id": "p48_2",
+        "caption": "Meetings and votes",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Start a meeting",
+          "4. Start a vote"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 49,
+    "title": "Meetings and votes",
+    "intro": "Officers can start in Board. Members can open their own ballots from Me, then Club business",
+    "paragraphs": [
+      [
+        "Review chapter business",
+        "Officers can open Board and use Needs you to find pending approvals, reviews and member records that need attention."
+      ],
+      [
+        "Cast an eligible vote",
+        "Open Meetings and votes. Under Your vote, select the ballot, read the question and check the closing date."
+      ],
+      [
+        "Follow up on decisions",
+        "Check Action items for the person responsible and the due date. Open a past meeting to find its minutes and confirmation status."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p49_1",
+        "caption": "Board",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Board"
+        ]
+      },
+      {
+        "id": "p49_2",
+        "caption": "Meetings and votes",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Start a meeting",
+          "3. Open your vote",
+          "4. Open an action"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 51,
+    "title": "What all six board seats share",
+    "intro": "President, Vice President, Secretary, Treasurer, Sergeant at Arms and Road Captain",
+    "paragraphs": [
+      [
+        "Your own chapter",
+        "In Board, review applications, member records, attendance and conduct. Open Meetings and votes to work on chapter meetings or cast an eligible board ballot."
+      ],
+      [
+        "One person, one board vote",
+        "A member who holds two seats still has one board ballot. Payment approval has its own checks, including two independent approvers. A payee cannot approve their own payment."
+      ],
+      [
+        "Reading and changing records",
+        "A board member can read the board folders. To change a seat folder you generally need its current duties. The next pages show what each seat adds."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p51_1",
+        "caption": "Board",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Board",
+          "2. Open Board files"
+        ]
+      },
+      {
+        "id": "p51_2",
+        "caption": "Board files",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open meetings and votes",
+          "4. Open the Secretary folder"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 52,
+    "title": "Chapter President",
+    "intro": "Start in Board. For club-wide business, open National or Meetings and votes",
+    "paragraphs": [
+      [
+        "Represent the chapter",
+        "The sitting President participates in the National Executive Committee (NEC). Check Meetings and votes for a chapter ballot or a national decision you’re eligible to take."
+      ],
+      [
+        "Check the scope before acting",
+        "A sitting, uncovered President can see private records across chapters and can approve eligible club-fund spending. Chapter approvals and status changes belong to the member’s own board."
+      ],
+      [
+        "Leave the next President a record",
+        "Open Board files, select your chapter, then President. File the relevant decision paperwork there. Record the vote and open actions under Meetings and votes."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p52_1",
+        "caption": "National business",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open the national decision",
+          "2. Ask chapters"
+        ]
+      },
+      {
+        "id": "p52_2",
+        "caption": "West President folder",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open Handover preview"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 53,
+    "title": "Vice President",
+    "intro": "Start in Board. Check Members, then Chapters to see who currently holds or covers a seat",
+    "paragraphs": [
+      [
+        "Ordinary duties",
+        "Use the chapter board tools for approvals, votes and follow-up. A VP can handle eligible chapter spending approvals and maintain the chapter’s Vice President folder."
+      ],
+      [
+        "When you cover the President",
+        "The acting appointment must be recorded. An Acting President takes part in national business but their access to members’ private details stays with their own chapter."
+      ],
+      [
+        "When the President is also national chair",
+        "Build 10 directs the chapter’s ordinary NEC ballot to the eligible VP in this situation. Check Your vote to see whether the ballot is yours."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p53_1",
+        "caption": "West Vice President folder",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Handover preview"
+        ]
+      },
+      {
+        "id": "p53_2",
+        "caption": "Meeting and ballot list",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Open your eligible vote"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 54,
+    "title": "Chapter Secretary",
+    "intro": "Open Board, then Meetings, votes and attendance, then Meetings and votes",
+    "paragraphs": [
+      [
+        "Before the meeting",
+        "Select the scheduled meeting to check the agenda. To schedule one, use + Meeting and enter the chapter, time and place. Other authorised chapter board members can also manage meetings."
+      ],
+      [
+        "Record the outcome",
+        "Open the meeting’s Minutes. Record attendance and decisions, then save the draft. Give each follow-up action a named owner and a due date so the board can find it again."
+      ],
+      [
+        "Keep the template with the seat",
+        "Open Board files, select your chapter, then Secretary. Use Add file for a minutes template. Keep the meeting’s actual minutes and actions on its meeting record."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p54_1",
+        "caption": "Meetings and votes",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Start a meeting"
+        ]
+      },
+      {
+        "id": "p54_2",
+        "caption": "West Secretary folder",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Add a file",
+          "3. Add a photo",
+          "4. Open the minutes template"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 55,
+    "title": "Chapter Treasurer",
+    "intro": "Open Board, expand Money, then tap Treasury. Choose the correct fund",
+    "paragraphs": [
+      [
+        "Keep the chapter books",
+        "The person doing the Treasurer’s duties can record entries in the chapter fund and prepare budgets and the Treasurer’s Report. Check the fund and financial year first."
+      ],
+      [
+        "Follow a payment",
+        "Open the entry to check its details and approval state. Two independent approvers are required. Record the payment in the books after approval and payment."
+      ],
+      [
+        "Working records and supporting files",
+        "Use chapter fees to check member payments. Keep ledger entries in Treasury and supporting paperwork in the Treasurer folder. An acting Treasurer’s book access is limited to their chapter."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p55_1",
+        "caption": "Treasury, approver’s view",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Review a payment",
+          "2. Open the chapter fund",
+          "3. Open Treasurer’s Report"
+        ]
+      },
+      {
+        "id": "p55_2",
+        "caption": "West Treasurer folder",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Open the workbook"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 56,
+    "title": "Sergeant at Arms",
+    "intro": "For a board decision, open Board, then Conduct records. For an incident, start with its ride",
+    "paragraphs": [
+      [
+        "Follow up a conduct matter",
+        "Open Conduct records for reviews and appeals. Tap Record a decision to enter a decision the board has made together."
+      ],
+      [
+        "When a ride incident reaches you",
+        "Open the ride in Rides. If authorised, choose Report an incident. The app asks for the facts, actions and follow-up. If you take over, explain why in Why you stepped in."
+      ],
+      [
+        "File it where it belongs",
+        "Keep the incident on the private ride record and conduct decisions in Conduct records. The seat folder is for handover paperwork that other board-file readers may open."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p56_1",
+        "caption": "Conduct records",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Record a decision",
+          "2. Open a conduct record"
+        ]
+      },
+      {
+        "id": "p56_2",
+        "caption": "Sergeant at Arms folder",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open Handover preview"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 57,
+    "title": "Road Captain",
+    "intro": "Start in Rides. Open the event you are responsible for",
+    "paragraphs": [
+      [
+        "Prepare the ride",
+        "Check the route, stops, fuel and Crew. Review the briefing card and ride day sheet. Chapter board members and the appointed Ride Committee also have ride-management tools."
+      ],
+      [
+        "Lead the day",
+        "Use the event’s briefing and crew roster so members know who leads and who rides at the back. The assigned captain can use Report an incident for that ride when needed."
+      ],
+      [
+        "Pass on reusable paperwork",
+        "Put reusable documents in Board files under your chapter’s Road Captain folder. Keep ride-specific details, crew assignments and the briefing on the event itself."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p57_1",
+        "caption": "Ride details",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Check the meeting place",
+          "2. Open Ride in together"
+        ]
+      },
+      {
+        "id": "p57_2",
+        "caption": "West Road Captain folder",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open Handover preview"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 58,
+    "title": "National Chairman",
+    "intro": "Open Board, then National. Use Meetings and votes for the relevant NEC decision",
+    "paragraphs": [
+      [
+        "National work",
+        "Review national contributions and proposed chapters. A chapter funding request still shows each board’s decision. Read those outcomes before treating a request as agreed."
+      ],
+      [
+        "Votes and appointments",
+        "The chair breaks a tied NEC vote. After a qualifying two-thirds NEC vote, the Chairman can record the National Secretary or Auditor appointment. The club admin records a change of Chairman."
+      ],
+      [
+        "Records and access",
+        "The National Chairman can open and maintain board seat folders and keep the books for club and chapter funds. Keep appointment evidence with the relevant vote and national paperwork."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p58_1",
+        "caption": "National",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open a contribution",
+          "2. Ask chapters",
+          "3. Open the chapter proposal"
+        ]
+      },
+      {
+        "id": "p58_2",
+        "caption": "National Chairman folder",
+        "aspect": 0.48497,
+        "steps": [
+          "4. Open Handover preview"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 59,
+    "title": "National Secretary",
+    "intro": "Open Board files. Under National, tap National Secretary",
+    "paragraphs": [
+      [
+        "Maintain the national record",
+        "Use Meetings and votes for national agendas, minutes and actions. Keep reusable documents and national office paperwork in the National Secretary folder."
+      ],
+      [
+        "National authority",
+        "This seat can review records across chapters, manage board folders and work on the club and chapter books. The Chairman or National Secretary can record a chapter President’s appointment."
+      ],
+      [
+        "Check the ballot and the appointment",
+        "An ordinary NEC vote belongs to the chapter representative. The Secretary title alone does not confer that vote. The Chairman records the Secretary or Auditor appointment after its required vote."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p59_1",
+        "caption": "National Secretary folder",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Handover preview"
+        ]
+      },
+      {
+        "id": "p59_2",
+        "caption": "Meetings and votes",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Start a meeting",
+          "3. Start a vote"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 60,
+    "title": "National Auditor",
+    "intro": "Open Me, scroll to National Auditor, then tap Audit",
+    "paragraphs": [
+      [
+        "Start with the underlying record",
+        "Under What the records show, tap a check. It may relate to a payment, a fee, attendance or an overdue report. Check the displayed record before drawing a conclusion."
+      ],
+      [
+        "Ask the responsible board",
+        "Open a request for information or a correction. Follow the response and use the report tools to record findings and recommendations."
+      ],
+      [
+        "Keep the review independent",
+        "Audit provides review access. The appointment alone gives no spending approval, ordinary NEC vote or Board files folder. The responsible officer makes any change to the original record."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p60_1",
+        "caption": "Auditor’s checks and requests",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Review late banking",
+          "2. Review the fee payment"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 62,
+    "title": "Before a seat changes hands",
+    "intro": "If you’re the outgoing officer, open Board, then Board files, then your chapter and seat",
+    "paragraphs": [
+      [
+        "Check the folder name",
+        "Read the heading aloud, for example West Secretary. Add file attaches a PDF, Word, Excel or text file. Add photo is for an image. Each file can be up to 20 MB."
+      ],
+      [
+        "Tidy the work at its source",
+        "Update the meeting minutes and action owners in Meetings and votes. Add the current template or supporting paperwork to the seat folder. Every board-file reader can open that folder."
+      ],
+      [
+        "Check together",
+        "Open Handover preview with the incoming officer. Confirm what still needs doing, who owns it and where to open the original record. The files stay with the seat."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p62_1",
+        "caption": "Choose a chapter and seat",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open the Secretary folder"
+        ]
+      },
+      {
+        "id": "p62_2",
+        "caption": "Example Secretary folder",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Add a file",
+          "3. Add a photo",
+          "4. Preview the handover"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 63,
+    "title": "Record who holds the office",
+    "intro": "An authorised officer opens Members, selects the incoming person, then taps Manage member",
+    "paragraphs": [
+      [
+        "Permanent change",
+        "Follow the club’s decision first. In Manage member, use Appoint to for the eligible seat. An occupied seat may require the existing term to end. Only the national Chairman or Secretary can seat a chapter President."
+      ],
+      [
+        "Temporary cover",
+        "Use the acting or cover option offered for the seat. Enter the reason and end date. Follow any board vote or confirmation the app requires."
+      ],
+      [
+        "Incoming officer’s check",
+        "Sign in with your own account. Open the seat’s Handover preview and tap Refresh handover. Check Current duty holders. Preparing or printing an index does not transfer the office."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p63_1",
+        "caption": "Find the incoming member",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Find the incoming member",
+          "2. Open the member record"
+        ]
+      },
+      {
+        "id": "p63_2",
+        "caption": "Check the recorded duty holder",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Read current duty holders",
+          "4. Refresh the handover"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 64,
+    "title": "Read the handover",
+    "intro": "Open Board files, choose the exact seat, then tap Handover preview",
+    "paragraphs": [
+      [
+        "Who is on duty?",
+        "Current duty holders comes from the recorded positions and active cover. A vacant seat says Vacant. If a check fails, tap Refresh handover before assuming a record is missing."
+      ],
+      [
+        "Which paperwork is here?",
+        "Seat paperwork lists files added to this folder. In the pictured example, Minutes template.docx belongs to West Secretary."
+      ],
+      [
+        "Who owns each action?",
+        "Open meeting actions comes from unfinished meeting tasks for the chapter or national scope you may review. Read the named owner. West’s gazebo quote belongs to Sparks, even in the Secretary handover."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p64_1",
+        "caption": "Private West Secretary handover",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Read current duty holders",
+          "2. Open the printable index",
+          "3. Refresh the handover"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 65,
+    "title": "Use a printed handover index",
+    "intro": "In Handover preview, tap Preview printable index when the checks are complete",
+    "paragraphs": [
+      [
+        "Check the heading and time",
+        "Confirm the chapter, seat and checked time. The index gives references and dates for the included records. Private names and action descriptions are available back in the authorised view."
+      ],
+      [
+        "Make a copy if needed",
+        "Use Print / save PDF on the web or Share PDF on a phone. Choose who receives it. A saved copy reflects the time printed."
+      ],
+      [
+        "Return to the current record",
+        "In the same folder, reopen Handover preview and refresh. Paste the whole printed code in Full record reference and tap Find reference. Check the latest file or action there."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p65_1",
+        "caption": "Printable index",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Print or save a PDF",
+          "2. Return to private handover"
+        ]
+      },
+      {
+        "id": "p65_2",
+        "caption": "Look up a printed reference",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Enter the full reference",
+          "4. Tap Find reference"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 66,
+    "title": "Member and ride records",
+    "intro": "Start with the person or event the information describes",
+    "paragraphs": [
+      [
+        "People and membership",
+        "Me holds the details a member enters or updates. The club roster, application and board’s approval or appointment supply membership and office records. Ask the chapter board to correct a class or office."
+      ],
+      [
+        "Rides and forecasts",
+        "Events come from the club’s Google Calendar sync or a ride created in the app. The ride holds the meeting place, route and crew. Forecasts come from weather services for the ride’s place and date."
+      ],
+      [
+        "Attendance",
+        "A member checks in and the organiser confirms when required. That event’s attendance record feeds My club year and board reviews. Tell the board the event and date if something is missing."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p66_1",
+        "caption": "Member-supplied details",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open Edit profile",
+          "2. Open Membership card"
+        ]
+      },
+      {
+        "id": "p66_2",
+        "caption": "Event and weather",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Read the meeting place"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 67,
+    "title": "Where club records are kept",
+    "intro": "Look for the original record first. Use the seat folder for the paperwork that supports it",
+    "paragraphs": [
+      [
+        "Minutes, actions and money",
+        "Meeting organisers record decisions and action owners in Meetings and votes. Treasurers enter transactions in Treasury. A payment approval or bank check is a separate step from writing a meeting minute."
+      ],
+      [
+        "Files and controlled documents",
+        "Board files stores uploads with their seat. Club info holds shared business paperwork. Club documents holds versions of policies, bylaws and forms. Check the status before using a document."
+      ],
+      [
+        "Where the live app stores data",
+        "The app’s privacy policy names Supabase as the store for club data and files, with its database in Sydney. Use your normal app login and the relevant screen to retrieve a record."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p67_1",
+        "caption": "Office paperwork",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open meetings and votes",
+          "2. Open the Secretary folder"
+        ]
+      },
+      {
+        "id": "p67_2",
+        "caption": "Book entries and reports",
+        "aspect": 0.48497,
+        "steps": [
+          "3. Open the chapter fund",
+          "4. Open Treasurer’s Report"
+        ]
+      }
+    ]
+  },
+  {
+    "page": 68,
+    "title": "Where orders and photos go",
+    "intro": "Use the channel where you originally placed the order or added the photo",
+    "paragraphs": [
+      [
+        "Club shop orders",
+        "Checkout sends the order to the club’s order system. Make runs the process, Google Sheets, Docs and Drive hold the log and invoices, and Resend emails the invoice. Look under Merch, then Your shop orders."
+      ],
+      [
+        "Photos and ride chats",
+        "Members add photos from their phone or a ride conversation. Look in Chat, then Photos or Ride albums. A separate consent and review step applies to photos offered for the public website."
+      ],
+      [
+        "If you can’t find something",
+        "Check the account, chapter, ride and date first. For office paperwork, check the exact seat folder. For a missing app order, check whether you placed it through Discord instead."
+      ]
+    ],
+    "figures": [
+      {
+        "id": "p68_1",
+        "caption": "Club shop orders",
+        "aspect": 0.48497,
+        "steps": [
+          "1. Open a shop order"
+        ]
+      },
+      {
+        "id": "p68_2",
+        "caption": "Member photos",
+        "aspect": 0.48497,
+        "steps": [
+          "2. Choose Ride albums",
+          "3. Enter search words"
+        ]
+      }
+    ]
+  }
+]

@@ -138,6 +138,7 @@ import { PrivacyPolicyScreen } from '../screens/privacy'; // Privacy policy
 import { RideCalendarScreen } from '../screens/rideCalendar'; // Rides in my calendar
 import { PostingRulesScreen } from '../screens/postingRules'; // Chat and posting rules
 import { FeedbackScreen } from '../screens/feedback'; // Feedback and issues
+import { CharityGuideScreen, CharityGuideTopicScreen, MemberHandbookScreen, MemberHandbookTopicScreen } from '../screens/tapHandbook';
 import { ClubWordsScreen } from '../screens/clubWords'; // Club words
 import { useToastScreenChange } from '../ui/Toast';
 import { SupportScreen } from '../screens/support'; // Crisis and support lines, inside the app
@@ -530,6 +531,8 @@ export function RootNavigator() {
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ title: 'Privacy policy' }} />
             <Stack.Screen name="Support" component={SupportScreen} options={{ title: 'Support' }} />
             <Stack.Screen name="Feedback" component={FeedbackScreen} options={{ title: 'Feedback and issues' }} />
+            <Stack.Screen name="MemberHandbook" component={MemberHandbookScreen} options={{ title: 'App handbook' }} />
+            <Stack.Screen name="MemberHandbookTopic" component={MemberHandbookTopicScreen} options={{ title: 'App handbook' }} />
             <Stack.Screen name="ClubWords" component={ClubWordsScreen} options={{ title: 'Club words' }} />
             {/* Family chat: the one chat, its photos and the club rules Family agree to before posting */}
             <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Chat', ...twoLineHeader }} getId={({ params }) => params.chatId} />
@@ -824,6 +827,8 @@ export function RootNavigator() {
             <Stack.Screen name="Support" component={SupportScreen} options={{ title: 'Support' }} />
             <Stack.Screen name="PostingRules" component={PostingRulesScreen} options={{ title: 'Chat and posting rules' }} />
             <Stack.Screen name="Feedback" component={FeedbackScreen} options={{ title: 'Feedback and issues' }} />
+            <Stack.Screen name="MemberHandbook" component={MemberHandbookScreen} options={{ title: 'App handbook' }} />
+            <Stack.Screen name="MemberHandbookTopic" component={MemberHandbookTopicScreen} options={{ title: 'App handbook' }} />
             <Stack.Screen name="ClubWords" component={ClubWordsScreen} options={{ title: 'Club words' }} />
             <Stack.Screen
               name="EditSponsor"
@@ -849,6 +854,8 @@ export function RootNavigator() {
           </>
         )}
         <Stack.Screen name="GuestCharity" component={GuestCharityScreen} options={{ title: 'Charity rides' }} />
+        <Stack.Screen name="CharityGuide" component={CharityGuideScreen} options={{ title: 'Charity ride guide' }} />
+        <Stack.Screen name="CharityGuideTopic" component={CharityGuideTopicScreen} options={{ title: 'Charity ride guide' }} />
         <Stack.Screen name="GuestEventPass" component={GuestEventPassScreen} options={{ title: 'Your event pass' }} getId={({ params }) => params.rideId} />
         <Stack.Screen name="RideParticipation" component={RideParticipationScreen} options={{ title: 'Ride sign-in' }} />
       </Stack.Navigator>

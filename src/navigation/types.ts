@@ -285,6 +285,10 @@ export type RootParams = {
   // The club rules for chats and posts (the gate before the tabs, then a page off Me)
   PostingRules: undefined;
   Feedback: undefined;
+  MemberHandbook: undefined;
+  MemberHandbookTopic: { page: number };
+  CharityGuide: { eventTitle?: string } | undefined;
+  CharityGuideTopic: { page: number };
   ClubWords: undefined; // what the club’s words and short role names mean
   PostingRulesGate: undefined;
   EditSponsor: { sponsorId?: string } | undefined;

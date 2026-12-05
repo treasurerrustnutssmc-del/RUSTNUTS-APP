@@ -297,6 +297,8 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
         onConfirm={() => change(() => api.join(rideId, state.meetup!.id, false, '', 0))} /> : null}
       <Small>Pass expires {melbourneDateShown(state.expiresAt)} at {melbourneTime(state.expiresAt)}. Booking reference: {state.reference}</Small>
     </React.Fragment> : null}
+    <Button label="Charity ride guide" kind="secondary" icon="book-outline"
+      onPress={() => navigation.navigate('CharityGuide', { eventTitle: event?.title })} />
     <Button label="Refresh pass" icon="refresh" kind="secondary" disabled={busy} onPress={refresh} />
     <Button label="Email the club" icon="mail-outline" kind="quiet" onPress={() => openLink('mailto:' + PUBLIC_CLUB_EMAIL).catch(() => setError('Email ' + PUBLIC_CLUB_EMAIL + ' from your mail app.'))} />
     <ConfirmButton label="Forget pass on this device" confirmLabel="Forget this pass" disabled={busy || entries.length > 0}
