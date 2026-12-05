@@ -56,10 +56,11 @@ jobs:
   capture:
     needs: build
     runs-on: xcode-27
-    timeout-minutes: 24
+    timeout-minutes: 30
     env:
       CAPTURE_ARCHIVE_URL: ${{ needs.build.outputs.archive }}
       MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
       HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
       - name: Start a medium Dynamic Island iPhone simulator
@@ -98,7 +99,10 @@ jobs:
           xcrun simctl bootstatus "$CAPTURE_DEVICE" -b
           xcrun simctl install "$CAPTURE_DEVICE" "$app"
           xcrun simctl status_bar "$CAPTURE_DEVICE" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryLevel 100
+          mkdir -p screenshots
+          xcrun simctl launch "$CAPTURE_DEVICE" au.com.rustnutssmc.app
           brew install mobile-dev-inc/tap/maestro
+          xcrun simctl io "$CAPTURE_DEVICE" screenshot screenshots/Rustnuts-iPhone-Launch.png
           cat > "$RUNNER_TEMP/rustnuts-rides.yaml" <<'FLOW'
           appId: au.com.rustnutssmc.app
           ---
@@ -115,7 +119,6 @@ jobs:
                 text: '(?i).*come along for a good cause.*'
               timeout: 30000
           FLOW
-          mkdir -p screenshots
           if ! maestro --device "$CAPTURE_DEVICE" test "$RUNNER_TEMP/rustnuts-rides.yaml"; then
             xcrun simctl io "$CAPTURE_DEVICE" screenshot screenshots/capture-diagnostic.png
             exit 1
