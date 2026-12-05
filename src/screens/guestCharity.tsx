@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { participationPending } from '../domain/rideParticipationPending';
+import { canUseCharityRiderHome } from '../domain/charityRiderHome';
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
@@ -65,7 +66,11 @@ function useGuestEvents(rideId?: string) {
   }, [key, rideId]);
   useFocusEffect(useCallback(() => {
     void refresh();
-    return () => { generation.current++; };
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
+      else generation.current++;
+    });
+    return () => { generation.current++; subscription.remove(); };
   }, [refresh]));
   return { events: result?.key === key ? result.events : null, error: result?.key === key ? result.error : '', retry: refresh };
 }
@@ -99,7 +104,7 @@ const noBooking = () => null;
 
 function DeviceEventPasses({ open }: { open: (rideId: string) => void }) {
   const api = useGuestEventPass();
-  const [rows, setRows] = useState<{ id: string; title: string }[]>([]);
+  const [rows, setRows] = useState<{ id: string; title: string | null; hasMeetups: boolean }[]>([]);
   const [error, setError] = useState('');
   const version = useRef(0);
   const refresh = useCallback(async () => {
@@ -107,25 +112,78 @@ function DeviceEventPasses({ open }: { open: (rideId: string) => void }) {
     try {
       const ids = await api.known();
       const results = await Promise.all(ids.map(async id => {
-        try { const state = await api.state(id); return { id, title: state?.event?.title ?? 'Check event pass' }; }
-        catch { return { id, title: 'Check event pass' }; }
+        try {
+          const state = await api.state(id);
+          const now = Date.now();
+          if (state?.event && state.booking.status === 'reserved' && Date.parse(state.expiresAt) > now) {
+            return { id, title: state.event.title, hasMeetups: state.meetups.some(meetup => Date.parse(meetup.departsAt) > now) };
+          }
+        } catch {
+          // A known device entry may need a fresh read or a recovery action.
+        }
+        return { id, title: null, hasMeetups: false };
       }));
       if (request === version.current) setRows(results);
     } catch { if (request === version.current) setError('Couldn’t read the passes remembered on this device. Try again.'); }
   }, [api]);
-  useFocusEffect(useCallback(() => { void refresh(); return () => { version.current++; }; }, [refresh]));
+  useFocusEffect(useCallback(() => {
+    void refresh();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
+      else {
+        version.current++;
+        setRows([]);
+      }
+    });
+    return () => { version.current++; subscription.remove(); };
+  }, [refresh]));
+  const passes = rows.flatMap(row => row.title === null ? [] : [{ ...row, title: row.title }]);
+  const recovery = rows.filter(row => row.title === null);
   return <>
     {error ? <><Notice tone="warn">{error}</Notice><Button label="Retry remembered passes" kind="secondary" onPress={refresh} /></> : null}
-    {rows.length ? <><H2>Your event passes</H2><Card>{rows.map((row, index) => <ListRow key={row.id} title={row.title}
-      subtitle="Check this event pass" last={index === rows.length - 1} onPress={() => open(row.id)} />)}</Card></> : null}
+    {passes.length ? <><H2>Your event passes</H2><Card>{passes.map((pass, index) => <ListRow key={pass.id} title={pass.title}
+      subtitle={pass.hasMeetups ? 'Booking and approved meet-ups' : 'View booking'} last={index === passes.length - 1} onPress={() => open(pass.id)} />)}</Card></> : null}
+    {recovery.map((pass, index) => <Button key={pass.id} kind="secondary"
+      label={recovery.length === 1 ? 'Check a previous event pass' : 'Check previous event pass ' + (index + 1)}
+      onPress={() => open(pass.id)} />)}
   </>;
 }
 
+type CharityHomePreference = { startsHere: boolean; onChangeHome: (enabled: boolean) => Promise<void> };
+
 export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestCharity'>) {
-  const rideId = route.params?.rideId;
+  return <GuestCharityContent rideId={route.params?.rideId} navigation={navigation} />;
+}
+
+export function CharityRiderScreen({ navigation, startsHere, onChangeHome }: RootScreen<'CharityRider'> & CharityHomePreference) {
+  return <GuestCharityContent navigation={navigation} homePreference={{ startsHere, onChangeHome }} />;
+}
+
+function GuestCharityContent({ navigation, rideId, homePreference }: {
+  navigation: Pick<RootScreen<'GuestCharity'>['navigation'], 'navigate' | 'push'>;
+  rideId?: string;
+  homePreference?: CharityHomePreference;
+}) {
   const { events, error, retry } = useGuestEvents(rideId);
-  const { isDemo, me } = useClub();
+  const { isDemo, me, level, authEmail, loading, needsApplication, loadError } = useClub();
+  const canUseCharityHome = canUseCharityRiderHome({
+    level, signedIn: !!(me || authEmail), loading, needsApplication, hasLoadError: !!loadError,
+  });
   const [pendingIds, setPendingIds] = useState<string[]>([]);
+  const [homeError, setHomeError] = useState('');
+  const savingHome = useRef(false);
+  async function changeHome(enabled: boolean) {
+    if (!homePreference || savingHome.current) return;
+    savingHome.current = true;
+    setHomeError('');
+    try {
+      await homePreference.onChangeHome(enabled);
+    } catch {
+      setHomeError('Couldn’t save your starting screen. Try again.');
+    } finally {
+      savingHome.current = false;
+    }
+  }
   useFocusEffect(useCallback(() => {
     if (rideId) return;
     let active = true;
@@ -137,19 +195,29 @@ export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestChari
   const recovery = pendingIds.map((id, index) => <Button key={id}
     label={pendingIds.length === 1 ? 'Check a previous sign-in on this device' : 'Check previous sign-in ' + (index + 1)}
     kind="secondary" onPress={() => navigation.navigate('RideParticipation', { rideId: id })} />);
-  const browse = rideId ? <Button label="Browse charity events" kind="quiet" onPress={() => navigation.push('GuestCharity', {})} /> : null;
+  const browse = rideId ? <Button label="Browse charity events" kind="quiet"
+    onPress={() => canUseCharityHome ? navigation.navigate('CharityRider') : navigation.push('GuestCharity', {})} /> : null;
   if (rideId) {
     return <GuestRide key={JSON.stringify([rideId, isDemo, me?.id])} rideId={rideId}
       event={events?.find(item => item.rideId === rideId) ?? null} checking={!events && !error} feedError={error} refresh={retry}
       onSign={() => navigation.navigate('RideParticipation', { rideId })} onPass={() => navigation.navigate('GuestEventPass', { rideId })} browse={browse} />;
   }
+  const homeActions = homePreference ? <>
+    <Toggle label="Open here next time" description="Remember Charity Rider on this device."
+      value={homePreference.startsHere} onChange={changeHome} />
+    {homeError ? <Notice tone="warn">{homeError}</Notice> : null}
+    <Button label="Member sign in" kind="secondary" onPress={() => navigation.navigate('SignIn')} />
+    <Button label="Welcome screen" kind="quiet" onPress={() => navigation.navigate('Welcome')} />
+  </> : null;
   if (error) return <Screen><H2>Charity events</H2><Notice tone="warn">{error}</Notice><Button label="Try again" onPress={retry} />
-    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}<GuestContact /></Screen>;
+    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}<GuestContact /></Screen>;
   if (events === null) return <Screen><Body>Checking charity events…</Body>
-    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}</Screen>;
+    <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />{recovery}{homeActions}</Screen>;
   return <Screen onRefresh={retry}>
     <H2>Charity rides & events</H2>
-    <Body>Come along for a good cause. Browse the day, book your bike or offer to help — no club account needed.</Body>
+    <Body>{homePreference
+      ? 'Book a bike or offer to help at an upcoming charity ride. Approved meet-ups appear in your event pass.'
+      : 'Come along for a good cause. Browse the day, book your bike or offer to help — no club account needed.'}</Body>
     <DeviceEventPasses open={id => navigation.navigate('GuestEventPass', { rideId: id })} />
     {recovery}
     {events.length ? <Card>{events.map((event, index) => <ListRow key={event.rideId} lines="all" last={index === events.length - 1}
@@ -157,6 +225,7 @@ export function GuestCharityScreen({ route, navigation }: RootScreen<'GuestChari
       onPress={() => navigation.push('GuestCharity', { rideId: event.rideId })} />)}</Card>
       : <Notice title="No upcoming public events">There are no charity events published for guests at the moment. Check back soon or contact the club.</Notice>}
     <Button label="Refresh events" kind="quiet" icon="refresh" onPress={retry} />
+    {homeActions}
     <GuestContact />
   </Screen>;
 }

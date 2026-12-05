@@ -3,13 +3,14 @@ import { KnowledgeContributionScreen } from '../screens/knowledgeContribution';
 import { KnowledgeReportScreen } from '../screens/knowledgeReport';
 import { AddToGalleryScreen } from '../screens/addToGallery';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WebsiteAppScreen } from '../screens/websiteApp';
 import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { HeaderBackButton, HeaderTitle } from '@react-navigation/elements';
 import { createNavigationContainerRef, DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import React, { useCallback, useEffect, useRef } from 'react';
-import { Linking, Platform, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usageNewVisit, usageScreenChanged, usageScreenReader, useUsageSender } from '../data/usage';
 import { startsNewVisit } from '../domain/appUsage';
@@ -62,7 +63,8 @@ import { RidePreparationScreen } from '../screens/ridePreparation';
 import { RideDaySheetScreen } from '../screens/rideDaySheetScreen';
 import { AskSwapScreen, CallRideScreen, EditHubScreen, HubScreen, PlanRideScreen } from '../screens/ridePlanning';
 import { RideParticipationScreen } from '../screens/rideParticipation';
-import { GuestCharityScreen } from '../screens/guestCharity';
+import { CharityRiderScreen, GuestCharityScreen } from '../screens/guestCharity';
+import { canUseCharityRiderHome, readCharityRiderHome, saveCharityRiderHome } from '../domain/charityRiderHome';
 import { GuestEventPassScreen } from '../screens/guestEventPass';
 import { GuestMeetupReviewScreen } from '../screens/guestMeetupReview';
 import { ParticipationDeskScreen } from '../screens/participationDesk';
@@ -377,7 +379,25 @@ function AlbumSlideshowRoute({ route, navigation }: RootScreen<'AlbumSlideshow'>
 }
 
 export function RootNavigator() {
-  const { level, me, needsApplication, loadError, isDemo } = useClub();
+  const { level, me, authEmail, loading, needsApplication, loadError, isDemo } = useClub();
+  const canChooseCharityHome = canUseCharityRiderHome({
+    level, signedIn: !!(me || authEmail), loading, needsApplication, hasLoadError: !!loadError,
+  });
+  const [charityHome, setCharityHome] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    void readCharityRiderHome(AsyncStorage, isDemo).then(enabled => {
+      if (active) setCharityHome(enabled);
+    });
+    return () => { active = false; };
+  }, [isDemo]);
+
+  const updateCharityHome = useCallback(async (enabled: boolean) => {
+    if (!canChooseCharityHome) return;
+    await saveCharityRiderHome(AsyncStorage, isDemo, enabled);
+    setCharityHome(enabled);
+  }, [canChooseCharityHome, isDemo]);
+
   const stackKey = loadError ? 'load-error' : me?.id ?? (needsApplication ? 'applying' : 'signed-out');
   const pendingGuestRide = useRef<string | null>(null);
   const openGuest = useCallback((url: string | null | undefined) => {
@@ -408,6 +428,9 @@ export function RootNavigator() {
     }
     if (me?.id) lastPerson.current = me.id;
   }, [stackKey, me?.id]);
+  if (canChooseCharityHome && charityHome === null) {
+    return <ActivityIndicator accessibilityLabel="Loading app" style={{ flex: 1 }} color={colors.redText} />;
+  }
   return (
     <NavigationContainer
       ref={navigationRef}
@@ -431,7 +454,9 @@ export function RootNavigator() {
       <ReminderSync />
       <LocalAlertSync />
       {/* Keyed by who's signed in, so switching people always starts fresh on their home screen. */}
-      <Stack.Navigator key={stackKey} screenOptions={stackHeaderOptions}>
+      <Stack.Navigator key={stackKey}
+        initialRouteName={canChooseCharityHome && charityHome ? 'CharityRider' : undefined}
+        screenOptions={stackHeaderOptions}>
         {loadError ? (
           <Stack.Screen name="LoadError" component={LoadErrorScreen} options={{ headerShown: false }} />
         ) : needsApplication ? (
@@ -444,6 +469,11 @@ export function RootNavigator() {
         ) : level === 'public' ? (
           <>
             <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
+            {canChooseCharityHome ? (
+              <Stack.Screen name="CharityRider" options={{ title: 'Charity Rider' }}>
+                {props => <CharityRiderScreen {...props} startsHere={!!charityHome} onChangeHome={updateCharityHome} />}
+              </Stack.Screen>
+            ) : null}
             <Stack.Screen name="SignIn" component={SignInScreen} options={{ title: '' }} />
             <Stack.Screen name="Join" component={JoinScreen} options={{ title: '' }} />
             {/* Sponsors: anyone with the app sees them */}

@@ -39,7 +39,7 @@ create policy chapter_achievement_awards_read on public.chapter_achievement_awar
 create policy chapter_achievements_read on public.chapter_achievements
   for select to authenticated using (
     (active and ((select private.is_approved_member()) or (select private.is_family()))
-      and chapter_id = (select private.chapter_of(auth.uid())))
+      and chapter_id = (select private.chapter_of((select auth.uid()))))
     or exists (
       select from public.chapter_achievement_awards award where award.achievement_id = chapter_achievements.id
     )

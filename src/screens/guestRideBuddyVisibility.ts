@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { DemoGuestPassSource } from '../data/demoGuestPassSource';
 import { DemoHomeSafeLifetime, LiveHomeSafeLifetime } from '../data/homeSafeLifetime';
@@ -31,10 +31,23 @@ export function useGuestRideBuddyVisibility(clear: (reason: 'refresh' | 'invalid
     const show = () => { if (focused && AppState.currentState === 'active') session.show(); };
     show();
     const change = AppState.addEventListener('change', value => { if (value === 'active') show(); else session.hide(); });
-    const blur = AppState.addEventListener('blur', () => session.hide());
-    const focus = AppState.addEventListener('focus', show);
+    const hide = () => session.hide();
+    const blur = Platform.OS === 'android' ? AppState.addEventListener('blur', hide) : undefined;
+    const focus = Platform.OS === 'android' ? AppState.addEventListener('focus', show) : undefined;
+    const browser = Platform.OS === 'web' && typeof window !== 'undefined' ? window : null;
+    browser?.addEventListener('blur', hide);
+    browser?.addEventListener('focus', show);
     const timer = poll ? setInterval(() => { if (session.current()) void callbacks.current.refresh(); }, 30000) : undefined;
-    return () => { focused = false; session.hide(); change.remove(); blur.remove(); focus.remove(); if (timer !== undefined) clearInterval(timer); };
+    return () => {
+      focused = false;
+      session.hide();
+      change.remove();
+      blur?.remove();
+      focus?.remove();
+      browser?.removeEventListener('blur', hide);
+      browser?.removeEventListener('focus', show);
+      if (timer !== undefined) clearInterval(timer);
+    };
   }, [poll, session]));
   const changed = useCallback(() => {
     session.clear();

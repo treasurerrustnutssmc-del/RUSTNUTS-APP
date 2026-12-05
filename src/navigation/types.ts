@@ -100,6 +100,7 @@ export type RootParams = {
   RideLegs: { rideId: string };
   // Charity ride sign-ups
   Charity: { rideId: string };
+  CharityRider: undefined;
   GuestCharity: { rideId?: string } | undefined;
   GuestEventPass: { rideId: string };
   GuestMeetupReview: { rideId: string };
