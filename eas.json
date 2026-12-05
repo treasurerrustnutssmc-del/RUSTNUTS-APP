@@ -9,6 +9,7 @@
     },
     "preview": { "extends": "base", "environment": "preview", "distribution": "internal", "channel": "preview", "android": { "buildType": "apk" } },
     "production": { "extends": "base", "environment": "production", "channel": "production", "autoIncrement": true, "android": { "buildType": "app-bundle" } },
+    "ios-listing-demo": { "extends": "base", "environment": "preview", "distribution": "internal", "env": { "EXPO_PUBLIC_FORCE_DEMO": "1" }, "ios": { "simulator": true } },
     "ios-simulator": { "extends": "base", "environment": "preview", "distribution": "internal", "channel": "preview", "ios": { "simulator": true } }
   },
   "submit": {

@@ -9,25 +9,58 @@ permissions:
   contents: read
 
 jobs:
-  capture:
-    runs-on: xcode-27
-    timeout-minutes: 35
-    env:
-      EXPO_PUBLIC_FORCE_DEMO: "1"
-      EXPO_NO_TELEMETRY: "1"
-      MAESTRO_CLI_NO_ANALYTICS: "1"
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      archive: ${{ steps.simulator.outputs.archive }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Confirm the checkout matches the build 10 source
+      - name: Confirm build 10 app source and the screenshot-only profile
         run: |
           git fetch --depth=1 origin c17b7abd5b7bc4ce8c6facc2f633383aa625fa99
-          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/ios-listing-capture.yml'
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/ios-listing-capture.yml' ':!eas.json'
+          git show FETCH_HEAD:eas.json > "$RUNNER_TEMP/build10-eas.json"
+          node - "$RUNNER_TEMP/build10-eas.json" <<'NODE'
+          const assert = require('node:assert/strict')
+          const original = require(process.argv[2])
+          const current = require('./eas.json')
+          const { 'ios-listing-demo': demo, ...build } = current.build
+          assert.deepEqual({ ...current, build }, original)
+          assert.deepEqual(demo, {
+            extends: 'base',
+            environment: 'preview',
+            distribution: 'internal',
+            env: { EXPO_PUBLIC_FORCE_DEMO: '1' },
+            ios: { simulator: true }
+          })
+          NODE
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.0.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build the screenshot-only iPhone simulator archive on Expo
+        id: simulator
+        run: |
+          set -euo pipefail
+          eas build --profile ios-listing-demo --platform ios --non-interactive --wait --json > "$RUNNER_TEMP/build.json"
+          archive=$(node -e "const [entry] = require(process.argv[1]); if (entry?.status !== 'FINISHED' || !entry.artifacts?.buildUrl || !entry.artifacts.buildUrl.startsWith('https://expo.dev/')) process.exit(1); console.log(entry.artifacts.buildUrl)" "$RUNNER_TEMP/build.json")
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+  capture:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      CAPTURE_ARCHIVE_URL: ${{ needs.build.outputs.archive }}
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
       - name: Start a medium Dynamic Island iPhone simulator
         run: |
           set -euo pipefail
@@ -42,15 +75,17 @@ jobs:
           fi
           echo "CAPTURE_DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
-      - name: Compile the native demo app
+      - name: Download the verified iPhone simulator archive
         run: |
           set -euo pipefail
-          npm ci
-          npx expo run:ios --configuration Release --device generic --no-bundler --output "$RUNNER_TEMP/rustnuts-ios"
+          test -n "$CAPTURE_ARCHIVE_URL"
+          curl --fail --silent --show-error --location "$CAPTURE_ARCHIVE_URL" --output "$RUNNER_TEMP/rustnuts-ios.tar.gz"
+          mkdir "$RUNNER_TEMP/rustnuts-ios"
+          tar -xzf "$RUNNER_TEMP/rustnuts-ios.tar.gz" -C "$RUNNER_TEMP/rustnuts-ios"
       - name: Open the Rides tab and capture native pixels
         run: |
           set -euo pipefail
-          app=$(find "$RUNNER_TEMP/rustnuts-ios" -maxdepth 1 -name '*.app' -print -quit)
+          app=$(find "$RUNNER_TEMP/rustnuts-ios" -maxdepth 3 -name '*.app' -print -quit)
           test -n "$app"
           xcrun simctl bootstatus "$CAPTURE_DEVICE" -b
           xcrun simctl install "$CAPTURE_DEVICE" "$app"
