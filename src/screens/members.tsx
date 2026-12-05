@@ -52,6 +52,8 @@ import { FirstRunCard } from '../ui/FirstRunCard';
 import { useSavedFilters } from '../data/savedFilters';
 import { CLUB_NUMBERS, showProfileCard } from '../domain/homeLayout';
 import { MemberRow, RoleChips, sortedPositions, StepDownButton } from '../ui/MemberBits';
+import { MemberAvatar } from '../ui/MemberAvatar';
+import { personColour } from '../domain/personColour';
 import { memberGroups } from '../domain/memberGroups';
 import { useJump } from '../ui/useJump';
 import {
@@ -145,6 +147,7 @@ function GroupedMembers({ members, onOpen }: { members: Member[]; onOpen: (membe
                 key={m.id}
                 member={m}
                 data={data}
+                avatar={<MemberAvatar member={m} color={personColour(m, data)} />}
                 showChapter={false}
                 last={i === g.members.length - 1}
                 onPress={() => onOpen(m.id)}
