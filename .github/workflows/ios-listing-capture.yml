@@ -56,7 +56,7 @@ jobs:
   capture:
     needs: build
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 24
     env:
       CAPTURE_ARCHIVE_URL: ${{ needs.build.outputs.archive }}
       MAESTRO_CLI_NO_ANALYTICS: "1"
@@ -107,6 +107,22 @@ jobs:
           - tapOn:
               text: 'View as Member:.*'
               retryTapIfNoChange: true
+          - runFlow:
+              when:
+                visible: 'Chat and posting rules'
+              commands:
+                - scrollUntilVisible:
+                    element:
+                      text: '^I agree$'
+                    direction: DOWN
+                    speed: 75
+                    timeout: 40000
+                - tapOn:
+                    text: '^I agree$'
+                    retryTapIfNoChange: true
+                - extendedWaitUntil:
+                    notVisible: 'Chat and posting rules'
+                    timeout: 20000
           - runFlow:
               when:
                 visible: 'Later.*Remind me tomorrow.*'
