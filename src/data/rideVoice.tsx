@@ -9,7 +9,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeModules, Platform } from 'react-native';
 import { displayName } from '../domain/profile';
-import { shouldHangUp, VOICE_MSG, type VoiceParticipant, type VoiceState } from '../domain/rideVoice';
+import { DEFAULT_RIDE_VOICE_VOLUME, parseRideVoiceVolume, rideCommsAudioPolicy, shouldHangUp, VOICE_MSG, type RideVoiceAudioMode, type RideVoiceVolume, type VoiceParticipant, type VoiceState } from '../domain/rideVoice';
 import { demoCallAudioMode } from '../domain/rideVoiceDemo';
 import { DEFAULT_NOISE_FILTER, parseNoiseFilter, type NoiseFilter } from '../domain/voiceGate';
 import { useClub } from './ClubStore';
@@ -33,9 +33,16 @@ export interface RideVoiceValue {
   /** The road noise filter (the voice gate), remembered on this phone. */
   noiseFilter: NoiseFilter;
   setNoiseFilter: (filter: NoiseFilter) => void;
+  canSetVoiceVolume: boolean;
+  voiceVolume: RideVoiceVolume;
+  setVoiceVolume: (volume: RideVoiceVolume) => void;
+  canMixMusic: boolean;
+  audioMode: RideVoiceAudioMode;
+  setAudioMode: (mode: RideVoiceAudioMode) => void;
 }
 
 const NOISE_FILTER_KEY = 'rideComms:noiseFilter';
+const VOICE_VOLUME_KEY = 'rideComms:voiceVolume';
 
 const RideVoiceContext = createContext<RideVoiceValue | null>(null);
 
@@ -98,6 +105,11 @@ async function startDemoCall(): Promise<Call> {
 export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
   const { isDemo, me, data } = useClub();
   const mode: RideVoiceValue['mode'] = isDemo ? 'demo' : Platform.OS === 'web' ? 'phoneOnly' : hasLiveKit() ? 'live' : 'updateApp';
+  const canSetVoiceVolume = mode === 'live' && typeof NativeModules.WebRTCModule?.mediaStreamTrackSetVolume === 'function';
+  const canMixMusic = mode === 'demo' || (mode === 'live' &&
+    (Platform.OS === 'ios' || typeof rideCommsNative?.startWithMusic === 'function'));
+  const [audioMode, setAudioModeState] = useState<RideVoiceAudioMode>('comms');
+  const audioModeNow = useRef<RideVoiceAudioMode>('comms');
   const [state, setState] = useState<VoiceState>('idle');
   const [rideId, setRideId] = useState<string | null>(null);
   const [people, setPeople] = useState<VoiceParticipant[]>([]);
@@ -106,9 +118,14 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
   const [noiseFilter, setNoiseFilterState] = useState<NoiseFilter>(DEFAULT_NOISE_FILTER);
   const noiseFilterNow = useRef<NoiseFilter>(DEFAULT_NOISE_FILTER);
   const noiseFilterChosen = useRef(false); // a tap before the saved choice loads wins
+  const [voiceVolume, setVoiceVolumeState] = useState<RideVoiceVolume>(DEFAULT_RIDE_VOICE_VOLUME);
+  const voiceVolumeNow = useRef<RideVoiceVolume>(DEFAULT_RIDE_VOICE_VOLUME);
+  const voiceVolumeChosen = useRef(false);
   const call = useRef<Call | null>(null);
   const busy = useRef(false); // two quick taps on Connect make one call
+  const ending = useRef<Promise<void> | null>(null);
   const mutedNow = useRef(false);
+  const muteRequest = useRef(0);
   // Bumped by every disconnect: a connect that finishes after one hangs straight up again.
   const generation = useRef(0);
   // A cancelled connect still finishing; the next one waits for it, so its hang-up can't cut the new call's audio.
@@ -140,11 +157,28 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
     setPeople([]);
     setMutedState(false);
     mutedNow.current = false;
-    await c?.hangUp();
+    if (c) {
+      const closing = c.hangUp();
+      ending.current = closing;
+      try {
+        await closing;
+      } finally {
+        if (ending.current === closing) ending.current = null;
+      }
+    }
   }, []);
+
+  const setAudioMode = useCallback((next: RideVoiceAudioMode) => {
+    if (!canMixMusic || busy.current || call.current) return;
+    audioModeNow.current = next;
+    setAudioModeState(next);
+  }, [canMixMusic]);
 
   const setMuted = useCallback(
     async (next: boolean) => {
+      const activeCall = call.current;
+      if (mode !== 'demo' && !activeCall) return;
+      const request = ++muteRequest.current;
       mutedNow.current = next;
       setMutedState(next);
       if (mode === 'demo') {
@@ -153,8 +187,9 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
-        await call.current?.setMuted(next);
+        await activeCall?.setMuted(next);
       } catch (e) {
+        if (call.current !== activeCall || muteRequest.current !== request) return;
         // Shows what the mic is really doing.
         mutedNow.current = !next;
         setMutedState(!next);
@@ -188,15 +223,42 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(NOISE_FILTER_KEY, next).catch(() => undefined);
   }, []);
 
+  // Like the noise filter, the gain belongs to this phone and helmet.
+  useEffect(() => {
+    if (!canSetVoiceVolume) return;
+    let live = true;
+    AsyncStorage.getItem(VOICE_VOLUME_KEY)
+      .then((raw) => {
+        if (!live || voiceVolumeChosen.current) return;
+        const saved = parseRideVoiceVolume(raw);
+        voiceVolumeNow.current = saved;
+        setVoiceVolumeState(saved);
+        call.current?.setVoiceVolume?.(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [canSetVoiceVolume]);
+
+  const setVoiceVolume = useCallback((next: RideVoiceVolume) => {
+    voiceVolumeChosen.current = true;
+    voiceVolumeNow.current = next;
+    setVoiceVolumeState(next);
+    call.current?.setVoiceVolume?.(next);
+    AsyncStorage.setItem(VOICE_VOLUME_KEY, next).catch(() => undefined);
+  }, []);
+
   const attempt = useCallback(
     async (id: string) => {
       if (busy.current || call.current) return;
-      if (settling.current) {
+      const previousCall = ending.current ?? settling.current;
+      if (previousCall) {
         const before = generation.current;
         busy.current = true;
         setRideId(id);
         setState('connecting');
-        await settling.current;
+        await previousCall;
         if (generation.current !== before) return; // cancelled while waiting
         busy.current = false;
       }
@@ -207,6 +269,7 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
       }
       busy.current = true;
       const mine = ++generation.current;
+      const selectedAudioMode = canMixMusic ? audioModeNow.current : 'comms';
       const cancelled = () => generation.current !== mine;
       setRideId(id);
       setState('connecting');
@@ -229,15 +292,19 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
         } else {
           const { joinCall, prepareMic } = require('./rideVoiceLive') as typeof import('./rideVoiceLive'); // eslint-disable-line @typescript-eslint/no-require-imports
           // The mic and the screen-off service first, while the rider's still looking at the phone.
-          await prepareMic();
+          await prepareMic(selectedAudioMode);
           if (cancelled()) return;
-          let started = true;
-          try {
-            started = rideCommsNative?.start('Ride comms is on') ?? true;
-          } catch {
-            // An older build: voice still works, just not the headset button.
+          if (rideCommsAudioPolicy(selectedAudioMode).headsetButtonMutes) {
+            let started = true;
+            try {
+              started = rideCommsNative?.start('Ride comms is on') ?? true;
+            } catch {
+              // An older build can still join without headset-button mute.
+            }
+            if (!started && Platform.OS === 'android') setError(VOICE_MSG.screenOff);
+          } else if (Platform.OS === 'android' && !rideCommsNative?.startWithMusic?.('Ride comms is on')) {
+            throw new Error(VOICE_MSG.musicScreenOff);
           }
-          if (!started && Platform.OS === 'android') setError(VOICE_MSG.screenOff);
           const { url, token } = await fetchToken(id);
           if (cancelled()) return;
           const joined = await joinCall(url, token, {
@@ -251,7 +318,12 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
               }
             },
             onPeople: (ps) => !cancelled() && setPeople(ps),
-          }, noiseFilterNow.current);
+          }, {
+            noiseFilter: noiseFilterNow.current,
+            voiceVolume: voiceVolumeNow.current,
+            audioMode: selectedAudioMode,
+            initiallyMuted: mutedNow.current,
+          });
           if (cancelled()) {
             await joined.hangUp();
             return;
@@ -261,6 +333,7 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
           sayOnComms(id, true);
           // A choice made while it was connecting.
           joined.setNoiseFilter?.(noiseFilterNow.current);
+          joined.setVoiceVolume?.(voiceVolumeNow.current);
         }
         setState('connected');
       } catch (e) {
@@ -273,11 +346,12 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
         if (!cancelled()) busy.current = false;
       }
     },
-    [mode, data.members, me],
+    [mode, data.members, me, canMixMusic],
   );
 
   const connect = useCallback(
     async (id: string) => {
+      if (busy.current || call.current) return;
       const run = attempt(id);
       // Remembered while running; if it's cancelled, the next connect waits for it to wind down.
       const tracked = run.finally(() => {
@@ -291,10 +365,11 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
 
   // The headset's play/pause button mutes and unmutes.
   useEffect(() => {
-    if ((state !== 'connected' && state !== 'reconnecting') || !rideCommsNative) return;
+    if ((state !== 'connected' && state !== 'reconnecting') || !rideCommsNative ||
+      !rideCommsAudioPolicy(audioMode).headsetButtonMutes) return;
     const sub = rideCommsNative.addListener('onHeadsetToggle', () => void setMuted(!mutedNow.current));
     return () => sub.remove();
-  }, [state, setMuted]);
+  }, [audioMode, state, setMuted]);
 
   // Still on: tell the club each minute, so the bubbles' counts hold even if a sweep is missed.
   useEffect(() => {
@@ -328,8 +403,8 @@ export function RideVoiceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ mode, state, rideId, people, muted, error, connect, disconnect, setMuted, noiseFilter, setNoiseFilter }),
-    [mode, state, rideId, people, muted, error, connect, disconnect, setMuted, noiseFilter, setNoiseFilter],
+    () => ({ mode, state, rideId, people, muted, error, connect, disconnect, setMuted, noiseFilter, setNoiseFilter, canSetVoiceVolume, voiceVolume, setVoiceVolume, canMixMusic, audioMode, setAudioMode }),
+    [mode, state, rideId, people, muted, error, connect, disconnect, setMuted, noiseFilter, setNoiseFilter, canSetVoiceVolume, voiceVolume, setVoiceVolume, canMixMusic, audioMode, setAudioMode],
   );
   return <RideVoiceContext.Provider value={value}>{children}</RideVoiceContext.Provider>;
 }

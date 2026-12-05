@@ -100,6 +100,7 @@ export type RootParams = {
   RideLegs: { rideId: string };
   // Charity ride sign-ups
   Charity: { rideId: string };
+  CharityRider: undefined;
   GuestCharity: { rideId?: string } | undefined;
   GuestEventPass: { rideId: string };
   GuestMeetupReview: { rideId: string };
@@ -144,6 +145,7 @@ export type RootParams = {
   // Attendance rules, Big 4 rides and the membership card
   Attendance: { chapterId?: string } | undefined;
   MembershipCard: undefined;
+  ChapterAchievements: { memberId: string };
   // Big 4 RSVP rules and the 5.5 notice
   GiveNotice: { memberId: string };
   StatusNotice: { noticeId: string };

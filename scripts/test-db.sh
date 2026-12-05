@@ -889,7 +889,7 @@ done
 "${PSQL[@]}" -d rustnuts_help_requests -f "$ROOT/supabase/tests/help_requests_test.sql"
 
 # New reader/writer lifecycles use separate fixtures on the full current schema.
-for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist charity_place_wait lending_reservations saved_collections; do
+for feature in guest_host_recognition repeat_ride saved_source_extensions gallery_submission gallery_removal_requests informal_plans bike_maintenance lending_library home_safe guest_ride_buddy availability ride_jobs quiet_chat_hours my_ride_jobs maintenance_costs lost_property maintenance_attachments hub_bed_waitlist charity_place_wait lending_reservations saved_collections chapter_achievements; do
   database="rustnuts_${feature}"
   if [[ "$feature" == home_safe ]]; then
     database=home_safe_runner

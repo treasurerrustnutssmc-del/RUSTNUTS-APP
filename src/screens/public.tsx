@@ -7,6 +7,7 @@ import { useToast } from '../ui/Toast';
 import { JOIN_FIELDS, JOIN_STEPS, shownError, stepProblems, type JoinField } from '../domain/joinSteps';
 import { DEMO_PERSONAS } from '../data/demoData';
 import { STATUS_LABEL } from '../domain/labels';
+import { canUseCharityRiderHome } from '../domain/charityRiderHome';
 import { displayName, initials } from '../domain/profile';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import type { RootParams, RootScreen } from '../navigation/types';
@@ -42,7 +43,10 @@ import {
 } from '../ui/primitives';
 
 export function WelcomeScreen({ navigation }: RootScreen<'Welcome'>) {
-  const { data, isDemo } = useClub();
+  const { data, isDemo, level, me, authEmail, loading, needsApplication, loadError } = useClub();
+  const charityHome = canUseCharityRiderHome({
+    level, signedIn: !!(me || authEmail), loading, needsApplication, hasLoadError: !!loadError,
+  });
   const [linksOpen, setLinksOpen] = useState(true);
   return (
     <Screen padTop>
@@ -56,7 +60,8 @@ export function WelcomeScreen({ navigation }: RootScreen<'Welcome'>) {
         </Body>
       </Stack>
       <Stack gap={space.sm}>
-        <Button label="Charity rides & events" icon="bicycle-outline" onPress={() => navigation.navigate('GuestCharity')} />
+        <Button label={charityHome ? 'Charity Rider' : 'Charity rides & events'} icon="bicycle-outline"
+          onPress={() => charityHome ? navigation.navigate('CharityRider') : navigation.navigate('GuestCharity')} />
         <Small>No club account needed to browse, book or help.</Small>
         <Button label="Member sign in" kind="secondary" icon="log-in-outline" onPress={() => navigation.navigate('SignIn')} />
         <Button

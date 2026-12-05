@@ -9,6 +9,8 @@ type RideCommsEvents = { onHeadsetToggle: () => void };
 declare class RideCommsModule extends NativeModule<RideCommsEvents> {
   /** False when the phone refused the screen-off service. */
   start(title: string): boolean;
+  /** Android microphone service with media controls left to the music app. */
+  startWithMusic?(title: string): boolean;
   stop(): void;
 }
 
