@@ -1,7 +1,7 @@
 import { isApprovedMember } from './access';
-import { briefingOf, editBriefingProblem, readCount, writesBriefing } from './briefings';
+import { briefingOf, editBriefingProblem, readCount, readState, unreadGoing, writesBriefing } from './briefings';
 import { crewChangeProblem, managesRide } from './crew';
-import { memberName } from './profile';
+import { displayName, memberName } from './profile';
 import { activeCall, callTitle } from './rideCalls';
 import { briefingStops, editPlanProblem } from './ridePlan';
 import { lastDay, melbourneDate } from './rides';
@@ -19,7 +19,12 @@ export type RidePreparation = {
   crew: { role: 'road_captain' | 'tail_gunner'; name: string | null; canAssign: boolean }[];
   route: { state: 'none' | 'missing' | 'linked' | 'archived'; id: string | null; name: string | null; canChoose: boolean };
   stops: { source: 'plan' | 'route' | 'none'; items: ReturnType<typeof briefingStops>; canEdit: boolean };
-  briefing: { updatedAt: string | null; counts: ReturnType<typeof readCount> | null; canEdit: boolean };
+  briefing: {
+    updatedAt: string | null;
+    counts: ReturnType<typeof readCount> | null;
+    canEdit: boolean;
+    unread: { id: string; name: string; earlierVersion: boolean }[];
+  };
 };
 
 /** A small read-only projection, never a safety verdict or a copy of private member records. */
@@ -53,6 +58,13 @@ export function ridePreparationFor(me: Member | null, rideId: string, data: Club
       canChoose: rideRouteProblem(me, ride, null, data, now) === null,
     },
     stops: { source: planned ? 'plan' : stops.length ? 'route' : 'none', items: stops, canEdit: editPlanProblem(me, ride, data, now) === null },
-    briefing: { updatedAt: briefing?.updatedAt ?? null, counts: briefing ? readCount(ride, data) : null, canEdit: editBriefingProblem(me, ride, data, now) === null },
+    briefing: {
+      updatedAt: briefing?.updatedAt ?? null,
+      counts: briefing ? readCount(ride, data) : null,
+      canEdit: editBriefingProblem(me, ride, data, now) === null,
+      unread: unreadGoing(ride, data).map(member => ({
+        id: member.id, name: displayName(member), earlierVersion: readState(member, ride.id, data) === 'stale',
+      })),
+    },
   };
 }

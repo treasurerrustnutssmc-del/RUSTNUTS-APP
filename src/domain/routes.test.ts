@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   archiveRouteProblem,
+  restoreRouteComparison,
+  routeComparisonFacts,
   NO_ROUTE,
   NOT_MANAGER,
   formatClimb,
@@ -378,4 +380,29 @@ test('the chapter a new route starts filed under', () => {
   assert.equal(startingRouteChapter(westVp, undefined, d), 'ch-west');
   assert.equal(startingRouteChapter(nec, undefined, d), 'ch-north');
   assert.equal(startingRouteChapter(rider, undefined, d), null);
+});
+
+test('a saved comparison restores only two distinct current library routes in the chosen order', () => {
+  const library = libraryFor(data(), 'all');
+  const lookup = (stored: string | null) => restoreRouteComparison(stored, library).map(r => r.id);
+  assert.deepEqual(lookup(JSON.stringify([CLUB_ROUTE.id, WEST_ROUTE.id])), [CLUB_ROUTE.id, WEST_ROUTE.id]);
+  for (const ids of [[OLD_ROUTE.id, WEST_ROUTE.id], ['gone', CLUB_ROUTE.id], [CLUB_ROUTE.id, CLUB_ROUTE.id], [WEST_ROUTE.id], [WEST_ROUTE.id, CLUB_ROUTE.id, NORTH_ROUTE.id]]) {
+    assert.deepEqual(lookup(JSON.stringify(ids)), []);
+  }
+  assert.deepEqual(lookup('garbled'), []);
+  assert.deepEqual(lookup(null), []);
+});
+
+test('route comparison shows measured distances, unknown values and stops in file order', () => {
+  const stops = [{ name: 'Coffee', lat: 1, lng: 1 }, { name: 'Fuel', lat: 2, lng: 2 }];
+  assert.deepEqual(routeComparisonFacts({ distanceM: 12550, stops }), { distance: '12.6 km', stops: ['Coffee', 'Fuel'] });
+  assert.deepEqual(routeComparisonFacts({ distanceM: 0, stops: [] }), { distance: '0.0 km', stops: [] });
+  assert.deepEqual(routeComparisonFacts({}), { distance: 'Unavailable', stops: null });
+  assert.equal(routeComparisonFacts({ distanceM: NaN }).distance, 'Unavailable');
+});
+
+test('historical waypoint records without a text name keep their route position', () => {
+  const stops = [null, { name: 42 }, {}, { name: '  ' }, { name: 'Fuel' }] as unknown as Route['stops'];
+  assert.deepEqual(routeComparisonFacts({ stops }).stops, ['Stop 1', 'Stop 2', 'Stop 3', 'Stop 4', 'Fuel']);
+  assert.equal(routeComparisonFacts({ stops: {} as Route['stops'] }).stops, null);
 });

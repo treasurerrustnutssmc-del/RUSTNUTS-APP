@@ -57,6 +57,7 @@ import { RideDetailScreen, RidesScreen } from '../screens/rides';
 import { HomeSafeScreen } from '../screens/homeSafe';
 import { RideInTogetherScreen } from '../screens/rideInTogether';
 import { PickCrewScreen } from '../screens/pickCrew';
+import { CompareRoutesScreen } from '../screens/RouteComparisonPanel';
 import { EditRouteScreen, PickRouteScreen, RouteScreen, RoutesScreen } from '../screens/routes';
 import { BriefingScreen, EditBriefingScreen } from '../screens/briefing';
 import { RidePreparationScreen } from '../screens/ridePreparation';
@@ -607,6 +608,7 @@ export function RootNavigator() {
             <Stack.Screen name="PickCrew" component={PickCrewScreen} options={{ title: 'Pick crew' }} />
             {/* ride routes */}
             <Stack.Screen name="Routes" component={RoutesScreen} options={{ title: 'Route library' }} />
+            <Stack.Screen name="CompareRoutes" component={CompareRoutesScreen} options={{ title: 'Compare routes' }} />
             <Stack.Screen name="Route" component={RouteScreen} options={{ title: 'Route' }} />
             <Stack.Screen name="EditRoute" component={EditRouteScreen} options={({ route }) => ({ title: route.params?.routeId ? 'Edit route' : 'Add route' })} />
             <Stack.Screen name="PickRoute" component={PickRouteScreen} options={{ title: 'Choose route' }} />

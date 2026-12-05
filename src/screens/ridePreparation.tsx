@@ -45,6 +45,7 @@ function PreparationSnapshot({ route: nav, navigation, scopeKey }: RootScreen<'R
   }, [reader]);
   const readNow = useCallback(() => isDemo ? demoSession.now().toISOString() : new Date().toISOString(), [isDemo]);
   const [now, setNow] = useState(readNow);
+  const [showUnread, setShowUnread] = useState(false);
   useEffect(() => {
     void refresh();
     const subscription = AppState.addEventListener('change', state => {
@@ -121,6 +122,14 @@ function PreparationSnapshot({ route: nav, navigation, scopeKey }: RootScreen<'R
         {counts ? <>
           <Body strong>{counts.going ? `${counts.read} of ${counts.going} members marked Going have read this version.` : 'No members have a recorded Going response.'}</Body>
           <Small>Recorded member responses, not total event attendance.</Small>
+          {model.briefing.unread.length > 0 ? <>
+            <Button kind="secondary"
+              label={showUnread ? 'Hide unread riders' : `Show unread riders (${model.briefing.unread.length})`}
+              onPress={() => setShowUnread(value => !value)} />
+            {showUnread ? model.briefing.unread.map(rider => <ListRow key={rider.id}
+              title={rider.name} subtitle={rider.earlierVersion ? 'Read an earlier version' : 'Hasn’t read it'}
+              onPress={() => navigation.navigate('MemberDetail', { memberId: rider.id })} />) : null}
+          </> : null}
           <Small>Latest briefing: {formatAuDate(melbourneDate(model.briefing.updatedAt!))} at {melbourneTime(model.briefing.updatedAt!)}.</Small>
           <Button label="Read briefing" kind="secondary" onPress={() => navigation.navigate('Briefing', { rideId: model.ride.id })} />
         </> : <Body strong>No briefing yet</Body>}

@@ -8,6 +8,7 @@ import { useClub } from '../data/ClubStore';
 import { RouteNotOnRideError, type RouteInput } from '../data/clubContext';
 import { createPickGuard, type PickGuard } from '../data/pickGuard';
 import { pickGpxFile, releaseOnReturn } from '../data/routeFiles';
+import { isApprovedMember } from '../domain/access';
 import { formatAuDate, weekday } from '../domain/dates';
 import { readGpx, type GpxSummary } from '../domain/gpx';
 import {
@@ -88,8 +89,10 @@ export function RoutesScreen({ navigation }: RootScreen<'Routes'>) {
   // Like the Rides tab: your own chapter and the whole club to start with.
   const chapters = shown ?? [toKey(me.chapterId), WHOLE_CLUB].filter((k, i, a) => keys.includes(k) && a.indexOf(k) === i);
   const routes = libraryFor(data, chapters.map(toChapterId));
-  const anyRoutes = libraryFor(data, 'all').length > 0;
+  const library = libraryFor(data, 'all');
+  const anyRoutes = library.length > 0;
   const canAdd = managesChapterRoutes(me, null, data);
+  const canCompare = isApprovedMember(me) && library.length >= 2;
   const toggle = (k: ChapterKey) => setShown(chapters.includes(k) ? chapters.filter((x) => x !== k) : [...chapters, k]);
 
   return (
@@ -98,6 +101,9 @@ export function RoutesScreen({ navigation }: RootScreen<'Routes'>) {
         <Body>Ride routes planned by the Road Captains. Open one in OsmAnd or MyRoute to ride it.</Body>
         <Small>Routes are locked: only the board or ride committee can change them.</Small>
       </Stack>
+
+      {canCompare ? <Button kind="secondary" icon="git-compare-outline" label="Compare routes"
+        onPress={() => navigation.navigate('CompareRoutes')} /> : null}
 
       {canAdd ? <Button label="Add route" icon="add" onPress={() => navigation.navigate('EditRoute', {})} /> : null}
 

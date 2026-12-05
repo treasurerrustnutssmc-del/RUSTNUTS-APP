@@ -19,7 +19,7 @@ import type { RootScreen } from '../navigation/types';
 import { space } from '../theme';
 import { Body, Button, Card, Chip, Choices, ConfirmButton, Field, H2, KeyValue, ListRow, Notice, Screen, Small, Stack } from '../ui/primitives';
 import { ReportBox } from '../ui/ReportBox';
-import { appendHelpPosts, createHelpRequestGuard, helpPostWords } from './helpPostsModel';
+import { appendHelpPosts, createHelpRequestGuard, helpPostWords, loadHomeHelpRequests } from './helpPostsModel';
 
 const emptyPage: HelpPostPage = { items: [], total: 0, nextCursor: null };
 
@@ -38,10 +38,10 @@ function useHelpNow() {
 }
 /** Includes access changes, not just identity, so an old response cannot reveal stale content. */
 function useHelpAccessKey() {
-  const { me, data } = useClub();
+  const { me, data, isDemo } = useClub();
   const { blocks } = useChat();
   const { myOpenReports, helpPostsRevision } = useSocial();
-  return JSON.stringify([me?.id, me?.approval, me?.status, me?.chapterId,
+  return JSON.stringify([isDemo, me?.id, me?.approval, me?.status, me?.chapterId,
     data.members.map(m => [m.id,m.approval,m.status,m.chapterId]), blocks, myOpenReports, helpPostsRevision]);
 }
 function useHelpDetail(id: string | undefined) {
@@ -65,6 +65,38 @@ function useHelpDetail(id: string | undefined) {
   }, [id,key]);
   useFocusEffect(useCallback(() => { void refresh(); const active = guard.current; return () => active.cancel(); }, [refresh]));
   return { ...(state.key === key ? state : { post: null, loading: true, error: null }), refresh };
+}
+
+export function HomeHelpRequests({ onOpen }: { onOpen: (id: string) => void }) {
+  const { me } = useClub();
+  const { loadHelpPosts } = useSocial();
+  const now = useHelpNow();
+  const viewer = isApprovedMember(me) ? me?.id : undefined;
+  const key = JSON.stringify([useHelpAccessKey(), melbourneDate(now)]);
+  const source = useRef(loadHelpPosts);
+  useLayoutEffect(() => { source.current = loadHelpPosts; }, [loadHelpPosts]);
+  const [result, setResult] = useState<{ key: string; posts: HelpPost[] } | null>(null);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setResult(null);
+    if (viewer) {
+      loadHomeHelpRequests(source.current, viewer, now, () => active).then(
+        posts => { if (active) setResult({ key, posts }); },
+        () => { if (active) setResult(null); },
+      );
+    }
+    return () => { active = false; };
+  }, [key, viewer, now]));
+  const posts = viewer && result?.key === key ? result.posts : [];
+  if (!posts.length) return null;
+  return <Stack gap={space.sm}>
+    <H2>Members asking for help</H2>
+    <Card style={{ padding: 0, gap: 0 }}>
+      {posts.map((post, index) => <ListRow key={post.id} title={post.title}
+        subtitle={HELP_CATEGORY_LABEL[post.category]} last={index === posts.length - 1}
+        onPress={() => onOpen(post.id)} />)}
+    </Card>
+  </Stack>;
 }
 
 export function HelpPostsScreen({ navigation }: RootScreen<'HelpPosts'>) {

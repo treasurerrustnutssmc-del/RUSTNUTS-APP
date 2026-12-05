@@ -179,3 +179,25 @@ export function formatClimb(climbM: number | null): string | null {
   if (climbM === null) return null;
   return `${String(Math.round(climbM)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} m`;
 }
+
+/** A saved pair holds only IDs. Reopen it against the member's current, active library. */
+export function restoreRouteComparison(stored: string | null, library: Route[]): Route[] {
+  if (!stored) return [];
+  let ids: unknown;
+  try { ids = JSON.parse(stored); } catch { return []; }
+  if (!Array.isArray(ids) || ids.length !== 2 || ids[0] === ids[1]) return [];
+  const first = library.find(route => route.id === ids[0]);
+  const second = library.find(route => route.id === ids[1]);
+  return first && second ? [first, second] : [];
+}
+
+export function routeComparisonFacts(route: Partial<Pick<Route, 'distanceM' | 'stops'>>) {
+  const metres = route.distanceM;
+  return {
+    distance: typeof metres === 'number' && Number.isFinite(metres) && metres >= 0 ? formatKm(metres) : 'Unavailable',
+    stops: Array.isArray(route.stops) ? route.stops.map((stop, index) => {
+      const name = typeof stop?.name === 'string' ? stop.name.trim() : '';
+      return name || `Stop ${index + 1}`;
+    }) : null,
+  };
+}

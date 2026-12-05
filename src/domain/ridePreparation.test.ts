@@ -63,10 +63,15 @@ test('latest briefing counts only current reads by members Going on this ride', 
     { rideId: 'r-west', memberId: 'sec', readAt: BEFORE },
     { rideId: 'r-club', memberId: 'rider', readAt: BEFORE },
   ] });
-  assert.deepEqual(summary(data).briefing, { updatedAt: briefing.updatedAt, counts: { read: 1, going: 4 }, canEdit: true });
+  assert.deepEqual(summary(data).briefing, { updatedAt: briefing.updatedAt, counts: { read: 1, going: 4 }, canEdit: true,
+    unread: [
+      { id: 'off', name: 'off', earlierVersion: false },
+      { id: 'rider', name: 'rider', earlierVersion: false },
+      { id: 'tg', name: 'tg', earlierVersion: true },
+    ] });
   assert.deepEqual(summary({ ...data, briefings: [{ ...briefing, updatedAt: BEFORE }] }).briefing.counts, { read: 0, going: 4 });
   assert.deepEqual(summary({ ...data, rsvps: [] }).briefing.counts, { read: 0, going: 0 });
-  assert.deepEqual(summary({ ...data, briefings: [] }).briefing, { updatedAt: null, counts: null, canEdit: true });
+  assert.deepEqual(summary({ ...data, briefings: [] }).briefing, { updatedAt: null, counts: null, canEdit: true, unread: [] });
 });
 
 test('cancelled and finished rides retain facts but close every expired editing action', () => {

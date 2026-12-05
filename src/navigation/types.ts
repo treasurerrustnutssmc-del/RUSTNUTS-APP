@@ -76,6 +76,7 @@ export type RootParams = {
   PickCrew: { rideId: string; role: CrewRole };
   // ride routes
   Routes: undefined;
+  CompareRoutes: undefined;
   Route: { routeId: string };
   EditRoute: { routeId?: string; rideId?: string } | undefined;
   PickRoute: { rideId: string };
