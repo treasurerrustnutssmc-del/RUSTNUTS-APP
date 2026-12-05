@@ -46,20 +46,21 @@ jobs:
         with:
           eas-version: 28.0.0
           token: ${{ secrets.EXPO_TOKEN }}
-      - name: Build the screenshot-only iPhone simulator archive on Expo
+      - name: Resolve the existing screenshot-only iPhone simulator archive
         id: simulator
         run: |
           set -euo pipefail
-          eas build --profile ios-listing-demo --platform ios --non-interactive --wait --json > "$RUNNER_TEMP/build.json"
-          archive=$(node -e "const [entry] = require(process.argv[1]); if (entry?.status !== 'FINISHED' || !entry.artifacts?.buildUrl || !entry.artifacts.buildUrl.startsWith('https://expo.dev/')) process.exit(1); console.log(entry.artifacts.buildUrl)" "$RUNNER_TEMP/build.json")
+          eas build:view e33e6ebd-5b45-42f3-a572-0c3cd78602f8 --json > "$RUNNER_TEMP/build.json"
+          archive=$(node -e "const entry = require(process.argv[1]); if (entry?.status !== 'FINISHED' || entry.gitCommitHash !== '6772f0eb756b0acac377bb7e2d34618c59999206' || !entry.artifacts?.buildUrl || !entry.artifacts.buildUrl.startsWith('https://expo.dev/')) process.exit(1); console.log(entry.artifacts.buildUrl)" "$RUNNER_TEMP/build.json")
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
   capture:
     needs: build
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       CAPTURE_ARCHIVE_URL: ${{ needs.build.outputs.archive }}
       MAESTRO_CLI_NO_ANALYTICS: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
     steps:
       - name: Start a medium Dynamic Island iPhone simulator
         run: |
@@ -82,6 +83,10 @@ jobs:
           curl --fail --silent --show-error --location "$CAPTURE_ARCHIVE_URL" --output "$RUNNER_TEMP/rustnuts-ios.tar.gz"
           mkdir "$RUNNER_TEMP/rustnuts-ios"
           tar -xzf "$RUNNER_TEMP/rustnuts-ios.tar.gz" -C "$RUNNER_TEMP/rustnuts-ios"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Open the Rides tab and capture native pixels
         run: |
           set -euo pipefail
@@ -89,7 +94,7 @@ jobs:
           test -n "$app"
           xcrun simctl bootstatus "$CAPTURE_DEVICE" -b
           xcrun simctl install "$CAPTURE_DEVICE" "$app"
-          xcrun simctl status_bar "$CAPTURE_DEVICE" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl status_bar "$CAPTURE_DEVICE" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryLevel 100
           brew install mobile-dev-inc/tap/maestro
           cat > "$RUNNER_TEMP/rustnuts-rides.yaml" <<'FLOW'
           appId: au.com.rustnutssmc.app
@@ -112,8 +117,11 @@ jobs:
               retryTapIfNoChange: true
           - assertVisible: 'Show rides by colour|Route library|^Rides$'
           FLOW
-          maestro --device "$CAPTURE_DEVICE" test "$RUNNER_TEMP/rustnuts-rides.yaml"
           mkdir -p screenshots
+          if ! maestro --device "$CAPTURE_DEVICE" test "$RUNNER_TEMP/rustnuts-rides.yaml"; then
+            xcrun simctl io "$CAPTURE_DEVICE" screenshot screenshots/capture-diagnostic.png
+            exit 1
+          fi
           xcrun simctl io "$CAPTURE_DEVICE" screenshot screenshots/Rustnuts-Rides-iPhone.png
           python3 - <<'PY'
           from pathlib import Path
@@ -126,8 +134,9 @@ jobs:
           assert size in {(1179, 2556), (1206, 2622)}, size
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: rustnuts-build-10-iphone-rides
-          path: screenshots/Rustnuts-Rides-iPhone.png
+          path: screenshots/*.png
           if-no-files-found: error
           retention-days: 3
