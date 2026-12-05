@@ -18,6 +18,7 @@ import android.view.KeyEvent
 class RideCommsService : Service() {
   companion object {
     const val EXTRA_TITLE = "title"
+    const val EXTRA_HEADSET_BUTTON_MUTES = "headsetButtonMutes"
     private const val CHANNEL_ID = "ride-comms"
     private const val NOTIFICATION_ID = 7319
     var onHeadsetToggle: (() -> Unit)? = null
@@ -41,14 +42,22 @@ class RideCommsService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    startSession()
+    if (intent?.getBooleanExtra(EXTRA_HEADSET_BUTTON_MUTES, true) != false) {
+      startSession()
+    } else {
+      stopSession()
+    }
     return START_NOT_STICKY
   }
 
   override fun onDestroy() {
+    stopSession()
+    super.onDestroy()
+  }
+
+  private fun stopSession() {
     session?.release()
     session = null
-    super.onDestroy()
   }
 
   private fun buildNotification(title: String): Notification {

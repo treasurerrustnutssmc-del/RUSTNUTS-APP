@@ -59,6 +59,8 @@ export function MembershipCardScreen({ navigation }: RootScreen<'MembershipCard'
         </View>
       </View>
       <Small style={{ textAlign: 'center' }}>Show this at club events and runs.</Small>
+      <Button label="Chapter achievements" kind="secondary"
+        onPress={() => navigation.navigate('ChapterAchievements', { memberId: me.id })} />
       {card.dues ? (
         <Button label="Fees and receipts" kind="secondary" icon="cash-outline" onPress={() => navigation.navigate('MemberFees', { memberId: me.id })} />
       ) : null}

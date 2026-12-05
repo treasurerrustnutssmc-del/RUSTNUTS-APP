@@ -7,7 +7,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { useRideVoice } from '../data/rideVoice';
-import { voiceRoster, voiceStatus } from '../domain/rideVoice';
+import { voiceRoster, voiceStatus, type RideVoiceAudioMode, type RideVoiceVolume } from '../domain/rideVoice';
 import { DEMO_COMMS_CAPTION } from '../domain/rideVoiceDemo';
 import { NOISE_FILTERS, noiseFilterHint } from '../domain/voiceGate';
 import type { RootParams } from '../navigation/types';
@@ -43,19 +43,42 @@ const tones = {
   plain: { bg: 'transparent', active: colors.steel, fg: colors.bone, border: colors.lineStrong },
 } as const;
 
-/** The voice gate: how loud you must talk over the road before your mic opens. Set before or during a call. */
-function NoiseFilterPicker() {
+const audioModeOptions: { value: RideVoiceAudioMode; label: string }[] = [
+  { value: 'comms', label: 'Comms only' },
+  { value: 'music', label: 'Keep music' },
+];
+
+const voiceVolumeOptions: { value: RideVoiceVolume; label: string }[] = [
+  { value: 'standard', label: 'Standard' },
+  { value: 'boost', label: 'Boost' },
+];
+
+function RideCommsSettings() {
   const voice = useRideVoice();
   return (
-    <View style={{ gap: space.xs }}>
-      <Choices
-        label="Road noise filter"
-        options={NOISE_FILTERS.map((f) => ({ value: f.id, label: f.label }))}
-        value={voice.noiseFilter}
-        onChange={voice.setNoiseFilter}
-      />
-      <Small>{noiseFilterHint(voice.noiseFilter)}</Small>
-    </View>
+    <>
+      {voice.canSetVoiceVolume ? (
+        <View style={{ gap: space.xs }}>
+          <Choices
+            label="Voice volume"
+            options={voiceVolumeOptions}
+            value={voice.voiceVolume}
+            onChange={voice.setVoiceVolume}
+            minChoiceHeight={48}
+          />
+          <Small>Only changes the voices you hear on this phone.</Small>
+        </View>
+      ) : null}
+      <View style={{ gap: space.xs }}>
+        <Choices
+          label="Road noise filter"
+          options={NOISE_FILTERS.map((f) => ({ value: f.id, label: f.label }))}
+          value={voice.noiseFilter}
+          onChange={voice.setNoiseFilter}
+        />
+        <Small>{noiseFilterHint(voice.noiseFilter)}</Small>
+      </View>
+    </>
   );
 }
 
@@ -80,10 +103,19 @@ export function RideCommsCard({ rideId, problem }: { rideId: string; problem: st
       </Row>
       {!on ? (
         <>
-          <Small>Talk with everyone on this ride. Nothing is recorded. Your headset’s play button may mute it too.</Small>
+          <Small>Talk with everyone on this ride. Nothing is recorded.</Small>
           {voice.mode === 'demo' ? <Small>{DEMO_COMMS_CAPTION}</Small> : null}
           {problem ? <Notice>{problem}</Notice> : null}
           {elsewhere ? <Notice>You’re on another ride’s comms. Disconnect there first.</Notice> : null}
+          {voice.canMixMusic && (!voice.rideId || (here && voice.state === 'failed')) ? (
+            <View style={{ gap: space.xs }}>
+              <Choices label="Call audio" options={audioModeOptions} value={voice.audioMode} onChange={voice.setAudioMode} minChoiceHeight={48} />
+              <Small>{voice.audioMode === 'music'
+                ? 'Your headset’s play button controls music. Use Mute in Rustnuts before you ride.'
+                : 'Your headset’s play button can mute your mic during the call.'}</Small>
+            </View>
+          ) : null}
+          {!voice.canMixMusic ? <Small>Your headset’s play button may mute your mic.</Small> : null}
           <BigButton
             label="Connect"
             icon="mic"
@@ -92,7 +124,7 @@ export function RideCommsCard({ rideId, problem }: { rideId: string; problem: st
             disabled={!!problem || elsewhere}
             onPress={() => void voice.connect(rideId)}
           />
-          <NoiseFilterPicker />
+          <RideCommsSettings />
           {here && voice.state === 'connecting' ? (
             <BigButton label="Cancel" icon="close" tone="plain" onPress={() => void voice.disconnect()} />
           ) : null}
@@ -106,6 +138,7 @@ export function RideCommsCard({ rideId, problem }: { rideId: string; problem: st
             checked={voice.muted}
             onPress={() => void voice.setMuted(!voice.muted)}
           />
+          {voice.audioMode === 'music' ? <Small>Your headset’s play button controls music.</Small> : null}
           <View style={styles.roster}>
             {roster.map((p) => (
               <View
@@ -120,7 +153,7 @@ export function RideCommsCard({ rideId, problem }: { rideId: string; problem: st
               </View>
             ))}
           </View>
-          <NoiseFilterPicker />
+          <RideCommsSettings />
           <BigButton label="Disconnect" icon="close-circle" tone="stop" onPress={() => void voice.disconnect()} />
         </>
       )}

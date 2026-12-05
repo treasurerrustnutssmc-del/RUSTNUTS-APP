@@ -43,6 +43,7 @@ import { BuildsRow } from './builds';
 import { HistoryRow } from './history';
 import { BragRow } from './brag';
 import { BadgesCard } from './badges';
+import { canSeeChapterAchievements } from '../domain/chapterAchievements';
 import { HomeNextRideCard } from './rides';
 import { MORE_FROM_CLUB } from '../domain/membersLayout';
 import { homeCoverPanels } from '../domain/meLayout';
@@ -463,6 +464,10 @@ export function MemberDetailScreen({ route, navigation }: RootScreen<'MemberDeta
         </Stack>
         {/* Member content rules: a profile you've reported hides its bio from you until the board deals with it */}
         {member.bio && !reportedByMe('profile', member.id, myOpenReports) ? <Body>{member.bio}</Body> : null}
+        {canSeeChapterAchievements(me, member, data.positions) ? (
+          <Button label="Chapter achievements" kind="secondary"
+            onPress={() => navigation.navigate('ChapterAchievements', { memberId: member.id })} />
+        ) : null}
         {isSelf ? <StepDownButtons positions={positions} /> : null}
         {isSelf ? (
           <Button label="Edit profile" kind="secondary" icon="create-outline" onPress={() => navigation.navigate('EditProfile')} />

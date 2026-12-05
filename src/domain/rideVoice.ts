@@ -6,6 +6,22 @@ import type { Ride } from './types';
 
 export type VoiceState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
+export type RideVoiceAudioMode = 'comms' | 'music';
+
+export function rideCommsAudioPolicy(mode: RideVoiceAudioMode) {
+  const voiceOptions = ['allowBluetooth', 'defaultToSpeaker'] as const;
+  return mode === 'music'
+    ? { iosCategoryOptions: [...voiceOptions, 'mixWithOthers'], androidFocusMode: 'gainTransientMayDuck', headsetButtonMutes: false } as const
+    : { iosCategoryOptions: voiceOptions, androidFocusMode: 'gain', headsetButtonMutes: true } as const;
+}
+
+export type RideVoiceVolume = 'standard' | 'boost';
+export const DEFAULT_RIDE_VOICE_VOLUME: RideVoiceVolume = 'standard';
+
+export function parseRideVoiceVolume(saved: string | null): RideVoiceVolume {
+  return saved === 'boost' ? 'boost' : DEFAULT_RIDE_VOICE_VOLUME;
+}
+
 export interface VoiceParticipant {
   id: string;
   name: string;
@@ -17,6 +33,7 @@ export const VOICE_MSG = {
   micDenied: 'Rustnuts needs the microphone for ride comms. Turn it on in your phone’s settings.',
   updateApp: 'Ride comms needs the latest version of the app.',
   phoneOnly: 'Ride comms works in the app on your phone.',
+  musicScreenOff: 'Open Rustnuts and try Connect again to keep comms running in the background.',
   screenOff: 'Your phone didn’t let ride comms carry on with the screen off. Disconnect, then Connect again with Rustnuts open.',
 } as const;
 

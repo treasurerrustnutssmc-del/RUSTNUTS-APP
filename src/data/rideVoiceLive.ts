@@ -2,26 +2,32 @@
 // an open mic with the phone's noise suppression and the voice gate, and who's on. Only loaded on phone builds that
 // have LiveKit's native modules (see rideVoice.tsx).
 
-import { AndroidAudioTypePresets, AudioSession, registerGlobals, setupIOSAudioManagement } from '@livekit/react-native';
+import { AndroidAudioTypePresets, AudioSession, registerGlobals, setupIOSAudioManagement, type AppleAudioConfiguration } from '@livekit/react-native';
 import { Room, RoomEvent, Track, type Participant } from 'livekit-client';
-import { NativeEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
-import type { VoiceParticipant, VoiceState } from '../domain/rideVoice';
+import { AppState, NativeEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { DEFAULT_RIDE_VOICE_VOLUME, rideCommsAudioPolicy, type RideVoiceAudioMode, type RideVoiceVolume, type VoiceParticipant, type VoiceState } from '../domain/rideVoice';
 import { createMeterCheck, createVoiceGate, pcm16Level, type NoiseFilter } from '../domain/voiceGate';
+import { followRideVoiceVolume } from './rideVoiceVolume';
 
-let prepared = false;
+let registered = false;
+let iosMode: RideVoiceAudioMode | undefined;
 
-function prepare() {
-  if (prepared) return;
-  registerGlobals({ autoConfigureAudioSession: false });
-  if (Platform.OS === 'ios') {
-    // Voice chat mode is Apple's voice processing (noise and echo); Bluetooth lets the helmet's mic
-    // in; defaultToSpeaker puts the call on the speaker, not the earpiece, when no headset is on.
-    // No mixWithOthers: a mixable session can't own Now Playing, which the headset-button mute needs.
-    const call = { audioCategory: 'playAndRecord', audioCategoryOptions: ['allowBluetooth', 'defaultToSpeaker'], audioMode: 'voiceChat' } as const;
-    // The first argument (preferSpeakerOutput) is ignored once a policy is given; the policy decides.
-    setupIOSAudioManagement(true, { recording: { ...call, audioCategoryOptions: [...call.audioCategoryOptions] }, playout: { ...call, audioCategoryOptions: [...call.audioCategoryOptions] } });
+function prepare(mode: RideVoiceAudioMode) {
+  if (!registered) {
+    registerGlobals({ autoConfigureAudioSession: false });
+    registered = true;
   }
-  prepared = true;
+  if (Platform.OS !== 'ios' || iosMode === mode) return;
+
+  // LiveKit applies this policy on its audio worker. The provider waits for the old call to close
+  // before changing it. Mixable sessions leave the music player in charge of headset playback.
+  const call = {
+    audioCategory: 'playAndRecord',
+    audioCategoryOptions: [...rideCommsAudioPolicy(mode).iosCategoryOptions],
+    audioMode: 'voiceChat',
+  } satisfies AppleAudioConfiguration;
+  setupIOSAudioManagement(true, { recording: call, playout: call });
+  iosMode = mode;
 }
 
 export interface CallEvents {
@@ -34,6 +40,7 @@ export interface Call {
   hangUp: () => Promise<void>;
   /** Changes the road noise filter mid-call. */
   setNoiseFilter?: (filter: NoiseFilter) => void;
+  setVoiceVolume?: (volume: RideVoiceVolume) => void;
 }
 
 interface GateTrack {
@@ -197,8 +204,8 @@ const person = (p: Participant, speaking: Set<string>): VoiceParticipant => ({
  * network wait, while the rider is still looking at the app: that's when Android lets the
  * screen-off service start. Throws a NotAllowedError when the mic is refused.
  */
-export async function prepareMic(): Promise<void> {
-  prepare();
+export async function prepareMic(audioMode: RideVoiceAudioMode = 'comms'): Promise<void> {
+  prepare(audioMode);
   if (Platform.OS !== 'android') return; // iOS asks when the mic first goes on
   const mic = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
   if (mic !== PermissionsAndroid.RESULTS.GRANTED) throw Object.assign(new Error('Microphone permission refused'), { name: 'NotAllowedError' });
@@ -207,12 +214,32 @@ export async function prepareMic(): Promise<void> {
 }
 
 /** Joins the room with the microphone on (after prepareMic). Throws when the room can't be reached. */
-/** Joins the room with the microphone on (after prepareMic). Throws when the room can't be reached. */
-export async function joinCall(url: string, token: string, events: CallEvents, noiseFilter: NoiseFilter = 'off'): Promise<Call> {
-  prepare();
+export async function joinCall(
+  url: string,
+  token: string,
+  events: CallEvents,
+  {
+    noiseFilter = 'off',
+    voiceVolume = DEFAULT_RIDE_VOICE_VOLUME,
+    audioMode = 'comms',
+    initiallyMuted = false,
+  }: {
+    noiseFilter?: NoiseFilter;
+    voiceVolume?: RideVoiceVolume;
+    audioMode?: RideVoiceAudioMode;
+    initiallyMuted?: boolean;
+  } = {},
+): Promise<Call> {
+  prepare(audioMode);
   if (Platform.OS === 'android') {
     await AudioSession.configureAudio({
-      android: { preferredOutputList: ['bluetooth', 'headset', 'speaker'], audioTypeOptions: AndroidAudioTypePresets.communication },
+      android: {
+        preferredOutputList: ['bluetooth', 'headset', 'speaker'],
+        audioTypeOptions: {
+          ...AndroidAudioTypePresets.communication,
+          audioFocusMode: rideCommsAudioPolicy(audioMode).androidFocusMode,
+        },
+      },
     });
     await AudioSession.startAudioSession();
   }
@@ -246,24 +273,31 @@ export async function joinCall(url: string, token: string, events: CallEvents, n
     })
     .on(RoomEvent.Disconnected, () => {
       // Tidied up here too, so the phone's audio goes back to normal (music, maps) after a drop.
-      void hangUp();
-      events.onState('failed');
+      void hangUp().then(() => events.onState('failed'));
     });
 
-  let ended = false;
+  let closing: Promise<void> | undefined;
   let gate: ReturnType<typeof startVoiceGate> | null = null;
-  async function hangUp() {
-    if (ended) return;
-    ended = true;
+  let playback: ReturnType<typeof followRideVoiceVolume> | undefined;
+  function hangUp() {
+    closing ??= close();
+    return closing;
+  }
+
+  async function close() {
     gate?.stop();
     gate = null;
+    playback?.stop();
     room.removeAllListeners();
     await room.disconnect().catch(() => undefined);
     if (Platform.OS === 'android') await AudioSession.stopAudioSession().catch(() => undefined);
   }
+  if (typeof NativeModules.WebRTCModule?.mediaStreamTrackSetVolume === 'function') {
+    playback = followRideVoiceVolume(room, AppState, voiceVolume);
+  }
   try {
     await room.connect(url, token, { autoSubscribe: true });
-    await room.localParticipant.setMicrophoneEnabled(true);
+    await room.localParticipant.setMicrophoneEnabled(!initiallyMuted);
   } catch (e) {
     await hangUp();
     throw e;
@@ -281,5 +315,6 @@ export async function joinCall(url: string, token: string, events: CallEvents, n
     },
     hangUp,
     setNoiseFilter: (filter) => gate?.setFilter(filter),
+    setVoiceVolume: playback?.setVolume,
   };
 }

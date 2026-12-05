@@ -108,6 +108,7 @@ import { ChapterFeesScreen, MemberFeesScreen } from '../screens/fees';
 import { AttendanceScreen } from '../screens/attendance';
 import { GiveNoticeScreen, StatusNoticeScreen } from '../screens/notices'; // Big 4 RSVP rules and the 5.5 notice
 import { MembershipCardScreen } from '../screens/card';
+import { ChapterAchievementsScreen } from '../screens/chapterAchievements';
 import { FngReviewScreen } from '../screens/fng';
 // Stage 7: social extras
 // Stage 5D: conduct records, merch, national contributions and new chapters
@@ -493,6 +494,7 @@ export function RootNavigator() {
             <Stack.Screen name="BikeMaintenanceOdometer" component={BikeMaintenanceOdometerScreen} options={{ title: 'Odometer reading' }} />
             <Stack.Screen name="EditContact" component={EditContactScreen} options={({ route }) => ({ title: route.params?.contactId ? 'Emergency contact' : 'Add a contact' })} />
             <Stack.Screen name="MembershipCard" component={MembershipCardScreen} options={{ title: 'Membership card' }} />
+            <Stack.Screen name="ChapterAchievements" component={ChapterAchievementsScreen} options={{ title: 'Chapter achievements' }} />
             {/* Sponsors: anyone with the app sees them */}
             <Stack.Screen name="Sponsors" component={SponsorsScreen} options={{ title: 'Sponsors' }} />
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} options={{ title: 'Privacy policy' }} />
@@ -639,6 +641,7 @@ export function RootNavigator() {
             {/* Attendance rules, Big 4 rides and the membership card */}
             <Stack.Screen name="Attendance" component={AttendanceScreen} options={{ title: 'Attendance' }} />
             <Stack.Screen name="MembershipCard" component={MembershipCardScreen} options={{ title: 'Membership card' }} />
+            <Stack.Screen name="ChapterAchievements" component={ChapterAchievementsScreen} options={{ title: 'Chapter achievements' }} />
             {/* Big 4 RSVP rules and the 5.5 notice */}
             <Stack.Screen name="GiveNotice" component={GiveNoticeScreen} options={{ title: 'Give notice' }} />
             <Stack.Screen name="StatusNotice" component={StatusNoticeScreen} options={{ title: 'Notice' }} getId={({ params }) => params.noticeId} />

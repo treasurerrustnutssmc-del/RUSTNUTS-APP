@@ -552,6 +552,7 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: KnowledgeShelfFunctions & import('./clubAssets/clubAssetLive').AssetRpcFunctions & CharityWaitRpcs & GuestCharityWaitRpcs & RideIncidentFunctions & ParticipationFunctions & GuestCharityFunctions & RepeatRideFunctions & GallerySubmissionFunctions & AvailabilityFunctions & RideJobsFunctions & {
+      member_chapter_achievements: { Args: { p_member_id: string }; Returns: unknown };
       approve_member: { Args: { p_member: string; p_status: MemberStatus }; Returns: undefined };
       decline_member: { Args: { p_member: string }; Returns: undefined };
       set_member_status: { Args: { p_member: string; p_status: MemberStatus; p_by_request?: boolean }; Returns: undefined };
