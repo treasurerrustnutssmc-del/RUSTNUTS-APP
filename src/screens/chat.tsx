@@ -12,6 +12,7 @@ import { useCatchUpApi } from '../data/catchUpApi';
 import { isFamily } from '../domain/access'; // Family chat
 import { AI_PROVIDER_LINE } from '../domain/aiConsent';
 import { catchUpCount } from '../domain/catchUp';
+import { homeSafeOwnerProblem } from '../domain/homeSafe';
 import { firstNewMessage } from '../domain/chatResume';
 import { personColour } from '../domain/personColour';
 import { CHAT_AREA_LABEL, chatArea, chatAreaColor, GROUP_AREAS, groupArea, sendButtonColor } from '../domain/chatArea';
@@ -379,6 +380,8 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   const isTopic = conv?.kind === 'topic';
   // Who is in it (Jeff, 30 Nov 2026), on every chat but a private one. A group's page lists its people.
   const hasPeople = !!conv && conv.kind !== 'direct';
+  const homeSafeRoom = (conv?.kind === 'club' || conv?.kind === 'family') && !homeSafeOwnerProblem(me) && summary
+    ? conv.kind : undefined;
   const muted = !!mutes.effective(conv);
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -823,6 +826,15 @@ export function ChatScreen({ route, navigation }: RootScreen<'Chat'>) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.ink }}>
       <View style={{ flex: 1, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' }}>
+        {homeSafeRoom ? (
+          <Pressable accessibilityRole="button" accessibilityHint="Opens a check-in with this chat selected"
+            style={({ pressed }) => [styles.topicsBar, pressed && { backgroundColor: colors.steel }]}
+            onPress={() => navigation.push('HomeSafe', { sourceRoom: homeSafeRoom })}>
+            <Ionicons name="home-outline" size={18} color={colors.bone} />
+            <Text style={styles.topicsBarText}>I’m home safe</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.boneDim} />
+          </Pressable>
+        ) : null}
         {hasTopics(conv) ? (
           <Pressable
             onPress={() => navigation.navigate('Topics', { chatId })}

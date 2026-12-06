@@ -3,6 +3,7 @@ import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigat
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { FeedItem } from '../data/chat/chatContext';
 import type { BookmarkMediaRef, BookmarkRef } from '../domain/memberBookmarks';
+import type { HomeSafeRoom } from '../domain/homeSafe';
 import type { PickedMedia } from '../domain/chat';
 import type { CrewRole, PositionRole } from '../domain/types';
 import type { NeedsYouKind } from '../domain/boardLayout';
@@ -36,7 +37,7 @@ export type RootParams = {
   Chapters: undefined;
   ChapterDetail: { chapterId: string };
   RideDetail: { rideId: string };
-  HomeSafe: { sourceRideId?: string } | undefined;
+  HomeSafe: { sourceRideId?: string; sourceRoom?: HomeSafeRoom } | undefined;
   RideInTogether: { rideId: string };
   EditProfile: undefined;
   Saved: undefined;

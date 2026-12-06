@@ -27,12 +27,13 @@ const roomDetail: Record<HomeSafeRoom, string> = {
 
 type SettledAction = { focusVisit: symbol; current: () => boolean };
 
-export function HomeSafeScreen({ navigation }: RootScreen<'HomeSafe'>) {
+export function HomeSafeScreen({ navigation, route }: RootScreen<'HomeSafe'>) {
   const home = useHomeSafe();
-  return <HomeSafeView key={home.snapshot.sessionKey} home={home} navigation={navigation} />;
+  return <HomeSafeView key={home.snapshot.sessionKey} home={home} navigation={navigation} sourceRoom={route.params?.sourceRoom} />;
 }
 
-function HomeSafeView({ home, navigation }: {
+function HomeSafeView({ home, navigation, sourceRoom }: {
+  sourceRoom?: HomeSafeRoom;
   home: ReturnType<typeof useHomeSafe>;
   navigation: RootScreen<'HomeSafe'>['navigation'];
 }) {
@@ -41,9 +42,10 @@ function HomeSafeView({ home, navigation }: {
   const focused = useIsFocused();
   const { snapshot, capture, begin, check, retry, readConfirmed, resolveReceiptChat } = home;
   const [selected, setSelected] = useState<string[]>([]);
-  const [selectedRooms, setSelectedRooms] = useState<HomeSafeRoom[]>([]);
+  const [selectedRooms, setSelectedRooms] = useState<HomeSafeRoom[]>(() => sourceRoom ? [sourceRoom] : []);
   const [query, setQuery] = useState('');
-  const [composeAfter, setComposeAfter] = useState<string | null>(null);
+  const [composeAfter, setComposeAfter] = useState<string | null>(() =>
+    sourceRoom ? snapshot.receipt?.requestId ?? null : null);
   const [settled, setSettled] = useState<SettledAction | null>(null);
   const focusVisit = useRef<symbol | null>(null);
   const announced = useRef<SettledAction | null>(null);
@@ -61,7 +63,7 @@ function HomeSafeView({ home, navigation }: {
   const results = candidates.filter(member => !search ||
     [member.fullName, member.roadName].some(name => name?.toLowerCase().includes(search)));
   const audience = attempt?.recipientIds ?? selected;
-  const rooms = attempt?.roomKinds ?? selectedRooms;
+  const rooms = attempt ? attempt.roomKinds ?? [] : selectedRooms;
   const availableRooms = HOME_SAFE_ROOMS.filter(room => chat.list.some(({ conversation }) => conversation.kind === room));
   const roomUnavailable = rooms.some(room => !availableRooms.includes(room));
   const changed = audience.some(id => !people.has(id));

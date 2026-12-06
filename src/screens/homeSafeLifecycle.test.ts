@@ -282,6 +282,7 @@ function fixture(isLive = false, duplicateRoadName?: string) {
   let chat!: ChatContextValue;
   let visibleClub!: ClubContextValue;
   let sourceRideId: string | undefined;
+  let sourceRoom: 'club' | 'family' | undefined;
   let deletedRideId: string | undefined;
   let focused = true;
   let screenOpen = true;
@@ -300,7 +301,7 @@ function fixture(isLive = false, duplicateRoadName?: string) {
     const c = useClub(), value = useChat();
     useLayoutEffect(() => { visibleClub = c; chat = value; });
     return screenOpen ? el(HomeSafeScreen, {
-      navigation, route: { key: 'home-safe', name: 'HomeSafe', params: sourceRideId ? { sourceRideId } : undefined },
+      navigation, route: { key: 'home-safe', name: 'HomeSafe', params: sourceRoom ? { sourceRoom } : sourceRideId ? { sourceRideId } : undefined },
     }) : null;
   }
   function SourceProjection() {
@@ -331,7 +332,8 @@ function fixture(isLive = false, duplicateRoadName?: string) {
     visibleClub: () => visibleClub,
     routeRide: () => sourceRideId,
     deleteRide: () => { deletedRideId = sourceRideId; render(); },
-    enterFromMe: () => { sourceRideId = undefined; screenOpen = true; render(); },
+    enterFromRoom: (room: 'club' | 'family') => { sourceRoom = room; screenOpen = true; render(); },
+    enterFromMe: () => { sourceRoom = undefined; sourceRideId = undefined; screenOpen = true; render(); },
     back: () => { screenOpen = false; render(); },
     focus: (value: boolean) => {
       if (focused !== value) {
@@ -422,6 +424,31 @@ test('chooser starts empty, searches by either name, and never submits from sear
     assert.deepEqual(checks, []);
     assert.equal(savedMessages().length, 0);
     assert.deepEqual(homeSafeRequestIds, []);
+  } finally { h.end(); }
+});
+
+test('entering from a shared chat selects only that room and Back posts nothing', () => {
+  const h = fixture();
+  try {
+    for (const room of ['club', 'family'] as const) {
+      h.back();
+      h.enterFromRoom(room);
+      assert.equal(checkbox('Whole club').accessibilityState?.checked, room === 'club');
+      assert.equal(checkbox('Family chat').accessibilityState?.checked, room === 'family');
+      assert.equal(button('Send home-safe message').disabled, false);
+      h.back();
+      assert.equal(sends.length, 0);
+      assert.equal(savedMessages().length, 0);
+      h.enterFromRoom(room);
+      tap(checkbox(room === 'club' ? 'Whole club' : 'Family chat'));
+      assert.equal(button('Send home-safe message').disabled, true);
+    }
+    h.back();
+    h.enterFromMe();
+    assert.equal(checkbox('Whole club').accessibilityState?.checked, false);
+    assert.equal(checkbox('Family chat').accessibilityState?.checked, false);
+    assert.equal(sends.length, 0);
+    assert.equal(savedMessages().length, 0);
   } finally { h.end(); }
 });
 
