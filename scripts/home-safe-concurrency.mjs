@@ -227,6 +227,19 @@ try {
   assert.deepEqual(JSON.parse(counts(owner,k)),[initialMessages,0,0]);
   assert.equal(chatCount(owner,early),0);assert.equal(chatCount(owner,late),1);
   pass('last ordinary send refuses unreadable historical DM and fully rolls back first target');
+  k=randomUUID(); stamp=now();
+  const mixed=(rooms,t)=>'select public.send_home_safe_v2('+quote(k)+',array['+quote(one)+']::uuid[],array['+
+    rooms.map(quote).join(',')+'],'+quote(t)+')';
+  race=await overlap(owner,mixed(['family','club'],stamp),owner,mixed(['club','family'],stamp));
+  assert.deepEqual(JSON.parse(ok(race.result)),JSON.parse(race.initial));
+  assert.deepEqual(JSON.parse(counts(owner,k)),[initialMessages+3,1,3]);
+  pass('simultaneous mixed sends create exactly one DM and one message in each selected room');
+  k=randomUUID(); stamp=nearExpiry();
+  race=await overlap(board,"reset role; select id from public.conversations where kind='family' for update",
+    owner,mixed(['club','family'],stamp),expireAtGate(stamp));
+  fail(race.result,expired);
+  assert.deepEqual(JSON.parse(counts(owner,k)),[initialMessages+3,0,0]);
+  pass('late room lock rolls back the earlier direct message and Whole club post at expiry');
   console.log(cases+' observed overlapping lock waits passed');
 } finally {
   for(const child of clients) child.kill();

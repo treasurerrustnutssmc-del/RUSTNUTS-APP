@@ -83,6 +83,7 @@ function ApplicantCard({ applicant, onDone }: { applicant: Member; onDone: (msg:
   const chapter = data.chapters.find((c) => c.id === applicant.chapterId);
   const bikes = data.bikes.filter((b) => b.memberId === applicant.id);
   const hint = approveAsHint(applicant.status, status);
+  const approvalLabel = `Approve ${applicant.fullName} as ${STATUS_LABEL[status]}`;
 
   const [busy, setBusy] = useState(false);
   const act = async (fn: () => Promise<void>, msg: string) => {
@@ -141,15 +142,20 @@ function ApplicantCard({ applicant, onDone }: { applicant: Member; onDone: (msg:
           ? 'Approving lets them in as a Full member. Only for someone already patched who signed up with a different email. Their patch date starts as today.'
           : `Approving lets them in as ${STATUS_LABEL[status]}.`}
       </Small>
-      <Row style={{ gap: space.sm }}>
-        <Button
-          label="Approve"
-          icon="checkmark"
-          busy={busy}
-          style={{ flex: 1 }}
-          onPress={() => act(() => decideApplication(applicant.id, status, votes, note), `${applicant.fullName} is in as ${STATUS_LABEL[status]}.`)}
-        />
-      </Row>
+      <ConfirmButton
+        key={approvalLabel}
+        label={approvalLabel}
+        accessibilityLabel={approvalLabel}
+        confirmLabel="Confirm approval"
+        confirmAccessibilityLabel={approvalLabel}
+        confirmNote={status === 'full'
+          ? `${applicant.fullName} will join as a Full member with today as their patch date.`
+          : `${applicant.fullName} will join as ${STATUS_LABEL[status]}.`}
+        icon="checkmark"
+        kind="primary"
+        disabled={busy}
+        onConfirm={() => act(() => decideApplication(applicant.id, status, votes, note), `${applicant.fullName} is in as ${STATUS_LABEL[status]}.`)}
+      />
       <ConfirmButton
         label="Decline"
         confirmLabel={`Decline ${applicant.fullName.split(' ')[0]}`}
@@ -227,7 +233,7 @@ export function BoardScreen({ navigation, route }: TabScreen<'Board'>) {
   // Open acting requests with a step for me, and the 11.2 line wherever my chapter's VP casts the NEC vote through the fallback.
   const requests = boardRequests(me, data, new Date().toISOString());
   const fallbacks = data.chapters.filter((c) => vpFallbackLine(c.id, me, data, today) !== null).map((c) => c.id);
-  const nothingNeedsYou = attention.length === 0 && requests.length === 0 && fallbacks.length === 0;
+  const membershipAndCoverEmpty = attention.length === 0 && requests.length === 0 && fallbacks.length === 0;
 
   return (
     <Screen onRefresh={isDemo ? undefined : refresh} scroller={scroller}>
@@ -243,11 +249,11 @@ export function BoardScreen({ navigation, route }: TabScreen<'Board'>) {
         </Notice>
       ) : null}
 
-      <SectionTitle title="Needs you" />
-      {nothingNeedsYou ? (
+      <SectionTitle title="Membership and board cover" />
+      {membershipAndCoverEmpty ? (
         <Card style={{ padding: 0, gap: 0 }}>
           <View style={{ padding: space.lg }}>
-            <Small>Nothing needs you right now.</Small>
+            <Small>No member follow-ups or board cover updates to show.</Small>
           </View>
         </Card>
       ) : null}

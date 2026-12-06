@@ -188,6 +188,23 @@ function PaymentForm({
   );
 }
 
+function ReviewFeeClaim({ p, member, disabled, onConfirm }: {
+  p: Payment; member: Member | undefined; disabled: boolean; onConfirm: () => void;
+}) {
+  if (!member) return <Small>Refresh fees to check the member before confirming this payment.</Small>;
+  const paymentReview = [member.fullName, formatCents(p.amountCents), formatAuDate(p.paidOn), METHOD_LABEL[p.method], p.reference].filter(Boolean).join(' · ');
+  return <ConfirmButton
+    key={paymentReview}
+    label="Review payment"
+    accessibilityLabel={`Review payment from ${member.fullName} for ${formatCents(p.amountCents)}`}
+    confirmLabel="Confirm receipt"
+    confirmAccessibilityLabel={`Confirm receipt for ${paymentReview}`}
+    confirmNote={paymentReview}
+    kind="secondary" icon="receipt-outline" disabled={disabled}
+    onConfirm={onConfirm}
+  />;
+}
+
 function ChargeCard({ charge, member, lead, onDone }: { charge: Charge; member: Member; lead: boolean; onDone: (msg: string) => void }) {
   const { me, data, today, waiveCharge, confirmPayment, rejectPayment } = useClub();
   const [open, setOpen] = useState(false);
@@ -244,7 +261,8 @@ function ChargeCard({ charge, member, lead, onDone }: { charge: Charge; member: 
           <Small>{[METHOD_LABEL[p.method], p.reference].filter(Boolean).join(' · ')}</Small>
           {manager && !isSelf && p.state === 'claimed' ? (
             <Stack gap={space.xs}>
-              <Button label="It’s in the account" kind="secondary" icon="checkmark" busy={busyId === p.id} onPress={() => act(() => confirmPayment(p.id), 'Payment confirmed, with a receipt.', p.id)} />
+              <ReviewFeeClaim p={p} member={member} disabled={!!busyId}
+                onConfirm={() => act(() => confirmPayment(p.id), 'Payment confirmed, with a receipt.', p.id)} />
               <ConfirmButton label="Not received" confirmLabel="Mark not received" kind="quiet" onConfirm={() => act(() => rejectPayment(p.id), 'Marked as not received.')} />
             </Stack>
           ) : null}
@@ -683,12 +701,9 @@ export function ChapterFeesScreen({ route, navigation }: RootScreen<'ChapterFees
                 {manager && c.memberId === me.id ? <Small>Your own: the National Chairman or Secretary confirms it.</Small> : null}
                 {manager && c.memberId !== me.id ? (
                   <Stack gap={space.xs}>
-                    <Button
-                      label="It’s in the account"
-                      kind="secondary"
-                      icon="checkmark"
-                      busy={busyId === p.id}
-                      onPress={() => {
+                    <ReviewFeeClaim
+                      p={p} member={m} disabled={!!busyId}
+                      onConfirm={() => {
                         if (busyId) return;
                         setBusyId(p.id);
                         confirmPayment(p.id)

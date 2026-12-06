@@ -13,6 +13,9 @@ const now = '2026-12-02T13:00:02.000Z';
 const requestId = 'a0000000-0000-4000-8000-000000000001';
 const intent: HomeSafeIntent = { requestId, recipientIds: ['m-torque', 'm-diesel'], declaredAt: sentAt };
 const sha256 = async (text: string) => createHash('sha256').update(text).digest('hex');
+const room = (kind: 'club' | 'family'): Conversation => ({
+  id: kind, kind, chapterId: null, rideId: null, committee: null, pinnedMessageId: null, memberIds: [],
+});
 
 function setup(digest = sha256) {
   const club = buildDemoData(new Date(now));
@@ -29,6 +32,45 @@ function setup(digest = sha256) {
     check: () => store.check(requestId, context),
   };
 }
+
+test('mixed and room-only requests commit ordinary messages to existing rooms and replay once', async () => {
+  for (const recipientIds of [[], ['m-diesel']]) {
+    const f = setup();
+    f.store.setChat(chat => ({ ...chat, conversations: [room('family'), room('club')] }));
+    const mixed: HomeSafeIntent = { ...intent, recipientIds, roomKinds: ['family', 'club'] };
+    const result = await f.send(mixed);
+    assert.equal(result.version, 2);
+    assert.deepEqual(result.items.map(item => item.roomKind ?? item.recipientId), [...recipientIds, 'club', 'family']);
+    assert.deepEqual(result.items.slice(-2).map(item => [item.recipientId, item.conversationId, item.outcome]),
+      [[null, 'club', 'saved'], [null, 'family', 'saved']]);
+    assert.deepEqual(f.chat.messages.map(m => m.conversationId), result.items.map(item => item.conversationId));
+    assert.equal(f.chat.reads.length, result.total);
+    assert.deepEqual(await f.send({ ...mixed, roomKinds: ['club', 'family'] }), result);
+    assert.deepEqual(f.check(), result);
+    await assert.rejects(f.send({ ...mixed, roomKinds: ['club'] }), { kind: 'conflict' });
+    assert.equal(f.notices(), 2);
+    const familyMessage = result.items.at(-1)!.messageId!;
+    f.store.setChat(removeMessage(f.actionContext(), familyMessage));
+    assert.deepEqual(f.check()!.items.at(-1), { recipientId: null, roomKind: 'family', conversationId: 'family', messageId: null, outcome: 'removed' });
+    f.store.setChat(chat => ({ ...chat, conversations: chat.conversations.filter(c => c.kind !== 'family') }));
+    f.store.setChat(chat => ({ ...chat, conversations: [...chat.conversations, room('family')] }));
+    assert.deepEqual(f.check()!.items.at(-1), { recipientId: null, conversationId: null, messageId: null, outcome: 'unavailable' });
+  }
+});
+
+test('a missing or ambiguous selected room rolls back earlier DMs and room messages', async () => {
+  for (const extra of [[], [room('family'), { ...room('family'), id: 'duplicate' }]]) {
+    const f = setup();
+    f.store.setChat(chat => ({ ...chat, conversations: [room('club'), ...extra] }));
+    const original = f.chat;
+    await assert.rejects(f.send({ ...intent, roomKinds: ['club', 'family'] }), { kind: 'changed' });
+    assert.equal(f.chat, original);
+    assert.deepEqual(f.chat.messages, []);
+    assert.deepEqual(f.chat.reads, []);
+    assert.equal(f.check(), null);
+    assert.equal(f.notices(), 1);
+  }
+});
 
 test('a home-safe batch publishes once with two separate ordinary messages and read markers', async () => {
   const f = setup();

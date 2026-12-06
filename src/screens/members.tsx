@@ -51,6 +51,7 @@ import { homeCoverPanels } from '../domain/meLayout';
 import { FirstRunCard } from '../ui/FirstRunCard';
 import { useSavedFilters } from '../data/savedFilters';
 import { CLUB_NUMBERS, showProfileCard } from '../domain/homeLayout';
+import { homeSafeOwnerProblem } from '../domain/homeSafe';
 import { MemberRow, RoleChips, sortedPositions, StepDownButton } from '../ui/MemberBits';
 import { MemberAvatar } from '../ui/MemberAvatar';
 import { personColour } from '../domain/personColour';
@@ -216,6 +217,14 @@ export function HomeScreen({ navigation }: TabScreen<'Home'>) {
           </View>
           {hasEarnedDisc(me) ? <MemberDisc size={52} compass={compassFor(me, data)} /> : null}
         </Row>
+        {!homeSafeOwnerProblem(me) ? (
+          <Button
+            label="I'm home safe"
+            kind="secondary"
+            icon="chatbubble-outline"
+            onPress={() => navigation.navigate('HomeSafe')}
+          />
+        ) : null}
       </Flannel>
 
       {/* A ride under way (or one you're sharing on): straight under your name, one tap to the live ride */}

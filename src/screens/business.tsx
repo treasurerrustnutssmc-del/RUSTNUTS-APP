@@ -48,6 +48,7 @@ import {
 } from '../domain/votes';
 import type { RootScreen } from '../navigation/types';
 import { colors, fonts, radius, space, type } from '../theme';
+import { editMinutes, keepMinutesDraft, readMinutes } from './meetingMinutesEditor';
 import {
   Avatar,
   Body,
@@ -376,19 +377,20 @@ function Fact({ icon, text }: { icon: React.ComponentProps<typeof Ionicons>['nam
   );
 }
 
-export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
+export function MeetingScreen(props: RootScreen<'Meeting'>) {
+  const { me } = useClub();
+  return <MeetingDetails key={JSON.stringify([props.route.params.meetingId, me?.id])} {...props} />;
+}
+
+function MeetingDetails({ route, navigation }: RootScreen<'Meeting'>) {
   const { me, data, saveMinutes, shareMinutes, approveMinutes, cancelMeeting } = useClub();
   const meeting = (data.meetings ?? []).find((m) => m.id === route.params.meetingId);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const latest = meeting?.minutes ?? '';
+  const [editor, setEditor] = useState(() => readMinutes(latest));
+  const [saved, setSaved] = useState<string | null>(null);
   const minutesAction = useAction();
   const cancelAction = useAction();
-  // Minutes saved from elsewhere (Draft from Otter) replace whatever was half-typed here.
-  const [seenMinutes, setSeenMinutes] = useState(meeting?.minutes);
-  if (meeting?.minutes !== seenMinutes) {
-    setSeenMinutes(meeting?.minutes);
-    setDraft(null);
-  }
+  if (meeting && editor.latest !== latest) setEditor(readMinutes(latest, editor));
   if (!meeting || !me) {
     return (
       <Screen>
@@ -402,30 +404,27 @@ export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
   const started = new Date(meeting.startsAt).getTime() <= new Date(now).getTime();
   const cancelled = !!meeting.cancelledAt;
   const editingMinutes = runs && !cancelled && !meeting.minutesApprovedAt;
-  const text = draft ?? meeting.minutes ?? '';
+  const { draft, conflict } = editor;
+  const text = draft ?? latest;
   const items = (data.actionItems ?? []).filter((a) => a.meetingId === meeting.id);
   const votes = (data.votes ?? []).filter((v) => v.meetingId === meeting.id);
 
-  const save = () =>
-    minutesAction.run(async () => {
-      await saveMinutes(meeting.id, text);
-      setDraft(null);
-      setSaved(true);
+  const save = () => {
+    if (draft === null || conflict || minutesAction.busy) return;
+    const submitted = draft.trim();
+    return minutesAction.run(async () => {
+      await saveMinutes(meeting.id, submitted);
+      setEditor(current => {
+        if (current.draft !== draft || (current.conflict && current.latest !== submitted)) return current;
+        return editMinutes(current, submitted);
+      });
+      setSaved(submitted);
     });
-  const approve = () =>
-    minutesAction.run(async () => {
-      // Save what's on screen first, so what gets approved is what was read.
-      if (draft !== null && draft !== (meeting.minutes ?? '')) await saveMinutes(meeting.id, draft);
-      await approveMinutes(meeting.id);
-      setDraft(null);
-    });
-  const share = () =>
-    minutesAction.run(async () => {
-      // Save what's on screen first, so members get what the board read.
-      if (draft !== null && draft !== (meeting.minutes ?? '')) await saveMinutes(meeting.id, draft);
-      await shareMinutes(meeting.id);
-      setDraft(null);
-    });
+  };
+  const publish = (action: typeof shareMinutes) => {
+    if (draft !== null || minutesAction.busy) return;
+    return minutesAction.run(() => action(meeting.id));
+  };
   const approveBlock = approveMinutesProblem(me, { ...meeting, minutes: text }, data, now);
   const shared = meeting.minutesSharedAt ?? null;
 
@@ -479,25 +478,35 @@ export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
         {editingMinutes ? (
           <Card>
             <Field
-              label={started ? 'Draft minutes' : 'Notes for the minutes'}
+              label={conflict ? 'Your unsaved draft' : started ? 'Draft minutes' : 'Notes for the minutes'}
               value={text}
               onChangeText={(t) => {
-                setDraft(t);
-                setSaved(false);
+                setEditor(current => editMinutes(current, t));
+                setSaved(null);
               }}
+              editable={!minutesAction.busy && !conflict}
               multiline
               placeholder="Who was there, what was decided, who’s doing what."
               style={{ minHeight: 180 }}
             />
+            {conflict ? (
+              <Stack gap={space.sm}>
+                <Notice tone="warn" title="The saved minutes changed">Compare both versions before you continue. Keeping your draft lets you edit it before saving.</Notice>
+                <Text style={type.name}>Latest saved minutes</Text>
+                <Body selectable>{latest || 'The saved minutes are empty.'}</Body>
+                <Button label="Keep my draft" kind="secondary" onPress={() => setEditor(keepMinutesDraft(editor))} />
+                <ConfirmButton key={latest} label="Load latest" confirmLabel="Discard my draft" onConfirm={() => setEditor(readMinutes(latest))} />
+              </Stack>
+            ) : null}
             {state === 'due' || state === 'overdue' ? (
               <Small>{`Share the draft with members by ${formatAuDate(minutesDueOn(meeting))}, a week after the meeting (10.8).`}</Small>
             ) : shared ? (
               <Small>{`Shared with members ${formatAuDate(melbourneDate(shared))}. They see saved changes. Confirm the minutes at the next meeting (10.8).`}</Small>
             ) : null}
-            {saved && draft === null ? <Small style={{ color: colors.ok }}>Saved.</Small> : null}
+            {saved === latest && draft === null ? <Small style={{ color: colors.ok }}>Saved.</Small> : null}
             <ErrorNotice error={minutesAction.error} />
-            <Button label="Save draft" kind="secondary" busy={minutesAction.busy} disabled={draft === null} onPress={save} />
-            {started ? (
+            <Button label="Save draft" kind="secondary" busy={minutesAction.busy} disabled={draft === null || conflict} onPress={save} />
+            {started && !conflict ? (
               <Button
                 label="Draft from Otter"
                 kind="secondary"
@@ -505,15 +514,17 @@ export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
                 onPress={() => navigation.navigate('OtterMinutes', { meetingId: meeting.id })}
               />
             ) : null}
-            {started ? (
+            {started && draft !== null ? (
+              conflict ? null : <Small>Save your draft before sharing or confirming the minutes.</Small>
+            ) : started ? (
               approveBlock ? (
                 <Small>{approveBlock === 'Write the minutes first.' ? 'Write the minutes, then share the draft and confirm them here.' : approveBlock}</Small>
               ) : (
                 <>
                   {shared ? null : (
-                    <ConfirmButton label="Share draft with members" confirmLabel="Send it to members" kind="secondary" icon="send" onConfirm={share} />
+                    <ConfirmButton key={`share-${latest}`} label="Share draft with members" confirmLabel="Send it to members" kind="secondary" icon="send" disabled={minutesAction.busy} onConfirm={() => publish(shareMinutes)} />
                   )}
-                  <ConfirmButton label="Confirm minutes" confirmLabel="Confirm and lock" kind="primary" icon="checkmark" onConfirm={approve} />
+                  <ConfirmButton key={`confirm-${latest}`} label="Confirm minutes" confirmLabel="Confirm and lock" kind="primary" icon="checkmark" disabled={minutesAction.busy} onConfirm={() => publish(approveMinutes)} />
                 </>
               )
             ) : (
@@ -534,6 +545,13 @@ export function MeetingScreen({ route, navigation }: RootScreen<'Meeting'>) {
             <Small>{cancelled ? 'This meeting was cancelled.' : 'The board shares the draft minutes here after the meeting.'}</Small>
           </Card>
         )}
+        {!editingMinutes && runs && draft !== null ? (
+          <Card>
+            <SectionTitle title="Your unsaved draft" />
+            <Small>{cancelled ? 'This meeting was cancelled. You can copy your notes below.' : 'The minutes were confirmed. You can copy your notes below.'}</Small>
+            <Body selectable>{draft || 'Your draft is empty.'}</Body>
+          </Card>
+        ) : null}
       </Stack>
 
       {items.length || (runs && !cancelled) ? (

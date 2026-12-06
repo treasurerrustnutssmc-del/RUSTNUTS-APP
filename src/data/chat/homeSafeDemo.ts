@@ -2,8 +2,8 @@ import { directProblem, readProblem, withParent } from '../../domain/chat';
 import {
   canonicalHomeSafeIntent, homeSafeBody, homeSafeFreshnessProblem, homeSafeOwnerProblem,
   isHomeSafeUuid, normaliseHomeSafeIntent, HomeSafeError, HOME_SAFE_ACCOUNT_CHANGED,
-  HOME_SAFE_CONFLICT, HOME_SAFE_INVALID_REQUEST, HOME_SAFE_RECIPIENTS_CHANGED,
-  type HomeSafeIntent, type HomeSafeItem, type HomeSafeReceipt,
+  HOME_SAFE_CONFLICT, HOME_SAFE_INVALID_REQUEST, HOME_SAFE_RECIPIENTS_CHANGED, HOME_SAFE_ROOM_UNAVAILABLE,
+  type HomeSafeIntent, type HomeSafeItem, type HomeSafeReceipt, type HomeSafeRoom,
 } from '../../domain/homeSafe';
 import { postingRulesProblem } from '../../domain/postingRules';
 import { NotAllowedError } from '../clubContext';
@@ -11,7 +11,8 @@ import { openDirect, sendMessage, type ChatCtx, type ChatData } from './demoChat
 
 type DemoContext = Omit<ChatCtx, 'chat'>;
 type MessageReference = {
-  recipientId: string;
+  recipientId: string | null;
+  roomKind?: HomeSafeRoom;
   conversationId: string;
   conversationInstance: symbol;
   messageId: string;
@@ -47,24 +48,28 @@ export function createHomeSafeDemoReceipts(sha256: (value: string) => Promise<st
   }
 
   function receiptFrom(stored: StoredReceipt, context: DemoContext, snapshot: DemoSnapshot): HomeSafeReceipt {
-    const { requestId, declaredAt, recordedAt, total, references } = stored;
+    const { requestId, declaredAt, recordedAt, total, references, version } = stored;
     const ctx = { ...context, chat: snapshot.chat };
-    const items = references.map(({ recipientId, conversationId, conversationInstance, messageId }): HomeSafeItem => {
+    const items = references.map(({ recipientId, roomKind, conversationId, conversationInstance, messageId }): HomeSafeItem => {
       const unavailable: HomeSafeItem = { recipientId: null, conversationId: null, messageId: null, outcome: 'unavailable' };
-      if (recipientProblem(ctx, recipientId)) return unavailable;
-      if (snapshot.conversations.get(conversationId) !== conversationInstance) {
-        return { recipientId, conversationId: null, messageId: null, outcome: 'removed' };
-      }
       const conversation = ctx.chat.conversations.find(candidate => candidate.id === conversationId);
-      if (conversation?.kind !== 'direct' || !conversation.memberIds.includes(recipientId) ||
-          readProblem(ctx.me, conversation, ctx.club)) return unavailable;
+      const sameConversation = snapshot.conversations.get(conversationId) === conversationInstance;
+      if (roomKind) {
+        if (!sameConversation || conversation?.kind !== roomKind) return unavailable;
+      } else {
+        if (recipientId === null || recipientProblem(ctx, recipientId)) return unavailable;
+        if (!sameConversation) return { recipientId, conversationId: null, messageId: null, outcome: 'removed' };
+        if (conversation?.kind !== 'direct' || !conversation.memberIds.includes(recipientId)) return unavailable;
+      }
+      if (readProblem(ctx.me, conversation, ctx.club)) return unavailable;
 
       const message = ctx.chat.messages.find(candidate => candidate.id === messageId);
-      if (!message || message.removedAt) return { recipientId, conversationId, messageId: null, outcome: 'removed' };
+      const destination = { recipientId, ...(roomKind ? { roomKind } : {}), conversationId };
+      if (!message || message.removedAt) return { ...destination, messageId: null, outcome: 'removed' };
       if (message.conversationId !== conversationId || message.authorId !== ctx.me?.id) return unavailable;
-      return { recipientId, conversationId, messageId, outcome: 'saved' };
+      return { ...destination, messageId, outcome: 'saved' };
     });
-    return { requestId, declaredAt, recordedAt, total, items };
+    return { ...(version ? { version } : {}), requestId, declaredAt, recordedAt, total, items };
   }
 
   function withChat(chat: ChatData): DemoSnapshot {
@@ -102,8 +107,9 @@ export function createHomeSafeDemoReceipts(sha256: (value: string) => Promise<st
     async send(intent: HomeSafeIntent, readContext: () => DemoContext, guard?: () => void): Promise<HomeSafeReceipt> {
       guard?.();
       const ownerId = ownerOf(readContext().me);
-      const { requestId, recipientIds, declaredAt } = normaliseHomeSafeIntent(intent);
-      const fingerprint = await sha256(canonicalHomeSafeIntent({ requestId, recipientIds, declaredAt }));
+      const frozen = normaliseHomeSafeIntent(intent);
+      const { requestId, recipientIds, declaredAt, roomKinds } = frozen;
+      const fingerprint = await sha256(canonicalHomeSafeIntent(frozen));
 
       guard?.();
       const context = readContext();
@@ -142,10 +148,21 @@ export function createHomeSafeDemoReceipts(sha256: (value: string) => Promise<st
         chat = sent.chat;
         deliveries.push({ recipientId, conversationId: opened.id, messageId: sent.id });
       }
+      for (const roomKind of roomKinds ?? []) {
+        const rooms = chat.conversations.filter(candidate => candidate.kind === roomKind);
+        if (rooms.length !== 1 || readProblem(context.me, rooms[0], context.club)) {
+          throw new HomeSafeError(HOME_SAFE_ROOM_UNAVAILABLE, 'changed');
+        }
+        const conversationId = rooms[0].id;
+        const sent = sendMessage({ ...context, chat }, conversationId, body, []);
+        chat = sent.chat;
+        deliveries.push({ recipientId: null, roomKind, conversationId, messageId: sent.id });
+      }
 
       const next = withChat(chat);
       const references = deliveries.map(ref => ({ ...ref, conversationInstance: next.conversations.get(ref.conversationId)! }));
-      const stored = { requestId, declaredAt, recordedAt: new Date(context.now).toISOString(), total: references.length, fingerprint, references };
+      const stored: StoredReceipt = { ...(roomKinds ? { version: 2 } : {}), requestId, declaredAt,
+        recordedAt: new Date(context.now).toISOString(), total: references.length, fingerprint, references };
       const keys = new Map(ownerReceipts).set(requestId, stored);
       const receipts = new Map(state.receipts).set(ownerId, keys);
       const result = receiptFrom(stored, context, next);

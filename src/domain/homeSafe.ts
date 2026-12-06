@@ -3,14 +3,18 @@ import { isRealIsoDate } from './dates';
 import { melbourneDateShown } from './rides';
 import type { Member } from './types';
 
-export type HomeSafeIntent = { requestId: string; recipientIds: string[]; declaredAt: string };
+export const HOME_SAFE_ROOMS = ['club', 'family'] as const;
+export type HomeSafeRoom = typeof HOME_SAFE_ROOMS[number];
+export type HomeSafeIntent = { requestId: string; recipientIds: string[]; roomKinds?: HomeSafeRoom[]; declaredAt: string };
 export type HomeSafeItem = {
+  roomKind?: HomeSafeRoom;
   recipientId: string | null;
   conversationId: string | null;
   messageId: string | null;
   outcome: 'saved' | 'removed' | 'unavailable';
 };
 export type HomeSafeReceipt = {
+  version?: 2;
   requestId: string;
   declaredAt: string;
   recordedAt: string;
@@ -27,6 +31,8 @@ export class HomeSafeError extends Error {
 }
 
 export const HOME_SAFE_COUNT = 'Choose 1 to 5 members.';
+export const HOME_SAFE_INVALID_ROOMS = 'Choose Whole club or Family chat once each.';
+export const HOME_SAFE_ROOM_UNAVAILABLE = 'That chat is unavailable. Review where you’re sending.';
 export const HOME_SAFE_DUPLICATE = 'Choose each member only once.';
 export const HOME_SAFE_CONFLICT = 'This check-in request was already used for different details.';
 export const HOME_SAFE_EXPIRED = 'This check-in is too old to send. Check your chats before starting again.';
@@ -67,7 +73,10 @@ export function homeSafeCandidates(me: Member | null, members: readonly Member[]
 export function homeSafeIntentProblem(intent: HomeSafeIntent): string | null {
   if (!isHomeSafeUuid(intent.requestId)) return HOME_SAFE_INVALID_REQUEST;
   const { recipientIds } = intent;
-  if (!Array.isArray(recipientIds) || recipientIds.length < 1 || recipientIds.length > HOME_SAFE_MAX_RECIPIENTS ||
+  const rooms = intent.roomKinds === undefined ? [] : intent.roomKinds;
+  if (!Array.isArray(rooms) || rooms.length > HOME_SAFE_ROOMS.length ||
+      [...rooms].some(room => !HOME_SAFE_ROOMS.includes(room)) || new Set(rooms).size !== rooms.length) return HOME_SAFE_INVALID_ROOMS;
+  if (!Array.isArray(recipientIds) || (!recipientIds.length && !rooms.length) || recipientIds.length > HOME_SAFE_MAX_RECIPIENTS ||
       [...recipientIds].some(id => typeof id !== 'string' || !id.trim())) return HOME_SAFE_COUNT;
   if (new Set(recipientIds.map(normaliseRecipient)).size !== recipientIds.length) return HOME_SAFE_DUPLICATE;
   if (!Number.isFinite(instantMillis(intent.declaredAt))) return HOME_SAFE_INVALID_TIME;
@@ -80,13 +89,14 @@ export function normaliseHomeSafeIntent(intent: HomeSafeIntent): HomeSafeIntent 
   return {
     requestId: intent.requestId.toLowerCase(),
     recipientIds: intent.recipientIds.map(normaliseRecipient).sort(),
+    ...(intent.roomKinds?.length ? { roomKinds: [...intent.roomKinds].sort() } : {}),
     declaredAt: new Date(instantMillis(intent.declaredAt)).toISOString(),
   };
 }
 
 export function canonicalHomeSafeIntent(intent: HomeSafeIntent): string {
-  const { recipientIds, declaredAt } = normaliseHomeSafeIntent(intent);
-  return JSON.stringify([1, recipientIds, declaredAt]);
+  const { recipientIds, roomKinds, declaredAt } = normaliseHomeSafeIntent(intent);
+  return JSON.stringify(roomKinds ? [2, recipientIds, roomKinds, declaredAt] : [1, recipientIds, declaredAt]);
 }
 
 export function homeSafeFreshnessProblem(declaredAt: string, now: string): string | null {

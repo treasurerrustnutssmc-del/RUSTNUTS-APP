@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHomeSafeApi, homeSafeReceiptFromJson } from './homeSafeApi';
+import { createHomeSafeApi, homeSafeReceiptForConfirmation, homeSafeReceiptFromJson } from './homeSafeApi';
+import type { HomeSafeIntent } from '../../domain/homeSafe';
 
 const requestId = 'aaaaaaaa-1111-4111-8111-111111111111';
 const recipient = 'aaaaaaaa-2222-4222-8222-222222222222';
@@ -15,6 +16,46 @@ const unavailable = { recipient_id: null, conversation_id: null, message_id: nul
 const removed = { recipient_id: hidden, conversation_id: null, message_id: null, outcome: 'removed' };
 const raw = { request_id: requestId, declared_at: declaredAt, recorded_at: recordedAt, total: 2, items: [saved, unavailable] };
 const uncertain = { kind: 'uncertain', message: 'Not confirmed yet.' };
+const room = { ...saved, recipient_id: null, room_kind: 'family' };
+
+test('mixed sends use v2 with canonical room kinds and match visible or redacted destinations by position', async () => {
+  const mixed: HomeSafeIntent = { ...intent, recipientIds: [hidden], roomKinds: ['family', 'club'] };
+  const data = { ...raw, version: 2, total: 3, items: [removed, unavailable, room] };
+  const api = createHomeSafeApi(async (name, args) => {
+    assert.equal(name, 'send_home_safe_v2');
+    assert.deepEqual(args, { p_request: requestId, p_declared_at: declaredAt, p_recipients: [hidden], p_rooms: ['club', 'family'] });
+    return { data, error: null };
+  });
+  const result = await api.sendHomeSafe(mixed);
+  assert.equal(result.version, 2);
+  assert.deepEqual(result.items[2], { roomKind: 'family', recipientId: null, conversationId: conversation, messageId: message, outcome: 'saved' });
+  for (const wrong of [
+    { ...data, items: [removed, unavailable, { ...room, room_kind: 'club' }] },
+    { ...data, items: [removed, saved, unavailable] },
+    { ...data, items: [room, unavailable, unavailable] },
+    { ...data, version: undefined, items: [removed, unavailable, unavailable] },
+  ]) await assert.rejects(createHomeSafeApi(async () => ({ data: wrong, error: null })).sendHomeSafe(mixed), uncertain);
+});
+
+test('only v2 permits seven anonymous outcomes and visible room references', () => {
+  const oneRoom = { ...raw, version: 2, total: 1, items: [room] };
+  assert.equal(homeSafeReceiptFromJson({ ...oneRoom, total: 7, items: Array(7).fill(unavailable) }, requestId).total, 7);
+  const initial = homeSafeReceiptFromJson(oneRoom, requestId);
+  const wrong = { ...initial, items: [{ ...initial.items[0], roomKind: 'club' }] };
+  assert.throws(() => homeSafeReceiptForConfirmation(wrong, initial), uncertain);
+  assert.throws(() => homeSafeReceiptForConfirmation({ ...initial, version: undefined, items: [{ ...initial.items[0], recipientId: hidden, roomKind: undefined }] }, initial), uncertain);
+  const item = { ...room, conversation_id: requestId, message_id: hidden };
+  for (const data of [
+    { ...oneRoom, version: undefined }, { ...oneRoom, version: '2' },
+    { ...oneRoom, items: [saved] },
+    { ...oneRoom, items: [{ ...room, room_kind: 'board' }] },
+    { ...oneRoom, items: [{ ...room, recipient_id: recipient }] },
+    { ...oneRoom, items: [{ ...unavailable, room_kind: 'family' }] },
+    { ...oneRoom, total: 2, items: [room, item] },
+    { ...oneRoom, total: 2, items: [room, { ...item, room_kind: 'club' }] },
+    { ...oneRoom, total: 8, items: Array(8).fill(unavailable) },
+  ]) assert.throws(() => homeSafeReceiptFromJson(data, requestId), uncertain);
+});
 
 test('the SQL receipt projects only known fields and understands redacted items', () => {
   assert.deepEqual(homeSafeReceiptFromJson({
@@ -32,6 +73,18 @@ test('the SQL receipt projects only known fields and understands redacted items'
     }, requestId);
     assert.deepEqual(row.items, [{ recipientId: hidden, conversationId, messageId: null, outcome: 'removed' }]);
   }
+});
+
+test('a server without the room RPC refuses explicitly and never sends the individual portion', async () => {
+  const names: string[] = [];
+  const api = createHomeSafeApi(async name => {
+    names.push(name);
+    return { data: null, error: { code: 'PGRST202', message: 'Function not found in the schema cache' } };
+  });
+  await assert.rejects(api.sendHomeSafe({ ...intent, roomKinds: ['club'] }), {
+    kind: 'invalid', message: 'Shared chat check-ins aren’t available yet. Deselect the shared chats to send privately.',
+  });
+  assert.deepEqual(names, ['send_home_safe_v2']);
 });
 
 test('malformed success never becomes a receipt', () => {
@@ -82,6 +135,8 @@ test('send rejects a valid-looking receipt for a different tuple', async () => {
 
 test('only exact recognised SQL refusals are definitive', async () => {
   const cases = [
+    { code: 'P0001', message: 'Choose Whole club or Family chat once each.', kind: 'invalid' },
+    { code: 'P0001', message: 'That chat is unavailable. Review where you’re sending.', kind: 'changed' },
     { code: 'P0001', message: 'Choose 1 to 5 members.', kind: 'invalid' },
     { code: 'P0001', message: 'This check-in is too old to send. Check your chats before starting again.', kind: 'invalid' },
     { code: 'P0001', message: 'Agree to the club rules for chats and posts first.', kind: 'invalid' },

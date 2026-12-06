@@ -1,8 +1,9 @@
 import {
   HOME_SAFE_ACCOUNT_CHANGED, HOME_SAFE_CONFLICT, HOME_SAFE_COUNT, HOME_SAFE_DUPLICATE, HOME_SAFE_EXPIRED,
   HOME_SAFE_FUTURE, HOME_SAFE_INVALID_REQUEST, HOME_SAFE_INVALID_TIME, HOME_SAFE_MAX_RECIPIENTS,
-  HOME_SAFE_RECIPIENTS_CHANGED, HomeSafeError, isHomeSafeUuid, normaliseHomeSafeIntent,
-  type HomeSafeErrorKind, type HomeSafeIntent, type HomeSafeItem, type HomeSafeReceipt,
+  HOME_SAFE_INVALID_ROOMS, HOME_SAFE_RECIPIENTS_CHANGED, HOME_SAFE_ROOM_UNAVAILABLE, HOME_SAFE_ROOMS,
+  HomeSafeError, isHomeSafeUuid, normaliseHomeSafeIntent,
+  type HomeSafeErrorKind, type HomeSafeIntent, type HomeSafeItem, type HomeSafeReceipt, type HomeSafeRoom,
 } from '../../domain/homeSafe';
 import { AGREE_FIRST } from '../../domain/postingRules';
 
@@ -14,6 +15,7 @@ export interface HomeSafeApi {
 
 type HomeSafeRpcArgs = {
   send_home_safe: { p_request: string; p_recipients: string[]; p_declared_at: string };
+  send_home_safe_v2: { p_request: string; p_recipients: string[]; p_rooms: HomeSafeRoom[]; p_declared_at: string };
   home_safe_receipt: { p_request: string };
 };
 type RpcError = { code?: string; message?: string };
@@ -27,6 +29,8 @@ export const homeSafeUnconfirmed = () => new HomeSafeError('Not confirmed yet.',
 
 const refusals = new Map<string, HomeSafeErrorKind>([
   [HOME_SAFE_COUNT, 'invalid'],
+  [HOME_SAFE_INVALID_ROOMS, 'invalid'],
+  [HOME_SAFE_ROOM_UNAVAILABLE, 'changed'],
   [HOME_SAFE_DUPLICATE, 'invalid'],
   [HOME_SAFE_INVALID_REQUEST, 'invalid'],
   [HOME_SAFE_INVALID_TIME, 'invalid'],
@@ -61,11 +65,19 @@ const isoUtcMillis = (value: unknown): value is string => {
 const opaqueId = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 type IdCheck = (value: unknown) => value is string;
 
-function receiptItem(row: unknown, isId: IdCheck): HomeSafeItem {
+function receiptItem(row: unknown, isId: IdCheck, withRooms: boolean): HomeSafeItem {
   if (!record(row)) throw homeSafeUnconfirmed();
-  const { recipientId, conversationId, messageId, outcome } = row;
+  const { recipientId, roomKind, conversationId, messageId, outcome } = row;
   const nullable = (id: unknown): id is string | null => id === null || isId(id);
   if (!nullable(recipientId) || !nullable(conversationId) || !nullable(messageId)) throw homeSafeUnconfirmed();
+  if (roomKind != null) {
+    if (!withRooms || (roomKind !== 'club' && roomKind !== 'family') ||
+        recipientId !== null || conversationId === null) throw homeSafeUnconfirmed();
+    if (outcome === 'saved' && messageId !== null || outcome === 'removed' && messageId === null) {
+      return { recipientId, roomKind, conversationId, messageId, outcome };
+    }
+    throw homeSafeUnconfirmed();
+  }
   switch (outcome) {
     case 'saved':
       if (recipientId === null || conversationId === null || messageId === null) throw homeSafeUnconfirmed();
@@ -82,32 +94,44 @@ function receiptItem(row: unknown, isId: IdCheck): HomeSafeItem {
   return { recipientId, conversationId, messageId, outcome };
 }
 
+// Redacted slots carry no audience information. Visible slots must still fit a possible
+// canonical sequence of up to five people followed by one or both selected rooms.
+function fitsRoomLayout(items: HomeSafeItem[], rooms: readonly HomeSafeRoom[]): boolean {
+  const people = items.length - rooms.length;
+  return people >= 0 && people <= HOME_SAFE_MAX_RECIPIENTS && items.every((item, index) =>
+    item.outcome === 'unavailable' || (index < people ? item.recipientId !== null : item.roomKind === rooms[index - people]));
+}
+
 function receiptFrom(row: unknown, expectedId: string, isId: IdCheck): HomeSafeReceipt {
   if (!record(row)) throw homeSafeUnconfirmed();
-  const { requestId, declaredAt, recordedAt, total, items } = row;
+  const { requestId, declaredAt, recordedAt, total, items, version } = row;
+  if (version !== undefined && version !== 2) throw homeSafeUnconfirmed();
+  const max = HOME_SAFE_MAX_RECIPIENTS + (version === 2 ? HOME_SAFE_ROOMS.length : 0);
   if (!isHomeSafeUuid(requestId) || requestId.toLowerCase() !== expectedId.toLowerCase() ||
       !isoUtcMillis(declaredAt) || !isoUtcMillis(recordedAt) ||
-      typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > HOME_SAFE_MAX_RECIPIENTS ||
+      typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > max ||
       !Array.isArray(items) || items.length !== total) throw homeSafeUnconfirmed();
-  const parsed = Array.from(items, item => receiptItem(item, isId));
+  const parsed = Array.from(items, item => receiptItem(item, isId, version === 2));
+  if (version === 2 && !fitsRoomLayout(parsed, HOME_SAFE_ROOMS) &&
+      !HOME_SAFE_ROOMS.some(room => fitsRoomLayout(parsed, [room]))) throw homeSafeUnconfirmed();
   for (const key of ['recipientId', 'conversationId', 'messageId'] as const) {
     const visible = parsed.flatMap(item => item[key] === null ? [] : [item[key]]);
     if (new Set(visible.map(id => isHomeSafeUuid(id) ? id.toLowerCase() : id)).size !== visible.length) {
       throw homeSafeUnconfirmed();
     }
   }
-  return { requestId: requestId.toLowerCase(), declaredAt, recordedAt, total, items: parsed };
+  return { ...(version === 2 ? { version } : {}), requestId: requestId.toLowerCase(), declaredAt, recordedAt, total, items: parsed };
 }
 
 /** SQL sends a canonical, redacted projection. Whitelist fields before exposing it. */
 export function homeSafeReceiptFromJson(raw: unknown, requestId: string): HomeSafeReceipt {
-  if (!record(raw) || !Array.isArray(raw.items) || raw.items.length > HOME_SAFE_MAX_RECIPIENTS) throw homeSafeUnconfirmed();
+  if (!record(raw) || !Array.isArray(raw.items) || raw.items.length > HOME_SAFE_MAX_RECIPIENTS + HOME_SAFE_ROOMS.length) throw homeSafeUnconfirmed();
   return receiptFrom({
-    requestId: raw.request_id, declaredAt: raw.declared_at, recordedAt: raw.recorded_at, total: raw.total,
+    version: raw.version, requestId: raw.request_id, declaredAt: raw.declared_at, recordedAt: raw.recorded_at, total: raw.total,
     items: Array.from(raw.items, item => {
       if (!record(item)) throw homeSafeUnconfirmed();
       return {
-        recipientId: item.recipient_id, conversationId: item.conversation_id,
+        roomKind: item.room_kind, recipientId: item.recipient_id, conversationId: item.conversation_id,
         messageId: item.message_id, outcome: item.outcome,
       };
     }),
@@ -117,8 +141,11 @@ export function homeSafeReceiptFromJson(raw: unknown, requestId: string): HomeSa
 /** Even a well-shaped receipt must match the retained intent before it can resolve it. */
 export function homeSafeReceiptForIntent(raw: unknown, intent: HomeSafeIntent): HomeSafeReceipt {
   const receipt = receiptFrom(raw, intent.requestId, opaqueId);
-  if (receipt.declaredAt !== intent.declaredAt || receipt.total !== intent.recipientIds.length ||
-      receipt.items.some(({ recipientId }, index) => recipientId !== null && recipientId !== intent.recipientIds[index])) {
+  const rooms = intent.roomKinds ?? [];
+  if (receipt.declaredAt !== intent.declaredAt || receipt.version !== (rooms.length ? 2 : undefined) ||
+      receipt.total !== intent.recipientIds.length + rooms.length ||
+      receipt.items.some((item, index) => item.outcome !== 'unavailable' && (index < intent.recipientIds.length
+        ? item.recipientId !== intent.recipientIds[index] : item.roomKind !== rooms[index - intent.recipientIds.length]))) {
     throw homeSafeUnconfirmed();
   }
   return receipt;
@@ -128,10 +155,13 @@ export function homeSafeReceiptForIntent(raw: unknown, intent: HomeSafeIntent): 
 export function homeSafeReceiptForConfirmation(raw: unknown, saved: HomeSafeReceipt): HomeSafeReceipt {
   const receipt = receiptFrom(raw, saved.requestId, opaqueId);
   const refs = ['recipientId', 'conversationId', 'messageId'] as const;
-  if (receipt.declaredAt !== saved.declaredAt || receipt.recordedAt !== saved.recordedAt || receipt.total !== saved.total ||
-      receipt.items.some((item, index) => refs.some(key =>
-        item[key] !== null && saved.items[index][key] !== null && item[key] !== saved.items[index][key],
-      ))) throw homeSafeUnconfirmed();
+  if (receipt.version !== saved.version || receipt.declaredAt !== saved.declaredAt ||
+      receipt.recordedAt !== saved.recordedAt || receipt.total !== saved.total ||
+      receipt.items.some((item, index) => {
+        const previous = saved.items[index];
+        if (previous.outcome !== 'unavailable' && item.outcome !== 'unavailable' && previous.roomKind !== item.roomKind) return true;
+        return refs.some(key => item[key] !== null && previous[key] !== null && item[key] !== previous[key]);
+      })) throw homeSafeUnconfirmed();
   return receipt;
 }
 
@@ -141,6 +171,9 @@ export function createHomeSafeApi(rpc: HomeSafeRpc): HomeSafeApi {
   ): Promise<unknown> {
     try {
       const { data, error } = await rpc(name, args, current);
+      if (name === 'send_home_safe_v2' && error?.code === 'PGRST202') {
+        throw new HomeSafeRpcRefusal('Shared chat check-ins aren’t available yet. Deselect the shared chats to send privately.', 'invalid');
+      }
       if (error !== null) throw rpcFailure(error);
       return data;
     } catch (error) {
@@ -152,11 +185,12 @@ export function createHomeSafeApi(rpc: HomeSafeRpc): HomeSafeApi {
   return {
     async sendHomeSafe(intent, current) {
       const frozen = normaliseHomeSafeIntent(intent);
-      const { requestId, recipientIds, declaredAt } = frozen;
+      const { requestId, recipientIds, declaredAt, roomKinds } = frozen;
       if (!recipientIds.every(isHomeSafeUuid)) throw new HomeSafeError(HOME_SAFE_RECIPIENTS_CHANGED, 'invalid');
-      const raw = await invoke('send_home_safe', {
-        p_request: requestId, p_recipients: recipientIds, p_declared_at: declaredAt,
-      }, current);
+      const args = { p_request: requestId, p_recipients: recipientIds, p_declared_at: declaredAt };
+      const raw = roomKinds
+        ? await invoke('send_home_safe_v2', { ...args, p_rooms: roomKinds }, current)
+        : await invoke('send_home_safe', args, current);
       return homeSafeReceiptForIntent(homeSafeReceiptFromJson(raw, requestId), frozen);
     },
     async checkHomeSafe(requestId, current) {

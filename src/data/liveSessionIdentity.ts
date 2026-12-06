@@ -48,6 +48,7 @@ export function createLiveSessionIdentity() {
     matches(ownerId: string, sessionId: string | null): boolean {
       return owner === ownerId && session !== null && session === sessionKey(sessionId);
     },
+    sessionFor(ownerId: string): string | null { return owner === ownerId ? session : null; },
     revision: () => revision,
     subscribe(listener: () => void) {
       listeners.add(listener);

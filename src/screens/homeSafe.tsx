@@ -8,8 +8,8 @@ import { useChat } from '../data/chat/chatContext';
 import type { HomeSafeProjection } from '../data/homeSafeState';
 import { chatMemberName } from '../domain/chatMemberIdentity';
 import {
-  HOME_SAFE_MAX_RECIPIENTS, HOME_SAFE_RECIPIENTS_CHANGED, homeSafeBody, homeSafeCandidates,
-  homeSafeOwnerProblem, type HomeSafeReceipt,
+  HOME_SAFE_MAX_RECIPIENTS, HOME_SAFE_RECIPIENTS_CHANGED, HOME_SAFE_ROOMS, HOME_SAFE_ROOM_UNAVAILABLE,
+  homeSafeBody, homeSafeCandidates, homeSafeOwnerProblem, type HomeSafeReceipt, type HomeSafeRoom,
 } from '../domain/homeSafe';
 import { personColour } from '../domain/personColour';
 import { postingRulesProblem } from '../domain/postingRules';
@@ -17,9 +17,13 @@ import type { Member } from '../domain/types';
 import type { RootScreen } from '../navigation/types';
 import { colors, radius, space, type } from '../theme';
 import { MemberAvatar } from '../ui/MemberAvatar';
-import { Body, Button, Card, Field, IconBadge, ListRow, Notice, Screen, SectionTitle, Small } from '../ui/primitives';
+import { Body, Button, Card, ConfirmButton, Field, IconBadge, ListRow, Notice, Screen, SectionTitle, Small } from '../ui/primitives';
 
-const explanation = "Send a private message to the people you choose. This doesn't share your location.";
+const roomName: Record<HomeSafeRoom, string> = { club: 'Whole club', family: 'Family chat' };
+const roomDetail: Record<HomeSafeRoom, string> = {
+  club: 'One post in the Whole club chat',
+  family: 'One post shared with members and Family accounts',
+};
 
 type SettledAction = { focusVisit: symbol; current: () => boolean };
 
@@ -32,11 +36,12 @@ function HomeSafeView({ home, navigation }: {
   home: ReturnType<typeof useHomeSafe>;
   navigation: RootScreen<'HomeSafe'>['navigation'];
 }) {
-  const { me, data } = useClub();
+  const { me, data, isDemo } = useClub();
   const chat = useChat();
   const focused = useIsFocused();
   const { snapshot, capture, begin, check, retry, readConfirmed, resolveReceiptChat } = home;
   const [selected, setSelected] = useState<string[]>([]);
+  const [selectedRooms, setSelectedRooms] = useState<HomeSafeRoom[]>([]);
   const [query, setQuery] = useState('');
   const [composeAfter, setComposeAfter] = useState<string | null>(null);
   const [settled, setSettled] = useState<SettledAction | null>(null);
@@ -56,11 +61,14 @@ function HomeSafeView({ home, navigation }: {
   const results = candidates.filter(member => !search ||
     [member.fullName, member.roadName].some(name => name?.toLowerCase().includes(search)));
   const audience = attempt?.recipientIds ?? selected;
+  const rooms = attempt?.roomKinds ?? selectedRooms;
+  const availableRooms = HOME_SAFE_ROOMS.filter(room => chat.list.some(({ conversation }) => conversation.kind === room));
+  const roomUnavailable = rooms.some(room => !availableRooms.includes(room));
   const changed = audience.some(id => !people.has(id));
   const atLimit = selected.length >= HOME_SAFE_MAX_RECIPIENTS;
-  const sendDisabled = selected.length === 0 || changed || !!postingProblem;
+  const sendDisabled = (!selected.length && !selectedRooms.length) || changed || roomUnavailable || !!postingProblem;
   const time = attempt?.declaredAt ?? receipt?.declaredAt ?? proposedTime;
-  const savedText = receipt && `Message saved in ${receipt.total} private ${receipt.total === 1 ? 'chat' : 'chats'}. It may not have been read.`;
+  const savedText = receipt && `Message saved in ${receipt.total} ${receipt.version === 2 ? '' : 'private '}${receipt.total === 1 ? 'chat' : 'chats'}. It may not have been read.`;
   const pendingText = snapshot.error?.message ?? 'Not confirmed yet.';
   const refusalText = snapshot.phase === 'refused' ? snapshot.error?.message : null;
   const resultText = savedText ?? (snapshot.phase === 'unconfirmed' ? pendingText : refusalText);
@@ -125,6 +133,17 @@ function HomeSafeView({ home, navigation }: {
   if (!focused) return null;
   if (ownerProblem) return <Screen><Notice tone="warn">{ownerProblem}</Notice></Screen>;
   if (!current()) return null;
+  if (snapshot.phase === 'recovering' || snapshot.phase === 'recovery_error') {
+    return <Screen>
+      {snapshot.phase === 'recovering' ? <Notice>Checking this phone for your last Home Safe request…</Notice> : <>
+        <Notice tone="warn">{snapshot.error?.message ?? 'Couldn’t check this phone for your last request.'}</Notice>
+        <Button label="Try recovery again" onPress={() => run(home.recover)} />
+        {snapshot.canDiscard ? <ConfirmButton label="Remove unreadable request" confirmLabel="Remove from this phone"
+          confirmNote="Check your chats first. This clears the saved request on this phone."
+          onConfirm={() => run(home.discard)} /> : null}
+      </>}
+    </Screen>;
+  }
 
   const preview = (
     <View style={styles.group}>
@@ -134,12 +153,16 @@ function HomeSafeView({ home, navigation }: {
   );
   const selection = (
     <View style={styles.group}>
+      {rooms.length > 0 ? <View style={styles.group}>
+        <SectionTitle title="Selected chats" />
+        {rooms.map(room => <Body key={room}>{roomName[room]}</Body>)}
+      </View> : null}
       <SectionTitle title="Selected people" action={
         <Text accessibilityLiveRegion="polite" aria-live="polite" style={type.small}>
           {audience.length} of {HOME_SAFE_MAX_RECIPIENTS} selected
         </Text>
       } />
-      {audience.length === 0 ? <Small>Choose 1 to 5 members.</Small> : (
+      {audience.length === 0 ? <Small>{rooms.length ? 'No private messages selected.' : 'Choose a chat or up to 5 members.'}</Small> : (
         <Card style={styles.rows}>
           {audience.map((id, index) => {
             const member = people.get(id);
@@ -176,6 +199,9 @@ function HomeSafeView({ home, navigation }: {
           {unavailable > 0 ? <Small>{unavailable} {unavailable === 1 ? 'message is' : 'messages are'} no longer available to view.</Small> : null}
         </View>
         {preview}
+        {items.map(item => item.roomKind && availableRooms.includes(item.roomKind) ? (
+          <Body key={item.roomKind}>{roomName[item.roomKind]} · {item.outcome === 'saved' ? 'Posted' : 'Removed'}</Body>
+        ) : null)}
         {threads.length > 0 ? (
           <View style={styles.group}>
             <SectionTitle title="Private chats" />
@@ -204,6 +230,7 @@ function HomeSafeView({ home, navigation }: {
         <Button label="Start another message" kind="quiet" onPress={() => atTap(() => {
           receiptView.clear();
           setSelected([]);
+          setSelectedRooms([]);
           setQuery('');
           setComposeAfter(receipt.requestId);
         })} />
@@ -225,10 +252,15 @@ function HomeSafeView({ home, navigation }: {
             <>
               <Button label="Check request" busy={snapshot.checking} onPress={() => run(check)} />
               <Button label="Retry same request" kind="secondary" disabled={snapshot.checking} onPress={() => run(retry)} />
-              <Small>Check looks for a saved receipt. Retry submits the same request with the original people and time.</Small>
+              <Small>Check looks for a saved receipt. Retry keeps the original destinations and check-in time.</Small>
             </>
           )}
-          <Small>If you close the app before this is confirmed, check your existing chats before sending again.</Small>
+          {snapshot.canDiscard ? <ConfirmButton label="Start a new check-in" confirmLabel="Discard this request"
+            confirmNote="The server confirmed this request expired. Discard it to choose a new check-in."
+            onConfirm={() => run(home.discard)} /> : null}
+          <Small>{!isDemo && Platform.OS !== 'web'
+            ? 'On this phone, you can reopen the app and check this request while you’re still signed in.'
+            : 'If you close the app before this is confirmed, check your existing chats before sending again.'}</Small>
         </View>
       </Screen>
     );
@@ -236,10 +268,31 @@ function HomeSafeView({ home, navigation }: {
 
   return (
     <Screen scrollToTopKey={snapshot.phase}>
-      <Body>{explanation}</Body>
+      <Body>Choose where to send your check-in. This message doesn’t share your location.</Body>
       {snapshot.phase === 'refused' ? (
         <View accessibilityLiveRegion="polite" aria-live="polite">
           <Notice tone="warn">{refusalText}</Notice>
+        </View>
+      ) : null}
+      {availableRooms.length || selectedRooms.length ? (
+        <View style={styles.group}>
+          <SectionTitle title="Shared chats" />
+          <Card style={styles.rows}>
+            {HOME_SAFE_ROOMS.filter(room => availableRooms.includes(room) || selectedRooms.includes(room)).map(room => {
+              const checked = selectedRooms.includes(room);
+              return (
+                <Pressable key={room} accessibilityRole="checkbox" accessibilityState={{ checked }} aria-checked={checked}
+                  accessibilityLabel={roomName[room] + ', ' + roomDetail[room]}
+                  onPress={() => atTap(() => setSelectedRooms(previous => previous.includes(room)
+                    ? previous.filter(value => value !== room) : [...previous, room]))}
+                  style={[styles.choice, checked && styles.checked]}>
+                  <ListRow title={roomName[room]} subtitle={availableRooms.includes(room) ? roomDetail[room] : 'Unavailable · tap to remove'}
+                    lines="all" right={<Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22}
+                      color={checked ? colors.redText : colors.boneMute} accessible={false} />} />
+                </Pressable>
+              );
+            })}
+          </Card>
         </View>
       ) : null}
       <View style={styles.group}>
@@ -278,6 +331,7 @@ function HomeSafeView({ home, navigation }: {
       {preview}
       <View style={styles.group}>
         {changed ? <Notice tone="warn">{HOME_SAFE_RECIPIENTS_CHANGED}</Notice> : null}
+        {roomUnavailable ? <Notice tone="warn">{HOME_SAFE_ROOM_UNAVAILABLE}</Notice> : null}
         {postingProblem ? (
           <>
             <Notice tone="warn">{postingProblem}</Notice>
@@ -285,7 +339,7 @@ function HomeSafeView({ home, navigation }: {
           </>
         ) : null}
         <Button label="Send home-safe message" accessibilityLabel="Send home-safe message" disabled={sendDisabled} icon="send-outline"
-          onPress={() => { if (!sendDisabled) run(() => begin(selected)); }} />
+          onPress={() => { if (!sendDisabled) run(() => begin(selected, selectedRooms)); }} />
       </View>
     </Screen>
   );

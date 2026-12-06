@@ -28,6 +28,17 @@ test('one to five distinct recipient IDs are required', () => {
   assert.equal(homeSafeIntentProblem(intent(Array<string>(1))), countWords);
 });
 
+test('a room-only check-in and a mixed audience retain their exact destinations on retry', () => {
+  const mixed: HomeSafeIntent = { ...intent(['b', 'a']), roomKinds: ['family', 'club'] };
+  assert.equal(homeSafeIntentProblem({ ...intent([]), roomKinds: ['family'] }), null);
+  assert.deepEqual(normaliseHomeSafeIntent(mixed).roomKinds, ['club', 'family']);
+  assert.equal(canonicalHomeSafeIntent(mixed), JSON.stringify([2, ['a', 'b'], ['club', 'family'], declaredAt]));
+  assert.notEqual(canonicalHomeSafeIntent(mixed), canonicalHomeSafeIntent(intent(['a', 'b'])));
+  assert.ok(homeSafeIntentProblem({ ...mixed, roomKinds: ['family', 'family'] }));
+  assert.ok(homeSafeIntentProblem({ ...mixed, roomKinds: ['board' as 'club'] }));
+  assert.ok(homeSafeIntentProblem({ ...mixed, recipientIds: ['a', 'b', 'c', 'd', 'e', 'f'] }));
+});
+
 test('a malformed request or invalid instant cannot enter canonical intent', () => {
   assert.ok(homeSafeIntentProblem({ ...intent(['a']), requestId: '' }));
   assert.ok(homeSafeIntentProblem({ ...intent(['a']), declaredAt: 'bad date' }));

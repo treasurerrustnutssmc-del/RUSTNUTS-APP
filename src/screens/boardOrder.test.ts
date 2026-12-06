@@ -1,4 +1,4 @@
-// "Needs you" is the first thing a board member sees. The menu of areas stays visible right under it, because its
+// Membership and board cover come first. The menu of areas stays visible right under them, because its
 // rows carry live counts the board relies on (treasury approvals, auditor requests, conduct, merch orders).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,12 +10,18 @@ const screen = board.slice(board.indexOf('export function BoardScreen'), board.i
 
 // Jeff, 21 Nov 2026: each row sits under the heading it belongs to (Meetings and votes in Meetings, the
 // books in Money). The groups all start open, so the rows' live counts stay visible.
-test('Needs you first, then the groups, which hold the menu rows', () => {
-  const needs = screen.indexOf('<SectionTitle title="Needs you" />');
+test('membership and board cover come first, then the groups containing other work', () => {
+  const needs = screen.indexOf('<SectionTitle title="Membership and board cover" />');
   const groups = screen.indexOf('{groups.map(');
   const menu = screen.indexOf('title="Meetings and votes"');
   assert.ok(needs > 0 && needs < groups && groups < menu);
   assert.ok(screen.includes('const isOpen = chosen[g.id] ?? true;'), 'groups start open');
+});
+
+test('the empty membership and cover list makes a local claim even when other board areas have work', () => {
+  const section = screen.slice(screen.indexOf('<SectionTitle'), screen.indexOf('{attention.length > 0'));
+  assert.ok(section.includes('No member follow-ups or board cover updates to show.'));
+  assert.ok(!section.includes('Nothing needs you right now.'));
 });
 
 test('the menu of areas is never folded away (its counts must stay visible)', () => {

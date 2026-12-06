@@ -4,9 +4,10 @@ import { useClub } from './clubContext';
 import { useChat, type ChatContextValue } from './chat/chatContext';
 import { homeSafeOwnerProblem, type HomeSafeItem } from '../domain/homeSafe';
 import { createHomeSafeController, type HomeSafeProjection, type HomeSafeSnapshot } from './homeSafeState';
+import { bindHomeSafeJournal } from './homeSafeJournalPlatform';
 
 type Controller = ReturnType<typeof createHomeSafeController>;
-type HomeSafeView = Pick<Controller, 'begin' | 'check' | 'retry' | 'capture' | 'readConfirmed'> & {
+type HomeSafeView = Pick<Controller, 'begin' | 'check' | 'retry' | 'capture' | 'readConfirmed' | 'recover' | 'discard'> & {
   resolveReceiptChat: (projection: HomeSafeProjection, item: HomeSafeItem) => ReturnType<ChatContextValue['resolveReceiptChat']>;
   snapshot: Omit<HomeSafeSnapshot, 'sessionKey'> & { sessionKey: string };
 };
@@ -19,17 +20,20 @@ export function HomeSafeProvider({ children }: { children: React.ReactNode }) {
   const allowed = !homeSafeOwnerProblem(me);
   const mode = isDemo ? 'demo' : 'live';
   const key = homeSafe.sessionKey;
-  const controller = useMemo(() => {
-    const instance = createHomeSafeController({ ...homeSafe, requestId: randomUUID, now: () => new Date().toISOString() });
+  const { controller, journal } = useMemo(() => {
+    const journal = !isDemo && allowed && owner ? bindHomeSafeJournal(owner) : undefined;
+    const instance = createHomeSafeController({ ...homeSafe, journal, requestId: randomUUID, now: () => new Date().toISOString() });
     instance.update(owner, allowed, mode);
-    return instance;
-  }, [owner, allowed, mode, homeSafe]);
+    return { controller: instance, journal };
+  }, [owner, allowed, mode, homeSafe, isDemo]);
   useLayoutEffect(() => {
     controller.update(owner, allowed, mode);
-    return () => controller.invalidate();
-  }, [controller, owner, allowed, mode]);
+    const stop = journal?.watch();
+    void controller.recover();
+    return () => { stop?.(); controller.invalidate(); };
+  }, [controller, owner, allowed, mode, journal]);
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-  const value: HomeSafeView = { begin: controller.begin, check: controller.check, retry: controller.retry, capture: controller.capture,
+  const value: HomeSafeView = { begin: controller.begin, check: controller.check, retry: controller.retry, recover: controller.recover, discard: controller.discard, capture: controller.capture,
     readConfirmed: controller.readConfirmed,
     resolveReceiptChat: (projection, item) => controller.ownsProjection(projection) && projection.receipt.items.includes(item)
       ? resolveReceiptChat(item, projection.receipt.requestId) : null,

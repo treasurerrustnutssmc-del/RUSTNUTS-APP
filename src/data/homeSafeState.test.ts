@@ -28,6 +28,16 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+test('refreshing a redacted receipt cannot reveal a different destination', async () => {
+  const f = fixture();
+  const unavailable = { recipientId: null, conversationId: null, messageId: null, outcome: 'unavailable' as const };
+  f.sendWith(async intent => ({ ...receipt(intent), items: [unavailable] }));
+  await f.state.begin(['alpha']);
+  const saved = f.state.getSnapshot().receipt!;
+  f.checkWith(async () => receipt({ ...f.sends[0], recipientIds: ['beta'] }));
+  assert.equal(await f.state.readConfirmed(saved, () => true), null);
+});
+
 function fixture() {
   let issued = 0;
   let clocks = 0;

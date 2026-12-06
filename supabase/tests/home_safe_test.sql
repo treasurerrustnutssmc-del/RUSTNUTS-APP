@@ -41,6 +41,90 @@ begin
   raise exception 'Unexpected success, expected %',reason;
 end $$;
 
+-- A room is one destination regardless of its membership. Use the authenticated RPCs
+-- and the ordinary messages themselves to verify ordering, deduplication and rollback.
+savepoint room_fixture;
+create function pg_temp.send_rooms(who uuid,k uuid,people uuid[],rooms text[],t timestamptz)
+returns jsonb language sql as $$
+  select pg_temp.as_member(who,format('select public.send_home_safe_v2(%L,%L::uuid[],%L::text[],%L::timestamptz)',k,people,rooms,t))
+$$;
+do $$
+declare
+  a uuid:=pg_temp.person(1); b uuid:=pg_temp.person(2); k uuid:=gen_random_uuid();
+  direct_key uuid:=gen_random_uuid(); room_key uuid:=gen_random_uuid();
+  t timestamptz:=date_trunc('milliseconds',clock_timestamp()); both_rooms text[]:=array['family','club'];
+  ids uuid[]:=array[b,pg_temp.person(3),pg_temp.person(4),pg_temp.person(5),pg_temp.person(6)];
+  receipt jsonb; item jsonb; legacy jsonb; room_only jsonb; invalid text[]; original_count int;
+begin
+  assert to_regprocedure('public.send_home_safe_v2(uuid,uuid[],text[],timestamptz)') is not null,
+    'Home Safe must accept rooms and individuals in the same send';
+  assert not has_function_privilege('anon','public.send_home_safe_v2(uuid,uuid[],text[],timestamptz)','EXECUTE');
+  legacy:=pg_temp.send(a,direct_key,array[b],t);
+  assert pg_temp.send_rooms(a,direct_key,array[b],'{}',t)=legacy and not legacy?'version';
+  receipt:=pg_temp.send_rooms(a,k,ids,both_rooms,t);
+  assert receipt->'version'='2'::jsonb and receipt->'total'='7'::jsonb;
+  assert jsonb_array_length(receipt->'items')=7;
+  assert receipt#>>'{items,0,recipient_id}'=b::text and receipt#>>'{items,5,room_kind}'='club'
+    and receipt#>>'{items,6,room_kind}'='family';
+  for item in select value from jsonb_array_elements(receipt->'items') where value?'room_kind' loop
+    assert item->>'outcome'='saved' and item->'recipient_id'='null'::jsonb;
+    assert exists(select from public.messages m join public.conversations c on c.id=m.conversation_id
+      where c.id=(item->>'conversation_id')::uuid and c.kind::text=item->>'room_kind'
+        and m.id=(item->>'message_id')::uuid and m.body=private.home_safe_body(t) and m.author_id=a);
+  end loop;
+  assert pg_temp.send_rooms(a,k,ids,array['club','family'],t)=receipt and pg_temp.receipt(a,k)=receipt;
+  assert pg_temp.receipt(b,k) is null;
+  assert (select count(*) from public.messages where author_id=a)=8;
+  begin
+    perform pg_temp.send_rooms(a,k,ids,array['club'],t);
+    raise exception 'Changed rooms replayed';
+  exception when raise_exception then assert sqlerrm='This check-in request was already used for different details.'; end;
+  room_only:=pg_temp.send_rooms(a,room_key,'{}',array['family'],t);
+  assert room_only->'total'='1'::jsonb and room_only#>>'{items,0,room_kind}'='family';
+  -- One invalid destination invalidates everything, including the ordinary room message.
+  select count(*) into original_count from public.messages where author_id=a;
+  perform pg_temp.as_member(b,format('select to_jsonb(public.set_block(%L,true)::text)',a));
+  begin
+    perform pg_temp.send_rooms(a,gen_random_uuid(),array[b],both_rooms,t);
+    raise exception 'Blocked recipient accepted';
+  exception when raise_exception then assert sqlerrm='Your recipients changed. Review who you’re messaging.'; end;
+  foreach invalid slice 1 in array array[['group','club'],['club','club'],['club',null]] loop
+    begin
+      perform pg_temp.send_rooms(a,gen_random_uuid(),'{}',invalid,t);
+      raise exception 'Invalid room accepted';
+    exception when raise_exception then assert sqlerrm='Choose Whole club or Family chat once each.'; end;
+  end loop;
+  update public.members set posting_rules_accepted_on=null where id=a;
+  begin
+    perform pg_temp.send_rooms(a,gen_random_uuid(),'{}',both_rooms,t);
+    raise exception 'Room send ignored posting rules';
+  exception when raise_exception then assert sqlerrm='Agree to the club rules for chats and posts first.'; end;
+  update public.members set status='family',posting_rules_accepted_on=current_date where id=a;
+  begin
+    perform pg_temp.send_rooms(a,gen_random_uuid(),'{}',array['family'],t);
+    raise exception 'Room send expanded sender eligibility';
+  exception when raise_exception then assert sqlerrm='Only approved members can do that.'; end;
+  update public.members set status='full' where id=a;
+  begin
+    perform pg_temp.send_rooms(a,gen_random_uuid(),'{}',both_rooms,t-interval '31 minutes');
+    raise exception 'Expired room send accepted';
+  exception when raise_exception then assert sqlerrm='This check-in is too old to send. Check your chats before starting again.'; end;
+  assert (select count(*) from public.messages where author_id=a)=original_count;
+  delete from public.messages where id=(room_only#>>'{items,0,message_id}')::uuid;
+  assert pg_temp.receipt(a,room_key)#>'{items,0}'=(room_only#>'{items,0}')||'{"outcome":"removed","message_id":null}'::jsonb;
+  delete from public.conversations where kind='family';
+  assert pg_temp.receipt(a,room_key)#>'{items,0}'='{"recipient_id":null,"conversation_id":null,"message_id":null,"outcome":"unavailable"}'::jsonb
+    and pg_temp.receipt(a,room_key)->'version'='2'::jsonb;
+  k:=gen_random_uuid();
+  begin
+    perform pg_temp.send_rooms(a,k,array[pg_temp.person(7)],both_rooms,t);
+    raise exception 'Missing room accepted';
+  exception when raise_exception then assert sqlerrm='That chat is unavailable. Review where you’re sending.'; end;
+  assert pg_temp.receipt(a,k) is null and not exists(select from public.conversations c
+    where c.direct_key=a::text||':'||pg_temp.person(7)::text);
+end $$;
+rollback to savepoint room_fixture;
+
 -- A historical ordinary direct_key may exist with an incomplete or unexpected membership.
 -- Put the malformed DM last so rejecting it must undo the first recipient's successful work.
 savepoint membership_fixture;
@@ -174,7 +258,7 @@ begin
   assert (select array_agg(attname::text order by attnum) from pg_attribute where attnum>0 and not attisdropped
     and attrelid='private.home_safe_requests'::regclass)=array['owner_id','request_id','fingerprint','declared_at','recorded_at','total'];
   assert (select array_agg(attname::text order by attnum) from pg_attribute where attnum>0 and not attisdropped
-    and attrelid='private.home_safe_items'::regclass)=array['owner_id','request_id','ordinal','recipient_id','conversation_id','message_id'];
+    and attrelid='private.home_safe_items'::regclass)=array['owner_id','request_id','ordinal','recipient_id','conversation_id','message_id','room_kind'];
   perform pg_temp.refused(null,k,ids,t,'Sign in first.');
   perform pg_temp.refused(a,null,ids,t,'This check-in request is invalid.');
   perform pg_temp.refused(a,k,null,t,count_problem);

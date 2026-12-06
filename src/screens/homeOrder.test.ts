@@ -49,6 +49,11 @@ test('a live ride sits straight under the greeting, above Needs you (Jeff, 21 No
   assert.ok(live < at('<HomeNeedsYouCard'), 'before Needs you');
 });
 
+test('eligible members can open Home Safe in the greeting, independently of a ride', () => {
+  const greeting = home.slice(at('<Flannel>'), at('</Flannel>'));
+  assert.match(greeting, /!homeSafeOwnerProblem\(me\)[\s\S]*?label="I'm home safe"[\s\S]*?navigation\.navigate\('HomeSafe'\)/);
+});
+
 // Jeff, 21 Nov 2026: "Make the home screen clean and simple." The one-row cards (Road Rules, Club
 // business, Ask the club) became quick buttons, and the club numbers moved to the Members tab.
 const cards = fs.readFileSync(path.resolve(import.meta.dirname, 'homeCards.tsx'), 'utf8');

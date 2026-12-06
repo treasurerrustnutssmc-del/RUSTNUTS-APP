@@ -425,6 +425,26 @@ test('chooser starts empty, searches by either name, and never submits from sear
   } finally { h.end(); }
 });
 
+test('a rider chooses shared rooms explicitly and can combine them with one private message', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(firstClock) });
+  const h = fixture();
+  try {
+    assert.equal(checkbox('Whole club').accessibilityState?.checked, false);
+    assert.equal(checkbox('Family chat').accessibilityState?.checked, false);
+    tap(checkbox('Family chat'));
+    assert.equal(button('Send home-safe message').disabled, false);
+    tap(checkbox('Whole club'));
+    tap(checkbox('Diesel'));
+    assert.equal(savedMessages().length, 0);
+    tap(button('Send home-safe message'));
+    await settle(); h.render();
+    assert.deepEqual(sends[0].roomKinds, ['club', 'family']);
+    assert.deepEqual(sends[0].recipientIds, ['m-diesel']);
+    assert.equal(new Set(savedMessages().map(message => message.conversationId)).size, 3);
+    assert.match(visible(), /Message saved in 3 chats/);
+  } finally { h.end(); }
+});
+
 test('a lost response survives Back and source deletion, a null Check preserves it, and Retry keeps the original tuple', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(firstClock) });
   const h = fixture();
