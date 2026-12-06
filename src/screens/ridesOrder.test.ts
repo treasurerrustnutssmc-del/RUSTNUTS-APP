@@ -13,23 +13,29 @@ const at = (s: string) => {
   return i;
 };
 
-// Then (same evening): "Swap the ride tools and the calendar tags around": the colour tags sit straight under the calendar.
-test('Rides: the calendar first, then the colour filters and legend, then the ride tools', () => {
+// The full colour editor normally follows the calendar. The header can bring
+// the same controls to the top for riders looking through a long calendar.
+test('Rides: calendar, colour editor, then ride tools', () => {
   const calendar = at('{months.map((g)');
-  const tools = at('<Disclosure title={RIDE_TOOLS.title}');
-  const newRide = at('title="New ride"');
-  const filters = at('accessibilityLabel="Colour buttons"');
-  const legend = at('{rideColourLegend()}');
-  assert.ok(calendar < filters && filters < legend, 'calendar, then the filters and their legend');
-  assert.ok(legend < newRide && legend < tools, 'the ride tools last');
-  assert.ok(at('No rides coming up.') < filters, 'the empty calendar note sits where the calendar is');
-  assert.match(screen, /Turn on more colours just below/);
+  const filters = at('{filtersOpen ? null : colourControls}');
+  assert.ok(calendar < filters && filters < at('title="New ride"') && filters < at('<Disclosure title={RIDE_TOOLS.title}'));
+  const editor = screen.slice(at('const colourControls'), at('const routeCount'));
+  assert.ok(editor.indexOf('<SectionTitle title="Show rides by colour"') < editor.indexOf('accessibilityLabel="Colour buttons"'));
+  assert.ok(editor.indexOf('accessibilityLabel="Colour buttons"') < editor.indexOf('{rideColourLegend()}'));
 });
 
-// Superpowers audit, 21 Nov 2026: under a long calendar the colour buttons need a heading to say what they do.
-test('Rides: the colour buttons sit under a "Show rides by colour" heading', () => {
-  const heading = at('<SectionTitle title="Show rides by colour"');
-  assert.ok(at('{months.map((g)') < heading && heading < at('accessibilityLabel="Colour buttons"'));
+test('the calendar header exposes the active colours and the same editor before the results', () => {
+  const header = at('title="Change ride colours"');
+  assert.ok(header < at('{months.map((g)'));
+  assert.match(screen.slice(header, at('{months.map((g)')), /summary=\{colourSummary\}/);
+  assert.match(screen, /filtersOpen \? null : colourControls/);
+});
+
+test('a filtered empty calendar can restore usual rides or reveal every colour immediately', () => {
+  const empty = screen.slice(at('{months.length === 0'), at('{months.map((g)'));
+  assert.match(empty, /No rides match these colours/);
+  assert.match(empty, /Show my usual rides/);
+  assert.match(empty, /Show all ride colours/);
 });
 
 // Review, 21 Nov 2026: the Next ride card works out the live ride from the same input as the Live ride

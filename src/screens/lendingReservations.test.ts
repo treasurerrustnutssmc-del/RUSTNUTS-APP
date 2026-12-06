@@ -193,7 +193,7 @@ function mounted() {
   };
   const bits = load('./lendingBits.tsx', common);
   const reservations = load('./lendingReservations.tsx', { ...common, './lendingBits': bits });
-  const lending = load('./lending.tsx', { ...common, './lendingBits': bits, './lendingReservations': reservations });
+  const lending = load('./lending.tsx', { ...common, 'react-native': { View: wrap }, './lendingBits': bits, './lendingReservations': reservations });
   const screens: Record<string, any> = {
     LendingLibrary: lending.LendingLibraryScreen, LendingItem: lending.LendingItemScreen, MyLoans: lending.MyLoansScreen,
     LendingLoan: lending.LendingLoanScreen, LendingDates: reservations.LendingDatesScreen,

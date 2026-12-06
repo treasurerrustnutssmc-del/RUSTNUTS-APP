@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
+import { View } from 'react-native';
 import { useClub } from '../data/clubContext';
 import { useLending, useLendingSubmission } from '../data/lending/LendingProvider';
 import { ReminderEntryLink } from '../data/chosenRemindersContext';
-import { defaultLendingDue, LENDING_CONSENT, LENDING_REMOVE_COPY, terminalLoan, type LendingItemView, type LendingLoanView, type LoanAction } from '../domain/lending';
+import { defaultLendingDue, lendingDueProblem, LENDING_CONSENT, LENDING_REMOVE_COPY, terminalLoan, type LendingItemView, type LendingLoanView, type LoanAction } from '../domain/lending';
 import { formatAuDate, parseAuDate, typeDate } from '../domain/dates';
 import { melbourneDateShown, melbourneTime } from '../domain/rides';
 import { displayName } from '../domain/profile';
 import { postingRulesProblem } from '../domain/postingRules';
-import { demoSession } from '../data/reviewMode';
 import type { RootScreen } from '../navigation/types';
 import { Body, Button, Card, Choices, ConfirmButton, Field, H2, KeyValue, ListRow, Notice, Screen, Small, Stack } from '../ui/primitives';
 import { ReportBox } from '../ui/ReportBox';
@@ -74,12 +74,15 @@ function Item({route,navigation}:RootScreen<'LendingItem'>) {
   return <Screen onRefresh={read.refresh}>{allowed?<><LendingPending/><LendingReadMessage {...read} missing={!read.data}/></>:<LendingGate>{null}</LendingGate>}{item?<ItemContent item={item} ready={allowed&&!read.loading&&!read.error} navigation={navigation}/>:null}</Screen>;
 }
 function ItemContent({item,navigation,ready=true}:{item:LendingItemView;ready?:boolean;navigation:RootScreen<'LendingItem'>['navigation']}) {
-  const {me,data,isDemo}=useClub();const mine=item.ownerId===me?.id;const state=useLendingSubmission();const locked=['saving','uncertain','complete'].includes(state.phase);
+  const {decisionDay,decisionInstant}=useLending();
+  const {me,data}=useClub();const mine=item.ownerId===me?.id;const state=useLendingSubmission();const locked=['saving','uncertain','complete'].includes(state.phase);
   const {run,error}=useLendingAction();const owner=data.members.find(m=>m.id===item.ownerId);
-  const [due,setDue]=useState(()=>formatAuDate(defaultLendingDue(isDemo?demoSession.now().toISOString():new Date().toISOString())));
+  const [due,setDue]=useState(()=>formatAuDate(defaultLendingDue(decisionInstant().at)));
   const parsed=parseAuDate(due);const [consent,setConsent]=useState<'yes'|'no'>('no');
   const [baseRevision,setBaseRevision]=useState(item.revision);const changed=baseRevision!==item.revision;
   const rules=postingRulesProblem(me);
+  const dueError=due.trim() ? lendingDueProblem(parsed,decisionDay) : 'Enter a return date in DD/MM/YYYY format.';
+  const canRequest=!changed && consent==='yes' && !dueError && !rules;
   if(!ready)return null;
   return <>
     <Card><H2>{item.title}</H2><Body strong>{lendingItemStatus(item)}</Body><KeyValue label="Category" value={LENDING_CATEGORY_LABEL[item.category]}/>
@@ -98,9 +101,15 @@ function ItemContent({item,navigation,ready=true}:{item:LendingItemView;ready?:b
     </Stack>:<>
       {item.available&&!locked?<Stack><H2>Ask to borrow</H2><Small>The owner must accept. Collection is arranged separately; no future booking is made here.</Small>
         {changed?<><Notice>The item changed while you were preparing this request. Review its current details before agreeing again.</Notice><ConfirmButton label="Review current record" confirmLabel="Review these details" confirmNote="Your proposed return date stays. Read the current item details, then agree again." onConfirm={()=>{setConsent('no');setBaseRevision(item.revision);}}/></>:null}
-        <Field label="Return by" hint="DD/MM/YYYY · today or a future date" value={due} onChangeText={v=>setDue(typeDate(v))} keyboardType="number-pad" maxLength={10}/>
+        <Field label="Return by" error={dueError} accessibilityHint={dueError ?? 'Enter today or a later date, day, month and four-digit year.'} hint="DD/MM/YYYY · today or a future date" value={due} onChangeText={v=>setDue(typeDate(v))} keyboardType="number-pad" maxLength={10}/>
         <Body>{LENDING_CONSENT}</Body><Choices minChoiceHeight={48} label="Keep a private loan record?" value={consent} options={[{value:'no',label:'Not yet'},{value:'yes',label:'I understand'}]} onChange={setConsent}/>
-        <Button label="Request to borrow" disabled={changed||consent!=='yes'||!parsed||!!rules} onPress={()=>{if(!changed)void run({operation:'request_loan',itemId:item.id,input:{dueOn:parsed,expectedItemRevision:baseRevision}});}}/>
+        <View accessibilityLiveRegion="polite" aria-live="polite">
+          {consent==='no' ? <Small>Choose “I understand” to agree to the private loan record.</Small> : null}
+        </View>
+        <Button label="Request to borrow" disabled={!canRequest} onPress={()=>{
+          if(!canRequest || !parsed || lendingDueProblem(parsed,decisionInstant().day))return;
+          void run({operation:'request_loan',itemId:item.id,input:{dueOn:parsed,expectedItemRevision:baseRevision}});
+        }}/>
       </Stack>:!item.available?<Notice>Already accepted or on loan. A cancellation before handover can release it. After handover, the owner must confirm receipt and list it again.</Notice>:null}
       {owner?<LendingContact key={owner.id} id={owner.id} name={displayName(owner)}/>:null}
       <ReportBox key={`${me?.id}:${item.id}`} kind="lending_item" targetId={item.id} authorId={item.ownerId}/>

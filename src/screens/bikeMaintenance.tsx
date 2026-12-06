@@ -1,16 +1,16 @@
 import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {AppState} from 'react-native';
+import {AppState,View,type ScrollViewInstance} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useClub} from '../data/ClubStore';
 import {useBikeMaintenance} from '../data/BikeMaintenanceProvider';
 import {useMaintenanceAttachments} from '../data/maintenanceAttachmentsProvider';
 import {createMaintenanceRead} from '../data/bikeMaintenanceState';
 import {canWritePrivateBikeHistory} from '../domain/access';
-import {formatAuDate} from '../domain/dates';
-import {maintenanceBikeLabel,maintenanceDueState,MAINTENANCE_GONE,type MaintenanceApi,type MaintenanceBook,type MaintenanceEntry,type MaintenancePage,type MaintenanceTask} from '../domain/bikeMaintenance';
+import {formatAuDate,parseAuDate,typeDate} from '../domain/dates';
+import {maintenanceBikeLabel,maintenanceDueState,maintenanceReadingProblem,MAINTENANCE_CHANGED,MAINTENANCE_GONE,type MaintenanceApi,type MaintenanceBook,type MaintenanceEntry,type MaintenancePage,type MaintenanceTask} from '../domain/bikeMaintenance';
 import type {RootScreen} from '../navigation/types';
-import {Body,Button,Card,ConfirmButton,H2,IconBadge,Label,ListRow,Notice,Screen,Small} from '../ui/primitives';
-import {maintenanceBookSource,maintenanceCompletedDate} from './bikeMaintenanceModel';
+import {Body,Button,Card,ConfirmButton,Field,H2,IconBadge,Label,ListRow,Notice,Screen,Small} from '../ui/primitives';
+import {maintenanceBookSource,maintenanceCompletedDate,maintenanceKmInput} from './bikeMaintenanceModel';
 
 export function useMaintenanceRead<T>(initial:T,load:(api:MaintenanceApi)=>Promise<T>,preserveDraft=false){
  const {api}=useBikeMaintenance();const [read]=useState(()=>createMaintenanceRead(initial));const state=useSyncExternalStore(read.subscribe,read.snapshot,read.snapshot);
@@ -53,6 +53,37 @@ function MaintenanceList({navigation}:RootScreen<'BikeMaintenance'>){
   </>:null}
  </Screen>;
 }
+
+function TaskReadingForm({book,today,onSaved,onCancel}:{
+ book:MaintenanceBook;today:string;onSaved:(book:MaintenanceBook)=>void;onCancel:()=>void;
+}){
+ const maintenance=useBikeMaintenance();
+ const action=useMaintenanceAction();
+ const [baseline]=useState(book);
+ const [km,setKm]=useState('');
+ const [date,setDate]=useState(()=>formatAuDate(today));
+ const changed=book.revision!==baseline.revision;
+ const save=()=>{
+  if(changed)return;
+  const input={odometerKm:maintenanceKmInput(km)??NaN,observedOn:parseAuDate(date)??'',correction:false};
+  const problem=maintenanceReadingProblem(input,baseline,today);
+  if(problem){action.setError(problem);return;}
+  void action.run(async()=>{
+   const current=maintenance.capture();
+   const updated=await maintenance.api().setReading(book.id,baseline.revision,input);
+   if(current())onSaved(updated);
+  });
+ };
+ return <>
+  <Field label="Current odometer (km)" value={km} onChangeText={setKm} inputMode="numeric" keyboardType="number-pad" editable={!action.busy}/>
+  <Field label="Reading date" value={date} onChangeText={v=>setDate(typeDate(v))} placeholder="DD/MM/YYYY" inputMode="numeric" editable={!action.busy}/>
+  {changed?<Notice>{MAINTENANCE_CHANGED}</Notice>:null}
+  {action.error?<Notice tone="danger">{action.error}</Notice>:null}
+  <Button label="Save reading" busy={action.busy} disabled={changed} onPress={save}/>
+  <Button label="Cancel" kind="quiet" disabled={action.busy} onPress={onCancel}/>
+ </>;
+}
+
 type BookRead={book:MaintenanceBook|null;entries:MaintenancePage<MaintenanceEntry>;tasks:MaintenancePage<MaintenanceTask>};
 const emptyBook:BookRead={book:null,entries:{items:[],nextCursor:null},tasks:{items:[],nextCursor:null}};
 export function BikeMaintenanceBookScreen(props:RootScreen<'BikeMaintenanceBook'>){const {sessionKey}=useBikeMaintenance();return <MaintenanceBookView key={`${sessionKey}:${props.route.params.bookId??props.route.params.bikeId}`} {...props}/>;}
@@ -60,10 +91,30 @@ function MaintenanceBookView({route,navigation}:RootScreen<'BikeMaintenanceBook'
  const receipts=useMaintenanceAttachments();
  const {me,today}=useClub();const maintenance=useBikeMaintenance();const writable=canWritePrivateBikeHistory(me);const {bookId,bikeId}=route.params;
  const load=useCallback(async(api:MaintenanceApi):Promise<BookRead>=>{const source=maintenanceBookSource({bookId,bikeId},writable);if(!source)throw new Error(MAINTENANCE_GONE);const book='bookId'in source?await api.book(source.bookId):await api.openBike(source.bikeId);if(!book)throw new Error(MAINTENANCE_GONE);const [entries,tasks]=await Promise.all([api.entries(book.id),api.tasks(book.id)]);return{book,entries,tasks};},[bookId,bikeId,writable]);
- const state=useMaintenanceRead(emptyBook,load);const action=useMaintenanceAction();const b=state.data.book;const canEdit=!!b&&writable&&!b.archivedAt;
+ const state=useMaintenanceRead(emptyBook,load);const action=useMaintenanceAction();
+ const [readingTaskId,setReadingTaskId]=useState<string|null>(null);
+ const [savedReading,setSavedReading]=useState<{book:MaintenanceBook;taskId:string}|null>(null);
+ const savedBook=savedReading?.book;
+ const scroller=useRef<ScrollViewInstance|null>(null);
+ const pendingReveal=useRef<string|null>(null);
+ const loadedBook=state.data.book;
+ // Keep the loaded task pages in place while the provider refreshes the summary.
+ const b=loadedBook&&savedBook?.id===loadedBook.id&&savedBook.revision>loadedBook.revision?savedBook:loadedBook;
+ const canEdit=!!b&&writable&&b.ownerId===me?.id&&!b.archivedAt;
+ const finishReading=(book:MaintenanceBook,taskId:string)=>{
+  pendingReveal.current=taskId;
+  setSavedReading({book,taskId});
+  setReadingTaskId(null);
+  void maintenance.refresh();
+ };
+ const revealTask=(taskId:string,y:number)=>{
+  if(pendingReveal.current!==taskId||!scroller.current)return;
+  pendingReveal.current=null;
+  scroller.current.scrollTo({y,animated:false});
+ };
  const remove=(job:()=>Promise<void>)=>action.run(async()=>{await job();await state.refresh();await maintenance.refresh();});
  const more=(kind:'entries'|'tasks')=>{const page=state.data[kind];if(!b||!page.nextCursor||state.loading)return;const cursor=page.nextCursor;void state.read.load(async()=>{const api=maintenance.api();const book=await api.book(b.id);if(!book)throw new Error(MAINTENANCE_GONE);return{...state.data,book,[kind]:await api[kind](b.id,cursor)};},(old,next)=>({...next,[kind]:{...next[kind],items:[...new Map([...old[kind].items,...next[kind].items].map(x=>[x.id,x])).values()]}}));};
- return <Screen onRefresh={state.refresh}><MaintenanceReadNotice loading={state.loading} error={state.error} retry={state.refresh}/>{action.error?<Notice tone="danger">{action.error}</Notice>:null}
+ return <Screen onRefresh={state.refresh} scroller={view=>{scroller.current=view;}}><MaintenanceReadNotice loading={state.loading} error={state.error} retry={state.refresh}/>{action.error?<Notice tone="danger">{action.error}</Notice>:null}
   {bookId||b?<MaintenancePendingRequests bookId={bookId??b?.id}/>:null}
   {b?<><H2>{maintenanceBikeLabel(b)}</H2><Small>Only you · {b.year?`${b.year} `:''}{b.make} {b.model}</Small>
    {b.archivedAt?<Notice title="Removed bike">Your history is kept here and open tasks are paused. You can read or delete these records.</Notice>:null}
@@ -72,7 +123,12 @@ function MaintenanceBookView({route,navigation}:RootScreen<'BikeMaintenanceBook'
    <Button label="Export service history" kind="secondary" icon="share-outline" onPress={()=>navigation.navigate('BikeMaintenanceExport',{bookId:b.id})}/>
    <Button label="Recorded costs" kind="secondary" icon="calculator-outline" onPress={()=>navigation.navigate('MaintenanceCosts',{bookId:b.id})}/>
    <H2>Tasks</H2>{!state.data.tasks.items.length?<Small>No tasks recorded. Choose a date, kilometres, or both when you add one.</Small>:null}
-   {state.data.tasks.items.filter(t=>!t.completedAt).map(t=>{const due=maintenanceDueState(t,b,today);const words={due:'Due',paused:'Paused',reading_needed:'Reading needed',upcoming:'Upcoming',completed:'Completed'}[due.state];return <Card key={t.id}><Label>{t.title}</Label><Body>{words}{t.dueOn?` · ${formatAuDate(t.dueOn)}`:''}{t.dueKm!==null?` · ${t.dueKm.toLocaleString('en-AU')} km`:''}</Body>{due.daysRemaining!==null?<Small>{due.daysRemaining<0?`${-due.daysRemaining} days overdue`:due.daysRemaining===0?'Due today':`${due.daysRemaining} days remaining`}</Small>:null}{due.kmRemaining!==null?<Small>{due.kmRemaining<0?`${-due.kmRemaining} km overdue`:due.kmRemaining===0?'At the due kilometres':`${due.kmRemaining} km remaining`}</Small>:null}{due.readingMissing?<Small>Add a current reading to check the kilometre threshold.</Small>:null}{canEdit?<><Button label="Record completed work" kind="secondary" onPress={()=>navigation.navigate('BikeMaintenanceEntry',{bookId:b.id,completeTaskId:t.id})}/><Button label="Edit task" kind="quiet" onPress={()=>navigation.navigate('BikeMaintenanceTask',{bookId:b.id,taskId:t.id})}/></>:null}<ConfirmButton label="Delete task" confirmLabel="Delete this task" disabled={action.busy} onConfirm={()=>void remove(()=>maintenance.api().removeTask(t.id,t.revision))}/></Card>;})}
+   {state.data.tasks.items.filter(t=>!t.completedAt).map(t=>{const due=maintenanceDueState(t,b,today);const words={due:'Due',paused:'Paused',reading_needed:'Reading needed',upcoming:'Upcoming',completed:'Completed'}[due.state];const card=<Card key={t.id}><Label>{t.title}</Label><Body>{words}{t.dueOn?` · ${formatAuDate(t.dueOn)}`:''}{t.dueKm!==null?` · ${t.dueKm.toLocaleString('en-AU')} km`:''}</Body>{due.daysRemaining!==null?<Small>{due.daysRemaining<0?`${-due.daysRemaining} days overdue`:due.daysRemaining===0?'Due today':`${due.daysRemaining} days remaining`}</Small>:null}{due.kmRemaining!==null?<Small>{due.kmRemaining<0?`${-due.kmRemaining} km overdue`:due.kmRemaining===0?'At the due kilometres':`${due.kmRemaining} km remaining`}</Small>:null}{due.readingMissing?<><Small>Add a current reading to check the kilometre threshold.</Small>
+    {canEdit&&(readingTaskId===t.id
+     ?<TaskReadingForm book={b} today={today} onSaved={updated=>finishReading(updated,t.id)} onCancel={()=>setReadingTaskId(null)}/>
+     :<Button label="Update reading" kind="secondary" onPress={()=>setReadingTaskId(t.id)}/>)}</>:null}{canEdit?<><Button label="Record completed work" kind="secondary" onPress={()=>navigation.navigate('BikeMaintenanceEntry',{bookId:b.id,completeTaskId:t.id})}/><Button label="Edit task" kind="quiet" onPress={()=>navigation.navigate('BikeMaintenanceTask',{bookId:b.id,taskId:t.id})}/></>:null}<ConfirmButton label="Delete task" confirmLabel="Delete this task" disabled={action.busy} onConfirm={()=>void remove(()=>maintenance.api().removeTask(t.id,t.revision))}/></Card>;
+    return savedReading?.taskId===t.id?<View key={t.id} onLayout={e=>revealTask(t.id,e.nativeEvent.layout.y)}>{card}</View>:card;
+   })}
    {state.data.tasks.items.some(t=>t.completedAt)?<><H2>Completed tasks</H2>{state.data.tasks.items.filter(t=>t.completedAt).map(t=><Card key={t.id}><Label>{t.title}</Label><Small>Completed {maintenanceCompletedDate(t.completedAt!)}</Small><ConfirmButton label="Delete completed task" confirmLabel="Delete this task" disabled={action.busy} onConfirm={()=>void remove(()=>maintenance.api().removeTask(t.id,t.revision))}/></Card>)}</>:null}
    {state.data.tasks.nextCursor?<Button label="Load more tasks" kind="secondary" busy={state.loading} onPress={()=>more('tasks')}/>:null}
    <H2>History</H2>{!state.data.entries.items.length?<Notice>No work recorded yet.</Notice>:null}

@@ -50,6 +50,12 @@ export const LENDING_HIDDEN_TITLE = 'Item no longer listed';
 export const LENDING_REMOVE_COPY = 'This removes your view and your condition notes. The other participant may keep their own record.';
 export const LENDING_CONSENT = 'Both of you can keep a loan record. Removing your history clears your view and notes, not the other person’s record. Deleting your account removes your account identity from that record.';
 export const defaultLendingDue = (now: string) => addDays(melbourneDate(now), 7);
+
+export function lendingDueProblem(dueOn: string | null, today: string): string | null {
+  if (!dueOn || !isRealIsoDate(dueOn)) return 'Enter a real date in DD/MM/YYYY format.';
+  if (dueOn < today) return 'Choose today or a later date.';
+  return null;
+}
 export const activeCustody = (l: Pick<LendingStoredLoan, 'state'>) => ['reserved','out','return_claimed'].includes(l.state);
 export const terminalLoan = (l: Pick<LendingStoredLoan, 'state'>) => ['withdrawn','declined','cancelled','returned'].includes(l.state);
 export const uncollectedLoan = (l: Pick<LendingStoredLoan, 'state'>) => ['requested','reserved','date_requested','date_held'].includes(l.state);
@@ -127,7 +133,7 @@ export function loanRequestProblem(c: LendingContext, i: LendingItem, raw: unkno
   if(i.ownerId===c.me.id) return 'You cannot borrow your own item.';
   if(!lendingKeys(raw,['dueOn','expectedItemRevision']) || !object(raw)) return 'Check the borrowing request.';
   if(raw.expectedItemRevision!==i.revision) return LENDING_CHANGED;
-  if(typeof raw.dueOn!=='string' || !isRealIsoDate(raw.dueOn) || raw.dueOn<c.today) return 'Choose today or a future real date.';
+  if(typeof raw.dueOn!=='string' || lendingDueProblem(raw.dueOn,c.today)) return 'Choose today or a future real date.';
   if(loans.some(l=>l.itemId===i.id && activeCustody(l))) return LENDING_ACTIVE;
   if(dateHoldConflict(i.id,{pickupOn:c.today,dueOn:raw.dueOn},loans)) return LENDING_DATE_OVERLAP;
   if(loans.some(l=>l.itemId===i.id && l.borrowerId===c.me!.id && l.state==='requested')) return 'You already have an open request for this item.';

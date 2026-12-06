@@ -25,6 +25,7 @@ function find(tree:any,type:string,label?:string):Tree|undefined{if(!tree||typeo
   for(const child of [tree.props?.children??[]].flat(8)){const found=find(child,type,label);if(found)return found;}return undefined;}
 function loan(patch:Partial<LendingLoanView>):LendingLoanView{return {id:'loan',itemId:'item',revision:4,state:'reserved',dueOn:'2026-12-10',role:'borrower',visibility:'participant',itemTitle:'Torque kit',counterparty:{id:'owner',name:'Owner'},terms:null,acceptedCondition:'Existing marks',returnCondition:'',receiptCondition:'',acknowledgedAt:null,handedOverAt:null,returnClaimedAt:null,returnedAt:null,endedAt:null,endedReason:null,createdAt:'2026-12-03T00:00:00Z',updatedAt:'2026-12-03T00:00:00Z',timing:'current',actions:['acknowledge','cancel'],...patch};}
 function loanHarness(){const h=host();const writes:any[]=[];const opens:any[]=[];let list:LendingLoanView[]=[];const module=load('lending',h.hooks,{
+  'react-native':{View:'View'},
   '../data/clubContext':{useClub:()=>({me:{id:'borrower',approval:'approved',status:'full'},today:'2026-12-03'})},
   '../theme':{colors,space:{xs:4}},
   '../data/lending/LendingProvider':{useLendingSubmission:()=>({phase:'idle'})},'../data/reviewMode':{},

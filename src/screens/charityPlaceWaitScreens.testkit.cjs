@@ -85,9 +85,11 @@ function stub(name, exports) {
 
 const rendered = new Map();
 const artificialFocus = [];
+const CardTitle = React.createContext(null);
 const edge = kind => function Boundary(props) {
   const id = React.useId();
-  React.useLayoutEffect(() => { rendered.set(id, { ...props, kind }); return () => rendered.delete(id); });
+  const cardTitle = React.useContext(CardTitle);
+  React.useLayoutEffect(() => { rendered.set(id, { ...props, kind, cardTitle }); return () => rendered.delete(id); });
   return kind === 'Notice' && React.isValidElement(props.children) ? props.children : null;
 };
 const wrap = ({ children }) => children;
@@ -106,7 +108,7 @@ function ScreenBoundary({ children, onRefresh }) {
   layout.push([width, height]);
   return children;
 }
-const ui = { Screen: ScreenBoundary, Stack: wrap, Row: wrap, Card: wrap, Notice: edge('Notice'),
+const ui = { Screen: ScreenBoundary, Stack: wrap, Row: wrap, Card: ({ children }) => el(CardTitle.Provider, { value: React.Children.toArray(children)[0]?.props?.children }, children), Notice: edge('Notice'),
   ...Object.fromEntries(['Avatar', 'Ionicons', 'IconBadge', 'Chip', 'SectionTitle', 'Label', 'ListRow', 'H2', 'Body', 'Small', 'Button', 'Field', 'Choices', 'Toggle', 'ConfirmButton'].map(k => [k, edge(k)])) };
 const appListeners = { change: new Set() };
 const AppState = { currentState: 'active', addEventListener: (name, fn) => {
@@ -432,6 +434,43 @@ async function guestScenario() {
   assert.match(text(), /On the waiting list · no bike places booked/);
   assert.doesNotMatch(text(), /Booking confirmed|First-event checklist|Check ride declaration|Meet before the ride|ride buddy|Your bike/);
   assert.equal(rows('HostPhoto').length, 0);
+}
+async function guestRefreshScenario() {
+  await enterGuest();
+  await press('Review waiting-list request');
+  await chooseConsent();
+  await press('Join the waiting list');
+  const now = Date.now;
+  let time = now();
+  Date.now = () => time;
+  try {
+    const { melbourneDateShown, melbourneTime } = req('../domain/rides');
+    const stamp = () => {
+      const iso = new Date(time).toISOString();
+      return 'Last checked ' + melbourneDateShown(iso) + ' at ' + melbourneTime(iso) + ' Melbourne time';
+    };
+    render(GuestEventPassScreen); await tick();
+    const first = stamp();
+    assert.equal(get('Button', 'Refresh pass')?.accessibilityLabel, 'Refresh pass');
+    const waitingTitle = 'On the waiting list · no bike places booked';
+    assert.equal(get('Button', 'Refresh pass')?.cardTitle, waitingTitle);
+    assert.ok(rows('Small').some(row => row.cardTitle === waitingTitle && stringify(row.children) === first));
+    assert.equal(rows('Button').filter(row => row.label === 'Refresh pass').length, 1);
+    time += 120000;
+    v2Failed = true;
+    await press('Refresh pass');
+    assert.match(text(), /Couldn’t check waiting-list details/);
+    assert.ok(text().includes(first));
+    assert.doesNotMatch(text(), /On the waiting list|Withdraw waiting-list request|Pass reference/);
+    v2Failed = false;
+    await press('Try again');
+    assert.ok(text().includes(stamp()));
+    assert.equal(get('Button', 'Refresh pass')?.cardTitle, waitingTitle);
+    revoked = true;
+    await press('Refresh pass');
+    assert.match(text(), /No active pass on this device/);
+    assert.doesNotMatch(text(), /Last checked|On the waiting list|Withdraw waiting-list request|Pass reference/);
+  } finally { Date.now = now; }
 }
 async function staleOccurrenceScenario() {
   await enterGuest();
@@ -919,7 +958,7 @@ const scenarios = { 'member-fits-save': () => memberFitsScenario(false, false), 
   'member-fits': () => memberFitsScenario(false), 'member-helper-fits': () => memberFitsScenario(true),
   'ordinary-corrected': ordinaryCorrectedScenario, 'ordinary-refused-remount': () => ordinaryCorrectedScenario(true), 'helper-poll': helperPollScenario, 'member-fits-blur': memberFitsBlurScenario, member: memberScenario, 'member-helper': memberHelperScenario, 'member-reconcile': memberReconcileScenario,
   'member-booking-proof': memberBookingProofScenario, 'member-confirmed-absence': memberConfirmedAbsenceScenario,
-  guest: guestScenario, helper: helperScenario,
+  guest: guestScenario, 'guest-refresh': guestRefreshScenario, helper: helperScenario,
   'stale-occurrence': staleOccurrenceScenario,
   recovery: recoveryScenario, terminal: terminalScenario, manager: managerScenario, 'manager-current-capacity': managerCurrentCapacityScenario,
   ordinary: ordinaryScenario, 'ordinary-remount': ordinaryRemountScenario, 'ordinary-accepted-lost': ordinaryAcceptedLostScenario,

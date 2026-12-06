@@ -35,6 +35,7 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
   const [state, setState] = useState<GuestPassState | null>(null);
   const [waitView, setWaitView] = useState<GuestWaitView | null>(null);
   const [waitError, setWaitError] = useState('');
+  const [lastWaitCheck, setLastWaitCheck] = useState<string | null>(null);
   const [waitMessage, setWaitMessage] = useState('');
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [pillion, setPillion] = useState(false);
@@ -59,7 +60,7 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
   const formScope = useRef('');
   const clear = useCallback((reason: 'refresh' | 'invalidate') => {
     setState(null); setWaitView(null); setWaitError('');
-    if (reason === 'invalidate') { discardPreparation(); setUpgradeOpen(false); setWaitMessage(''); }
+    if (reason === 'invalidate') { setLastWaitCheck(null); discardPreparation(); setUpgradeOpen(false); setWaitMessage(''); }
     setLoaded(false); setError(''); setViewVersion(version => version + 1);
   }, [discardPreparation]);
   // The visibility controller calls the latest refresh, so its stable callbacks also cover source commits.
@@ -79,6 +80,11 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
       setRetry(!!pending.current);
       setState({ ...next, meetups: next.meetups.filter(meetup => Date.parse(meetup.departsAt) > Date.now()) }); setLoaded(true);
   }, []);
+  const installChecked = useCallback((view: GuestWaitView) => {
+    setLastWaitCheck(view.wait?.state === 'waiting' ? new Date(Date.now()).toISOString() : null);
+    setWaitView(view);
+    install(view.kind === 'booking' ? view.pass : null);
+  }, [install]);
   const refresh = useCallback(async () => {
     if (writing.current || !session.current()) return;
     session.revalidate();
@@ -94,21 +100,22 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
           pass.event.placesLeft === null || 1 + Number(pillion) <= pass.event.placesLeft) discardPreparation();
       }
       if (next.status === 'ready') {
-        setWaitView(next.view);
-        if (next.view.kind === 'booking') install(next.view.pass);
-        else install(null);
+        installChecked(next.view);
       } else if (next.status === 'failed') {
         // A fresh legacy booking read independently preserves the existing booking path.
         const booking = await api.state(rideId);
         if (!current()) return;
         if (booking) install(booking);
         else setLoaded(true);
-        setWaitError('Couldn’t check waiting-list details. Refresh your pass to try again.');
-      } else install(null);
+        setWaitError('Couldn’t check waiting-list details. Check your connection and try again.');
+      } else {
+        setLastWaitCheck(null);
+        install(null);
+      }
     } catch {
-      if (current()) { discardPreparation(); setLoaded(true); setError('Couldn’t check your pass. Check your connection and retry before travelling.'); }
+      if (current()) { discardPreparation(); setLoaded(true); setWaitError('Couldn’t check your pass. Check your connection and retry before travelling.'); }
     }
-  }, [api, discardPreparation, install, pillion, rideId, session]);
+  }, [api, discardPreparation, install, installChecked, pillion, rideId, session]);
   useLayoutEffect(() => { session.setRefresh(refresh); }, [refresh, session]);
   useLayoutEffect(() => {
     pending.current = null; formScope.current = '';
@@ -168,8 +175,7 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
       const result = await send();
       if (!viewCurrent()) return;
       if (result.status === 'checked') {
-        const next = result.current;
-        setWaitView(next); install(next.kind === 'booking' ? next.pass : null); setWaitError('');
+        installChecked(result.current); setWaitError('');
         if (result.storageWarning) setWaitMessage(result.storageWarning);
       } else if (result.status === 'receiptOnly') {
         setWaitMessage(waitReceiptMessage(result.outcome));
@@ -191,10 +197,19 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
   const wait = waitView?.wait;
   const terminalWaitingPass = waitView?.kind === 'waitingPass' && (wait?.state === 'withdrawn' || wait?.state === 'closed');
   const booked = state?.booking.status === 'reserved';
+  const checkedTime = lastWaitCheck ? <Small>{'Last checked ' + melbourneDateShown(lastWaitCheck) + ' at ' +
+    melbourneTime(lastWaitCheck) + ' Melbourne time'}</Small> : null;
+  const refreshLabel = waitError ? 'Try again' : 'Refresh pass';
+  const refreshButton = <Button label={refreshLabel} accessibilityLabel={refreshLabel} icon="refresh" kind="secondary"
+    disabled={busy || !loaded} onPress={refresh} />;
   return <Screen onRefresh={busy ? undefined : refresh}>
     {!loaded ? <Body>Checking your event pass…</Body> : null}
     {error ? <Notice tone="warn">{error}</Notice> : null}
-    <WaitMessage message={waitError} />
+    {waitError ? <>
+      <WaitMessage message={waitError} />
+      {checkedTime}
+      {refreshButton}
+    </> : null}
     <WaitMessage message={waitMessage} />
     <CheckPreviousWaitAction entries={entries} busy={busy} retry={handle => {
       void waitAction(() => api.retryPending(rideId, handle, viewCurrent));
@@ -206,6 +221,8 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
         'On the waiting list · no bike places booked'}</H2>
       <Small>{bikePlaceText(wait.places)}{wait.job ? ' · Helping with ' + wait.job : ''}</Small>
       <Small>Check this pass for an update. We won’t send an automatic email or text.</Small>
+      {checkedTime}
+      {refreshButton}
       <ConfirmCharityWait label="Withdraw waiting-list request" confirmLabel="Yes, withdraw request"
         description={waitView?.kind === 'booking' && booked ? 'Your helper job stays booked.' : 'Your request for these places will be removed.'}
         disabled={busy || entries.length > 0} confirm={() => waitAction(() => api.withdrawWait(rideId, wait.selection, viewCurrent))} />
@@ -297,7 +314,7 @@ function GuestPass({ route, navigation }: RootScreen<'GuestEventPass'>) {
         onConfirm={() => change(() => api.join(rideId, state.meetup!.id, false, '', 0))} /> : null}
       <Small>Pass expires {melbourneDateShown(state.expiresAt)} at {melbourneTime(state.expiresAt)}. Booking reference: {state.reference}</Small>
     </React.Fragment> : null}
-    <Button label="Refresh pass" icon="refresh" kind="secondary" disabled={busy} onPress={refresh} />
+    {wait?.state !== 'waiting' && !waitError ? refreshButton : null}
     <Button label="Email the club" icon="mail-outline" kind="quiet" onPress={() => openLink('mailto:' + PUBLIC_CLUB_EMAIL).catch(() => setError('Email ' + PUBLIC_CLUB_EMAIL + ' from your mail app.'))} />
     <ConfirmButton label="Forget pass on this device" confirmLabel="Forget this pass" disabled={busy || entries.length > 0}
       confirmNote={booked ? 'Your event booking stays on the list. This device will lose access to the pass.' :

@@ -123,20 +123,67 @@ export function RideChip({ category, labels }: { category: RideCategory; labels?
 export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
   const { me, data, today, isDemo, refresh } = useClub();
   const canOpenEquipment = useEquipmentEntry();
-  const [shown, setShown] = useState<RideCategory[] | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(true);
   const saved = useSavedFilters();
   if (!me) return null;
-  const categories = shown ?? saved.filters.rideColours ?? defaultCategories(me, data.chapters);
-  const note = colourNote(categories, defaultCategories(me, data.chapters));
+  const usual = defaultCategories(me, data.chapters);
+  const categories = saved.filters.rideColours ?? usual;
+  const note = colourNote(categories, usual);
+  const activeLabels = RIDE_CATEGORIES.filter(c => categories.includes(c)).map(c => RIDE_CATEGORY_LABEL[c]);
+  const colourSummary = activeLabels.length ? activeLabels.join(', ') : 'No colours selected';
   const months = upcomingByMonth(data.rides, categories, today);
-  const anyComing = upcomingByMonth(data.rides, RIDE_CATEGORIES, today).length > 0;
+  const filteredEmpty = months.length === 0 && upcomingByMonth(data.rides, RIDE_CATEGORIES, today).length > 0;
+  const canRestoreUsual = filteredEmpty && note !== null && upcomingByMonth(data.rides, usual, today).length > 0;
   const freshness = isDemo ? null : calendarFreshness(data.ridesSyncedAt ?? null, data.rides.length > 0, new Date().toISOString());
+  const saveColours = (rideColours: RideCategory[]) => saved.save({ rideColours });
   const toggle = (c: RideCategory) => {
-    const next = categories.includes(c) ? categories.filter((x) => x !== c) : [...categories, c];
-    setShown(next);
-    saved.save({ rideColours: next });
+    saveColours(categories.includes(c) ? categories.filter(current => current !== c) : [...categories, c]);
   };
+  const colourControls = (
+    <Stack>
+      <SectionTitle title="Show rides by colour" />
+      <View style={styles.filters} accessibilityLabel="Colour buttons">
+        {RIDE_CATEGORIES.map((c) => {
+          const on = categories.includes(c);
+          const col = rideColors[c];
+          return (
+            <Pressable
+              key={c}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              aria-checked={on}
+              accessibilityLabel={`${RIDE_CATEGORY_LABEL[c]} rides`}
+              onPress={() => toggle(c)}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.filter,
+                on ? { backgroundColor: col.bg, borderColor: col.bg } : (pressed || hovered) && { backgroundColor: colors.steel },
+              ]}
+            >
+              {on ? (
+                <Ionicons name="checkmark" size={14} color={col.fg} />
+              ) : (
+                <View style={[styles.swatch, { backgroundColor: col.bg }]} />
+              )}
+              <Text style={[styles.filterText, { color: on ? col.fg : colors.boneDim }]}>{RIDE_CATEGORY_LABEL[c]}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Small>{rideColourLegend()}</Small>
+      {note && !canRestoreUsual ? (
+        <Row style={{ gap: space.sm, alignItems: 'center' }}>
+          <Small style={{ flex: 1 }}>{COLOUR_NOTE_TEXT[note]}</Small>
+          <Button
+            label="Show my usual"
+            kind="quiet"
+            onPress={() => saveColours(usual)}
+          />
+        </Row>
+      ) : null}
+    </Stack>
+  );
 
   const routeCount = libraryFor(data, 'all').length;
 
@@ -145,10 +192,20 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
       {/* Jeff, 21 Nov 2026: the ride calendar first, then the colour filters under it, then the ride tools. */}
       {freshness?.stale ? <Notice tone="warn">{freshness.text}</Notice> : null}
 
+      <Disclosure title="Change ride colours" summary={colourSummary} open={filtersOpen} onToggle={() => setFiltersOpen(open => !open)}>
+        {colourControls}
+      </Disclosure>
+
       {months.length === 0 ? (
-        <Notice title="No rides coming up.">
-          {anyComing ? 'Turn on more colours just below to see other rides.' : 'New rides show up here once they’re on the club calendar or made in the app.'}
-        </Notice>
+        filteredEmpty ? (
+          <Stack gap={space.sm}>
+            <Notice title="No rides match these colours">Other colours have upcoming rides.</Notice>
+            <Button label={canRestoreUsual ? 'Show my usual rides' : 'Show all ride colours'} kind="secondary"
+              onPress={() => saveColours(canRestoreUsual ? usual : RIDE_CATEGORIES)} />
+          </Stack>
+        ) : (
+          <Notice title="No rides coming up.">New rides show up here once they’re on the club calendar or made in the app.</Notice>
+        )
       ) : null}
 
       {months.map((g) => (
@@ -182,52 +239,7 @@ export function RidesScreen({ navigation }: TabScreen<'Rides'>) {
         <PastParticipationDesks onOpen={rideId => navigation.navigate('ParticipationDesk', { rideId })} />
       </> : null}
 
-      {/* Which colours the calendar above shows */}
-      <SectionTitle title="Show rides by colour" />
-      <View style={styles.filters} accessibilityLabel="Colour buttons">
-        {RIDE_CATEGORIES.map((c) => {
-          const on = categories.includes(c);
-          const col = rideColors[c];
-          return (
-            <Pressable
-              key={c}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              aria-checked={on}
-              accessibilityLabel={`${RIDE_CATEGORY_LABEL[c]} rides`}
-              onPress={() => toggle(c)}
-              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-                styles.filter,
-                on ? { backgroundColor: col.bg, borderColor: col.bg } : (pressed || hovered) && { backgroundColor: colors.steel },
-              ]}
-            >
-              {on ? (
-                <Ionicons name="checkmark" size={14} color={col.fg} />
-              ) : (
-                <View style={[styles.swatch, { backgroundColor: col.bg }]} />
-              )}
-              <Text style={[styles.filterText, { color: on ? col.fg : colors.boneDim }]}>{RIDE_CATEGORY_LABEL[c]}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Small>{rideColourLegend()}</Small>
-      {note ? (
-        <Row style={{ gap: space.sm, alignItems: 'center' }}>
-          <Small style={{ flex: 1 }}>{COLOUR_NOTE_TEXT[note]}</Small>
-          <Button
-            label="Show my usual"
-            kind="quiet"
-            onPress={() => {
-              const usual = defaultCategories(me, data.chapters);
-              setShown(usual);
-              saved.save({ rideColours: usual });
-            }}
-          />
-        </Row>
-      ) : null}
-
+      {filtersOpen ? null : colourControls}
 
       {/* Family view: no route library or Rusty Bus for Family */}
       {me.approval === 'approved' && !isFamily(me) ? (

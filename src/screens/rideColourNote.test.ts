@@ -10,9 +10,9 @@ import { test } from 'node:test';
 const rides = fs.readFileSync(path.resolve(import.meta.dirname, 'rides.tsx'), 'utf8');
 
 test('the Rides colour line follows colourNote and keeps Show my usual', () => {
-  assert.match(rides, /const note = colourNote\(categories, defaultCategories\(me, data\.chapters\)\);/);
-  const start = rides.indexOf('{note ? (');
-  assert.ok(start > 0, 'the line shows whenever there is a note, hidden or extra');
+  assert.match(rides, /const note = colourNote\(categories, usual\);/);
+  const start = rides.indexOf('{note && !canRestoreUsual ? (');
+  assert.ok(start > 0, 'the full editor offers reset unless the empty state already restores usual rides');
   const block = rides.slice(start, rides.indexOf(') : null}', start));
   assert.match(block, /<Small style=\{\{ flex: 1 \}\}>\{COLOUR_NOTE_TEXT\[note\]\}<\/Small>/, 'the sentence is the one for this note');
   assert.match(block, /label="Show my usual"/, 'the button shows for either note');
