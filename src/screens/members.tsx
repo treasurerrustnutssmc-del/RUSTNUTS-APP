@@ -310,6 +310,7 @@ export function MembersScreen({ navigation }: TabScreen<'Members'>) {
     });
   }, [me, data, query, chapterId]);
 
+  const chapterName = data.chapters.find(chapter => chapter.id === chapterId)?.name;
   const groups = data.chapters
     .filter((c) => chapterId === 'all' || c.id === chapterId)
     .map((c) => ({ chapter: c, members: sortMembers(list.filter((m) => m.chapterId === c.id)) }))
@@ -341,7 +342,14 @@ export function MembersScreen({ navigation }: TabScreen<'Members'>) {
         />
       </Card>
       {groups.length === 0 ? (
-        <Notice title="Nobody matches">Try a road name, a real name or a bike, like “Softail”.</Notice>
+        <Stack gap={space.sm}>
+          <Notice title={chapterName ? `Nobody matches in ${chapterName}` : 'Nobody matches'}>
+            Try a road name, a real name or a bike.
+          </Notice>
+          {chapterId !== 'all' ? <Button label="Search all chapters" kind="secondary"
+            onPress={() => setChapterId('all')} /> : null}
+          {query.length > 0 ? <Button label="Clear search" kind="quiet" onPress={() => setQuery('')} /> : null}
+        </Stack>
       ) : null}
       {groups.map((g) => (
         <Stack key={g.chapter.id} gap={space.sm}>

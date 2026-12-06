@@ -1,11 +1,4 @@
-// Ride comms bubbles (Jeff, 22 Nov 2026): while a ride's comms are on, a round bubble floats on the
-// right edge of every screen, one per ride, with how many are connected and its own Emergency
-// button that buzzes only the riders on that ride. Tap the bubble for its comms; drag it up or down.
-// The rules for which bubbles show are commsBubbles (src/domain/commsBubbles.ts).
-// Spec: docs/superpowers/specs/2026-11-23-ride-comms-bubbles-design.md.
-//
-// DESIGN.md's Flat Clubhouse Rule says nothing floats: this is the one thing that does, because Jeff
-// asked for it. It still has no shadow; a ring on steel stands it off the screen.
+// Everyday screens reserve a compact bar for ride comms. Ride screens keep the movable controls.
 
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -44,15 +37,9 @@ function useScreen(navigation: NavigationContainerRefWithCurrent<RootParams>) {
   const read = useCallback(() => {
     const route = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
     return {
-      reserveControls: route?.name === 'RideDetail' || route?.name === 'RideInTogether' || route?.name === 'HomeSafe' ||
-        route?.name === 'AddToGallery' || route?.name === 'InformalPlans' ||
-        route?.name === 'InformalPlan' || route?.name === 'InformalPlanEdit' || route?.name === 'MyPlans' ||
-        route?.name === 'BikeMaintenance' || route?.name === 'BikeMaintenanceBook' ||
-        route?.name === 'BikeMaintenanceEntry' || route?.name === 'BikeMaintenanceTask' ||
-        route?.name === 'BikeMaintenanceOdometer' || route?.name === 'LendingLibrary' ||
-        route?.name === 'MyLoans' || route?.name === 'LendingItem' || route?.name === 'LostProperty' ||
-        route?.name === 'LendingLoan' || route?.name === 'EditLendingItem' || route?.name === 'ChatMute' ||
-        route?.name === 'Availability' || route?.name === 'RideJobs' || route?.name === 'MyRideJobs' || route?.name === 'AfterRide' || route?.name === 'BikeMaintenanceExport' || route?.name === 'MaintenanceCosts' || route?.name === 'HistoryYearReport' || route?.name === 'QuietChatHours' || route?.name === 'RidePreparation' || route?.name === 'RideDaySheet' || route?.name === 'Photos' || route?.name === 'RideWall',
+      reserveControls: route?.name === 'RideDetail' || route?.name === 'RideInTogether',
+      docked: route?.name !== 'LiveRide' && route?.name !== 'RideDetail' && route?.name !== 'RideInTogether',
+      routeKey: route?.key,
       ready: !!route,
       rideId: route?.name === 'LiveRide' ? ((route.params as { rideId?: string } | undefined)?.rideId ?? null) : null,
       clearScreen: route?.name === 'MediaViewer' || route?.name === 'AlbumSlideshow' || route?.name === 'AlbumExport' || route?.name === 'RideIncidents' ||
@@ -82,11 +69,21 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
   const [now, setNow] = useState(() => new Date().toISOString());
   const [sharing, setSharing] = useState<{ rideId: string; meId: string } | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [sos, setSos] = useState<Record<string, Sos>>({});
   const [armed, setArmed] = useState<{ rideId: string; at: number } | null>(null);
   const [sosError, setSosError] = useState<string | null>(null);
   const [calm, setCalm] = useState(false);
+
+  const visit = JSON.stringify([screen.routeKey, me?.id]);
+  const [previousVisit, setPreviousVisit] = useState(visit);
+  if (visit !== previousVisit) {
+    setPreviousVisit(visit);
+    setExpanded(false);
+    setOpen(null);
+    setArmed(null);
+  }
 
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -203,8 +200,9 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
 
   const openRide = open ? bubbles.find((b) => b.ride.id === open) ?? null : null;
 
-  const fireSos = async (b: Bubble) => {
+  const fireSos = async (b: Bubble, confirmedAt: number) => {
     const id = b.ride.id;
+    if (armed?.rideId !== id || !sosArmed(armed.at, confirmedAt)) return;
     if (sos[id] && sos[id].state !== 'refused') return; // one press, one emergency
     setArmed(null);
     setSosError(null);
@@ -234,49 +232,97 @@ export function CommsBubbles({ navigation }: { navigation: NavigationContainerRe
     });
   };
 
+  const emergencyControl = (b: Bubble) => (
+    <SosButton
+      bubble={b}
+      sos={sos[b.ride.id] ?? null}
+      armed={armed?.rideId === b.ride.id}
+      onArm={() => {
+        if (!screen.docked) setOpen(null); // Leave the floating confirmation room on ride screens.
+        setArmed({ rideId: b.ride.id, at: Date.now() });
+      }}
+      onFire={confirmedAt => void fireSos(b, confirmedAt)}
+      onOpen={() => setOpen(b.ride.id)}
+    />
+  );
+
   const bubbleRows = (
     <View pointerEvents="box-none" style={{ gap: GAP }}>
       {bubbles.map((b) => (
         <Animated.View key={b.ride.id} style={[styles.row, { transform: [{ scale: pop }] }]} pointerEvents="box-none">
-          <SosButton
-            bubble={b}
-            sos={sos[b.ride.id] ?? null}
-            armed={armed?.rideId === b.ride.id}
-            onArm={() => {
-              setOpen(null); // the armed pill needs the room
-              setArmed({ rideId: b.ride.id, at: Date.now() });
-            }}
-            onFire={() => void fireSos(b)}
-            onOpen={() => setOpen(b.ride.id)}
-          />
+          {emergencyControl(b)}
           <BubbleButton bubble={b} open={open === b.ride.id} onPress={() => setOpen((o) => (o === b.ride.id ? null : b.ride.id))} />
         </Animated.View>
       ))}
     </View>
   );
 
+  const panel = openRide ? (
+    <Panel
+      top={screen.docked ? undefined : top - space.lg}
+      emergency={screen.docked && (!sos[openRide.ride.id] || sos[openRide.ride.id].state === 'refused')
+        ? emergencyControl(openRide) : undefined}
+      bubble={openRide}
+      sos={sos[openRide.ride.id] ?? null}
+      sosError={sosError}
+      onClose={() => { setArmed(null); setOpen(null); }}
+      onHide={() => {
+        setArmed(null);
+        setHidden((h) => [...h, openRide.ride.id]);
+        setOpen(null);
+      }}
+      onOpenRide={() => {
+        setArmed(null);
+        setOpen(null);
+        setExpanded(false);
+        navigation.navigate('LiveRide', { rideId: openRide.ride.id });
+      }}
+      onCancelSos={(alertId) => void cancelSos(openRide.ride.id, alertId)}
+      onConnect={() => setHidden((h) => h.filter((id) => id !== openRide.ride.id))}
+    />
+  ) : null;
+
+  if (screen.docked) {
+    const pendingSos = bubbles.some(b => !!sos[b.ride.id]);
+    const label = pendingSos ? 'Ride emergency status' : 'Ride comms & emergency';
+    return (
+      <View style={[styles.dock, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} aria-expanded={expanded}
+          accessibilityLabel={`${label}, ${bubbles.length} active ${bubbles.length === 1 ? 'ride' : 'rides'}`}
+          onPress={() => {
+            setOpen(null);
+            setArmed(null);
+            setExpanded(!expanded);
+          }}
+          style={({ pressed }) => [styles.dockToggle, pressed && { backgroundColor: colors.steelHi }]}>
+          <Ionicons name={pendingSos ? 'warning' : 'headset'} size={20} color={pendingSos ? colors.danger : colors.bone} />
+          <Text style={styles.dockLabel}>{label}</Text>
+          <Text style={type.small}>{bubbles.length}</Text>
+          <Ionicons name={expanded ? 'chevron-down' : 'chevron-up'} size={18} color={colors.boneDim} />
+        </Pressable>
+        {expanded ? (
+          <ScrollView style={{ maxHeight: Math.floor(height / 3) }} keyboardShouldPersistTaps="handled">
+            {panel ?? bubbles.map(b => (
+              <View key={b.ride.id} style={styles.dockRow}>
+                <Pressable accessibilityRole="button"
+                  accessibilityLabel={`Ride comms, ${b.ride.title}, ${b.onAir ? 'on air, ' : ''}${b.connected} connected`}
+                  onPress={() => { setArmed(null); setOpen(b.ride.id); }} style={styles.dockRide}>
+                  <Text style={type.name}>{b.ride.title}</Text>
+                  <Small>{b.onAir ? 'On air · ' : ''}{b.connected} connected</Small>
+                </Pressable>
+                {emergencyControl(b)}
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
+    );
+  }
+
   const overlay = (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={e => setOverlayHeight(e.nativeEvent.layout.height)}>
       {/* Near the top, beside the bubbles, so it has the height it needs wherever they've been dragged. */}
-      {openRide ? (
-        <Panel
-          top={top - space.lg}
-          bubble={openRide}
-          sos={sos[openRide.ride.id] ?? null}
-          sosError={sosError}
-          onClose={() => setOpen(null)}
-          onHide={() => {
-            setHidden((h) => [...h, openRide.ride.id]);
-            setOpen(null);
-          }}
-          onOpenRide={() => {
-            setOpen(null);
-            navigation.navigate('LiveRide', { rideId: openRide.ride.id });
-          }}
-          onCancelSos={(alertId) => void cancelSos(openRide.ride.id, alertId)}
-          onConnect={() => setHidden((h) => h.filter((id) => id !== openRide.ride.id))}
-        />
-      ) : null}
+      {panel}
       <Animated.View
         pointerEvents="box-none"
         style={[styles.stack, { top: defaultY, right: space.sm + insets.right, transform: [{ translateY: scrollHeight !== null ? 0 : drag }] }]}
@@ -323,7 +369,7 @@ function BubbleButton({ bubble, open, onPress }: { bubble: Bubble; open: boolean
 }
 
 function SosButton({ bubble, sos, armed, onArm, onFire, onOpen }: {
-  bubble: Bubble; sos: Sos | null; armed: boolean; onArm: () => void; onFire: () => void; onOpen: () => void;
+  bubble: Bubble; sos: Sos | null; armed: boolean; onArm: () => void; onFire: (confirmedAt: number) => void; onOpen: () => void;
 }) {
   const title = bubble.ride.title;
   if (sos?.state === 'sending') {
@@ -351,7 +397,7 @@ function SosButton({ bubble, sos, armed, onArm, onFire, onOpen }: {
   if (armed) {
     return (
       <Pressable
-        onPress={onFire}
+        onPress={() => onFire(Date.now())}
         accessibilityRole="button"
         accessibilityLabel={`Send emergency to everyone on ${title}`}
         style={({ pressed }) => [styles.sosPill, styles.sosSent, pressed ? { opacity: 0.85 } : null]}
@@ -374,8 +420,9 @@ function SosButton({ bubble, sos, armed, onArm, onFire, onOpen }: {
   );
 }
 
-function Panel({ top, bubble, sos, sosError, onClose, onHide, onOpenRide, onCancelSos, onConnect }: {
-  top: number;
+function Panel({ top, emergency, bubble, sos, sosError, onClose, onHide, onOpenRide, onCancelSos, onConnect }: {
+  top?: number;
+  emergency?: React.ReactNode;
   bubble: Bubble; sos: Sos | null; sosError: string | null; onClose: () => void; onHide: () => void; onOpenRide: () => void;
   onCancelSos: (alertId: string) => void;
   /** Joining from the bubble brings it back for good if it was hidden. */
@@ -391,7 +438,7 @@ function Panel({ top, bubble, sos, sosError, onClose, onHide, onOpenRide, onCanc
   const status = onAir ? voiceStatus(voice.state, connected, voice.muted) : `${connected} connected`;
   const canCall = voice.mode === 'live' || voice.mode === 'demo';
   return (
-    <View style={[styles.panel, { top, width: Math.max(200, Math.min(300, width - BUBBLE - 190)) }]}>
+    <View style={[styles.panel, top !== undefined && { position: 'absolute', left: space.lg, top, width: Math.max(200, Math.min(300, width - BUBBLE - 190)) }]}>
       <View style={styles.panelHead}>
         <View style={{ flex: 1 }}>
           <Text style={type.name} numberOfLines={2} accessibilityRole="header">{ride.title}</Text>
@@ -402,6 +449,7 @@ function Panel({ top, bubble, sos, sosError, onClose, onHide, onOpenRide, onCanc
           <Ionicons name="close" size={22} color={colors.boneMute} />
         </Pressable>
       </View>
+      {emergency ? <View style={{ alignItems: 'flex-start' }}>{emergency}</View> : null}
       {sos?.state === 'sent' ? (
         <View style={styles.sosNote}>
           <Text style={styles.sosNoteTitle}>Emergency sent</Text>
@@ -528,9 +576,12 @@ const styles = StyleSheet.create({
   },
   sosSent: { backgroundColor: colors.danger },
   sosSentText: { fontFamily: fonts.stencil, fontSize: 14, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.ink },
+  dock: { backgroundColor: colors.ink2, borderTopWidth: 1, borderTopColor: colors.lineStrong },
+  dockToggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg },
+  dockLabel: { ...type.name, flex: 1 },
+  dockRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, borderTopWidth: 1, borderTopColor: colors.line },
+  dockRide: { flex: 1, minHeight: 48, justifyContent: 'center', paddingVertical: space.sm },
   panel: {
-    position: 'absolute',
-    left: space.lg,
     backgroundColor: colors.ink2,
     borderWidth: 1,
     borderColor: colors.lineStrong,

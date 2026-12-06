@@ -60,6 +60,8 @@ export function FamilyHomeScreen({ navigation }: TabScreen<'Home'>) {
           You’re in as family. You can see when the club’s riding and where it meets, show your card at club events, and
           keep your own details up to date.
         </Body>
+        <Button label="Show my card" accessibilityLabel="Show my card" kind="secondary" icon="card-outline"
+          onPress={() => navigation.navigate('MembershipCard')} />
       </Card>
 
 
