@@ -34,6 +34,7 @@ const add = evaluate(rootPath('screens/addToGallery.tsx'), { ...shared,
   './galleryDuplicateReview': { useGalleryDuplicateReview: () => ({ canPublish: () => true, checking: false, reviewed: true, status: 'ready', report: null, keepAll() {} }) },
   '../ui/galleryDuplicateNotice': { GalleryDuplicateNotice: () => null } });
 const photos = evaluate(rootPath('screens/photos.tsx'), { ...shared,
+  '../data/galleryYears': {}, '../data/social/SocialProvider': {}, '../ui/useArchiveSession': {}, '../ui/GalleryResultCount': { GalleryResultCount: edge('Count') },
   'expo-image': { Image: edge('Image') }, 'expo-video': {}, '@react-navigation/elements': { useHeaderHeight: () => 50 }, 'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0, top: 0 }) },
   '../domain/afterRide': {}, '../domain/rideLabels': {}, '../domain/profile': { displayName: x => x.id }, '../data/saveMedia': {}, '../data/sitePhotos': { useSitePhotos: () => ({ crew: [] }) },
   '../ui/ChatBits': { useMediaSource: p => p, asImage: p => p, MediaTile: edge('Tile') }, '../ui/ZoomablePhoto': { ZoomablePhoto: pass },

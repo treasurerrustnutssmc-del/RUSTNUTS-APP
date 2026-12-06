@@ -129,7 +129,7 @@ function fixture({ wall = false, os = 'web', pages = true, missing = [], initial
     '../ui/primitives': ui };
   let screen;
   if (wall) {
-    Object.assign(deps, { 'expo-image': {}, 'expo-video': {}, '@react-navigation/elements': {useHeaderHeight: () => 48},
+    Object.assign(deps, { '../data/galleryYears': {}, '../data/social/SocialProvider': {}, '../ui/useArchiveSession': {}, '../ui/GalleryResultCount': {}, 'expo-image': {}, 'expo-video': {}, '@react-navigation/elements': {useHeaderHeight: () => 48},
       'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 0, bottom: 0})}, '../data/saveMedia': {}, '../data/sitePhotos': {},
       '../ui/ChatBits': {MediaTile: edge('Tile')}, '../ui/ZoomablePhoto': {}, '../ui/GallerySearchForm': {}, './sitePhotos': {},
       '../ui/SaveItemButton': {}, '../ui/useSavedContent': {}, '../ui/useGalleryCurrentMedia': {} });

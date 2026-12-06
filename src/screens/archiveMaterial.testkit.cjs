@@ -344,6 +344,7 @@ async function fixture(options = {}) {
     }, [uri]);
     return el(imageBoundary, props);
   };
+  Object.assign(deps, { '../data/galleryYears': {}, '../ui/useArchiveSession': {}, '../ui/GalleryResultCount': {} });
   const screens = { ...evaluate('src/screens/history.tsx', deps), ...evaluate('src/screens/photos.tsx', deps) };
   if (fs.existsSync('src/ui/useArchiveSession.ts')) {
     deps['../ui/useArchiveSession'] = deps['./useArchiveSession'] = evaluate('src/ui/useArchiveSession.ts', deps);

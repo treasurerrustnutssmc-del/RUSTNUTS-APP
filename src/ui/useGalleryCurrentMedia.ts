@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { useClub } from '../data/ClubStore';
 import { useChat } from '../data/chat/ChatProvider';
 import type { FeedItem } from '../data/chat/chatContext';
+import type { BookmarkMediaRef } from '../domain/memberBookmarks';
 import type { GalleryGuard } from '../domain/gallerySubmission';
 
 export function useGallerySourceScope() {
@@ -13,9 +14,9 @@ export function useGallerySourceScope() {
 }
 
 /** Only IDs enter this read. Every focus, foreground or source change clears prior media first. */
-export function useGalleryCurrentMedia(ids: string[], report = false) {
+export function useGalleryCurrentMedia(ids: string[], report = false, kind: BookmarkMediaRef['kind'] = 'gallery_media') {
   const chat = useChat(); const scope = useGallerySourceScope();
-  const key = JSON.stringify([scope, ids, report]);
+  const key = JSON.stringify([scope, ids, report, kind]);
   const latest = useRef(chat);
   useLayoutEffect(() => { latest.current = chat; }, [chat]);
   const [retry, setRetry] = useState(0);
@@ -28,9 +29,9 @@ export function useGalleryCurrentMedia(ids: string[], report = false) {
       try {
         const owner = latest.current.galleryRemoval.begin();
         const guard = () => { owner(); if (!mounted || order !== serial) throw new Error('This item is no longer available.'); };
-        const keys = JSON.parse(key) as [string, string[], boolean];
+        const keys = JSON.parse(key) as [string, string[], boolean, BookmarkMediaRef['kind']];
         const found = await Promise.all(keys[1].map(id => keys[2] ? latest.current.galleryRemoval.reviewMedia(id, guard) :
-          latest.current.lookupMedia({ kind: 'gallery_media', targetId: id })));
+          latest.current.lookupMedia({ kind: keys[3], targetId: id })));
         guard();
         setState({ key, items: found.filter((item): item is FeedItem => item !== null), loading: false, error: null, guard });
       } catch (error) {

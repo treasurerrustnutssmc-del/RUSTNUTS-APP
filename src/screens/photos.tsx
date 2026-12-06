@@ -5,10 +5,13 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useFocusEffect } from '@react-navigation/native';
 import { useHeaderHeight } from '@react-navigation/elements';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClub } from '../data/ClubStore';
+import { loadGalleryYears, type GalleryYearSource } from '../data/galleryYears';
+import { useSocial } from '../data/social/SocialProvider';
+import { GalleryResultCount } from '../ui/GalleryResultCount';
 import { createGalleryRefresh } from '../data/galleryRefresh';
 import { createGalleryListSelection, galleryListScope, observeGalleryWindowFocus } from '../data/galleryList';
 import { useChat } from '../data/chat/ChatProvider';
@@ -32,12 +35,12 @@ import { ZoomablePhoto } from '../ui/ZoomablePhoto';
 import { GallerySearchForm } from '../ui/GallerySearchForm';
 import { Button, Card, Choices, ConfirmButton, Ionicons, ListRow, Notice, Row, Screen, Small } from '../ui/primitives';
 import { WebsitePhotosRow } from './sitePhotos';
-import { mediaBookmarkRef } from '../domain/memberBookmarks';
+import { mediaBookmarkRef, type BookmarkMediaRef } from '../domain/memberBookmarks';
 import { SaveItemButton } from '../ui/SaveItemButton';
 import { SavedContentStatus, useSavedContent } from '../ui/useSavedContent';
 import { useGalleryCurrentMedia } from '../ui/useGalleryCurrentMedia';
 import type { GalleryGuard } from '../domain/gallerySubmission';
-import type { ArchiveCapture } from '../ui/useArchiveSession';
+import { useArchiveSession, type ArchiveCapture } from '../ui/useArchiveSession';
 import type { OfferImageInput } from '../data/archiveRepository';
 
 const COLUMNS = 3;
@@ -55,9 +58,9 @@ function useGalleryScope() {
 }
 
 /** This is the screen's only vertical scroller: off-screen cells can actually unmount. */
-function PhotoGrid({ items, onOpen, header, footer, onRefresh, scope }: {
+function PhotoGrid({ items, onOpen, header, footer, onRefresh, scope, showPostedDate = false }: {
   items: FeedItem[]; onOpen: (items: FeedItem[], index: number) => void;
-  header: React.ReactElement; footer?: React.ReactElement | null; onRefresh: () => Promise<void>; scope: string;
+  header: React.ReactElement; footer?: React.ReactElement | null; onRefresh: () => Promise<void>; scope: string; showPostedDate?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const [available, setAvailable] = useState(Math.min(width, MAX_CONTENT_WIDTH));
@@ -66,7 +69,7 @@ function PhotoGrid({ items, onOpen, header, footer, onRefresh, scope }: {
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const [refreshing, setRefreshing] = useState(false);
-  const [selection] = useState(() => createGalleryListSelection(scope, items));
+  const selection = useMemo(() => createGalleryListSelection<FeedItem>(scope, []), [scope]);
   useLayoutEffect(() => { selection.update(scope, items); }, [selection, scope, items]);
   useLayoutEffect(() => () => selection.invalidate(), [selection]);
   useFocusEffect(useCallback(() => () => selection.invalidate(), [selection]));
@@ -86,14 +89,16 @@ function PhotoGrid({ items, onOpen, header, footer, onRefresh, scope }: {
         renderItem={({ item: m }) => {
           const who = data.members.find((x) => x.id === m.authorId);
           const open = selection.capture(photoItemKey(m));
-          return (
+          const posted = formatAuDate(melbourneDate(m.createdAt));
+          const tile = (
             <MediaTile
               media={m}
               style={{ width: cell, height: cell, borderRadius: 2 }}
               onPress={() => { const target = open(); if (target) onOpen(target.items, target.index); }}
-              label={`${m.kind === 'video' ? 'Video' : 'Photo'} from ${who ? displayName(who) : 'a former member'}, ${formatAuDate(melbourneDate(m.createdAt))}${m.gallery?.caption ? `, ${m.gallery.caption}` : ''}`}
+              label={`${m.kind === 'video' ? 'Video' : 'Photo'} from ${who ? displayName(who) : 'a former member'}, posted ${posted}${m.gallery?.caption ? `, ${m.gallery.caption}` : ''}`}
             />
           );
+          return showPostedDate ? <View style={{ width: cell }}>{tile}<Small>Posted {posted}</Small></View> : tile;
         }} />
     </KeyboardAvoidingView>
   );
@@ -120,7 +125,81 @@ function WallCover({ item }: { item: FeedItem | null }) {
 
 export function PhotosScreen(props: RootScreen<'Photos'>) {
   const scope = useGalleryScope();
+  if (props.route.params?.browse === 'year') return <GalleryYearsScreen key={scope} {...props} scope={scope} />;
   return <PhotosContent key={scope} {...props} scope={scope} />;
+}
+
+function GalleryYearsScreen({ navigation, route, scope }: RootScreen<'Photos'> & { scope: string }) {
+  const { capture, retry } = useArchiveSession(route.key);
+  const [picked, setPicked] = useState<string | null>(null);
+  const { history, historyRead } = useSocial();
+  const chat = useChat();
+  useLayoutEffect(() => { navigation.setOptions({ title: 'Browse by year' }); }, [navigation]);
+  if (!chat.ready || historyRead.phase === 'loading') return <Screen><ActivityIndicator color={colors.boneMute} /></Screen>;
+  if (!capture || historyRead.phase !== 'ready') return <Screen>
+    <Notice title="Gallery years unavailable">The shared dates couldn’t be checked.</Notice>
+    <Button label="Try again" kind="secondary" onPress={() => { historyRead.retry(); retry(); }} />
+  </Screen>;
+  return <GalleryYearsContent key={capture.serial} capture={capture} history={history} scope={scope}
+    picked={picked} onPick={setPicked} navigation={navigation} />;
+}
+
+function GalleryYearsContent({ capture, history, scope, picked, onPick, navigation }: {
+  picked: string | null; onPick: (year: string) => void;
+  capture: ArchiveCapture; history: GalleryYearSource['history']; scope: string; navigation: RootScreen<'Photos'>['navigation'];
+}) {
+  const chat = useChat();
+  const [groups, setGroups] = useState<Map<string, FeedItem[]> | null>(null);
+  const [error, setError] = useState(false);
+  const [requests] = useState(() => createGalleryRefresh<Map<string, FeedItem[]>>({
+    loaded: setGroups, error: problem => setError(problem !== null), busy: () => {},
+  }));
+  const latest = useRef({ chat, history });
+  const reading = useRef<AbortController | null>(null);
+  useLayoutEffect(() => { latest.current = { chat, history }; }, [chat, history]);
+  const load = useCallback(() => {
+    reading.current?.abort();
+    const request = new AbortController();
+    reading.current = request;
+    const cancel = () => request.abort();
+    capture.signal.addEventListener('abort', cancel, { once: true });
+    setGroups(null);
+    const { chat: source, history: entries } = latest.current;
+    return requests.refresh(() => loadGalleryYears({
+      guard: () => { capture.signal.throwIfAborted(); capture.session.guard(); },
+      photos: before => source.searchPhotos({}, before),
+      albums: before => source.searchAlbums({}, before),
+      rides: async () => (await source.searchOptions()).rides,
+      archive: (query, after, signal) => capture.session.page(query, after, signal),
+      history: entries, reported: () => source.galleryReportedMessages(),
+      rideForChat: id => {
+        const room = source.conversation(id);
+        return room ? room.rideId ?? room.parent?.rideId ?? null : undefined;
+      },
+    }, request.signal)).finally(() => capture.signal.removeEventListener('abort', cancel));
+  }, [requests, capture]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { requests.cancel(); reading.current?.abort(); };
+  }, [requests, load]));
+
+  const years = groups ? [...groups.keys()].filter(y => y !== 'unknown').sort().reverse() : [];
+  const year = picked && (picked === 'unknown' || groups?.has(picked)) ? picked : years[0] ?? 'unknown';
+  const label = year === 'unknown' ? 'Unknown year' : year;
+  const items = groups?.get(year) ?? [];
+  const header = <>
+    <Small>Browse by event year. Photos without a shared date or dated event appear under Unknown year.</Small>
+    {groups ? <Choices label="Event year" value={year} onChange={onPick}
+      options={[...years.map(y => ({ value: y, label: y })), { value: 'unknown', label: 'Unknown year' }]} /> : null}
+    <GalleryResultCount announcementKey={scope + year}
+      message={groups ? `${label}: ${items.length} ${items.length === 1 ? 'photo or video' : 'photos and videos'}.` : ''} />
+    {error ? <><Notice title="Gallery years couldn’t be loaded">Try again to check all visible photos and shared dates.</Notice>
+      <Button label="Try again" kind="secondary" onPress={load} /></> : !groups ? <ActivityIndicator color={colors.boneMute} /> : null}
+  </>;
+  return <PhotoGrid scope={scope + year} items={items} header={header} onRefresh={load} showPostedDate
+    onOpen={(visible, index) => {
+      if (capture.current()) navigation.navigate('MediaViewer', { currentMedia: mediaBookmarkRef(visible[index]) });
+    }} />;
 }
 
 function PhotosContent({ navigation, route, scope }: RootScreen<'Photos'> & { scope: string }) {
@@ -199,7 +278,11 @@ function PhotosContent({ navigation, route, scope }: RootScreen<'Photos'> & { sc
     }
   };
 
+  const activeSearch = tab === 'latest' ? photoSearch : albumSearch;
+  const searchYear = activeSearch.year ? ` for ${activeSearch.year}` : '';
   const header = <>
+      <Button label="Browse by year" accessibilityLabel="Browse by year" kind="secondary" icon="calendar-outline"
+        onPress={() => navigation.push('Photos', { browse: 'year' })} />
       {added ? (
         <Notice tone="ok" title="Added">
           {`${added === 1 ? 'It’s in the gallery.' : added === 2 ? 'Both are in the gallery.' : `All ${added} are in the gallery.`} Everyone in the club can see and save ${added === 1 ? 'it' : 'them'}.`}
@@ -229,7 +312,8 @@ function PhotosContent({ navigation, route, scope }: RootScreen<'Photos'> & { sc
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {error ? <Button label="Try again" kind="secondary" onPress={load} busy={busy} /> : null}
       {!result && !error ? <ActivityIndicator color={colors.boneMute} /> : null}
-      {result ? <Small aria-live="polite">{`Showing ${result.page.items.length} of ${result.page.total} ${result.kind === 'latest' ? 'photos and videos' : 'ride albums'}.`}</Small> : null}
+      <GalleryResultCount announcementKey={JSON.stringify([tab, activeSearch])}
+        message={result ? `Showing ${result.page.items.length} of ${result.page.total} ${result.kind === 'latest' ? 'photos and videos' : 'ride albums'}${searchYear}.` : ''} />
       {result?.kind === 'latest' && result.page.items.length === 0 ? <Notice title="No matching photos">Try fewer words or clear the filters. Photos and videos from chats you can read also appear here.</Notice> : null}
     </>;
   const older = result?.page.nextCursor ? <Button label={tab === 'latest' ? 'Show older' : 'More ride albums'} kind="secondary" busy={busy} onPress={loadMore} /> : null;
@@ -753,14 +837,16 @@ function ViewerActions({ item, onOpenChat, onTakenDown, onRequestRemoval, onArch
 
 export function MediaViewerScreen(props: RootScreen<'MediaViewer'>) {
   return props.route.params.saved ? <SavedMediaViewer key={`${props.route.params.saved.kind}:${props.route.params.saved.targetId}`} {...props} /> :
-    props.route.params.galleryId ? <GalleryIdViewer key={props.route.params.galleryId} {...props} galleryId={props.route.params.galleryId} /> :
+    props.route.params.currentMedia ? <MediaRefViewer key={JSON.stringify(props.route.params.currentMedia)} {...props} mediaRef={props.route.params.currentMedia} /> :
+    props.route.params.galleryId ? <MediaRefViewer key={props.route.params.galleryId} {...props} mediaRef={{ kind: 'gallery_media', targetId: props.route.params.galleryId }} /> :
     props.route.params.items?.some(item => item.gallery) ? <CurrentGalleryViewer {...props} initialItems={props.route.params.items} /> :
       <MediaViewerContent {...props} initialItems={props.route.params.items ?? []} />;
 }
 
-function GalleryIdViewer(props: RootScreen<'MediaViewer'> & { galleryId: string }) {
-  const read = useGalleryCurrentMedia([props.galleryId]);
-  const item = read.items.find(row => row.id === props.galleryId && !!row.gallery);
+function MediaRefViewer(props: RootScreen<'MediaViewer'> & { mediaRef: BookmarkMediaRef }) {
+  const { kind, targetId } = props.mediaRef;
+  const read = useGalleryCurrentMedia([targetId], false, kind);
+  const item = read.items.find(row => row.id === targetId && mediaBookmarkRef(row).kind === kind);
   if (read.loading || read.error || !item) return <Screen>
     {read.loading ? <Small>Checking this item…</Small> : read.error ? <><Notice tone="warn">{read.error}</Notice><Button label="Retry" onPress={read.retry} /></> :
       <Notice>This item is no longer available.</Notice>}

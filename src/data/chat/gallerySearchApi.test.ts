@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createGallerySearchApi } from './gallerySearchApi';
+import { createGallerySearchApi, readGalleryReportedMessages } from './gallerySearchApi';
 
 test('live search sends every filter and the exact composite cursor, without a caller-supplied identity', async () => {
   const calls: unknown[] = [];
@@ -26,6 +26,23 @@ test('album pagination preserves exact server date while option identities conta
   assert.deepEqual((await api.searchAlbums({ query: ' coast ', year: 2019 }, { startsAt: at, id: 'edge' })).nextCursor, { startsAt: at, id: 'ride' });
   assert.deepEqual(await api.searchOptions(), { postedYears: [2024], rideYears: [2019], rides: [], authorIds: ['author'] });
   assert.deepEqual(calls[0], ['ride_albums_page', { p_query: 'coast', p_year: 2019, p_before: at, p_before_id: 'edge', p_limit: 30 }]);
+});
+
+test('gallery report evidence must belong to the current owner and be a complete report list', async () => {
+  const id = '4a327431-1868-4ff8-9980-74168a0e6f66';
+  const guard = () => {};
+  assert.deepEqual(await readGalleryReportedMessages(async () => [], guard), []);
+  assert.deepEqual(await readGalleryReportedMessages(async () => [
+    { kind: 'message', target_id: id }, { kind: 'gallery_media', target_id: id },
+  ], guard), [id]);
+  for (const invalid of [null, {}, [null], [{ kind: 'message' }], [{ target_id: id }]]) {
+    await assert.rejects(readGalleryReportedMessages(async () => invalid, guard));
+  }
+  let current = true;
+  await assert.rejects(readGalleryReportedMessages(async () => {
+    current = false;
+    return [];
+  }, () => { if (!current) throw new Error('owner changed'); }), /owner changed/);
 });
 
 test('malformed pages and failed searches fail instead of being misrepresented as no results', async () => {

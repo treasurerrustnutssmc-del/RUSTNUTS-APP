@@ -465,6 +465,10 @@ export function DemoChatProvider({ children }: { children: React.ReactNode }) {
     },
     resolveReport: async (reportId, remove) => setChat(act.resolveReport(ctx(), reportId, remove)),
     photos: async (before) => feedFrom(...readSource(), before),
+    galleryReportedMessages: async () => {
+      assertHomeSafeCurrent(current);
+      return bookmarkSource().sources.reportedMessageIds;
+    },
     searchPhotos: async (search, before) => gallerySearchFrom(...readSource(), search, before),
     searchAlbums: async (search, before) => rideAlbumsFrom(...readSource(), search, latest.current.today, before),
     searchOptions: async () => galleryOptionsFrom(...readSource(), latest.current.today),

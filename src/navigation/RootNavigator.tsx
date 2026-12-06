@@ -5,12 +5,14 @@ import { AddToGalleryScreen } from '../screens/addToGallery';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WebsiteAppScreen } from '../screens/websiteApp';
-import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { AdaptiveTabBar } from './AdaptiveTabBar';
+import { TAB_LABEL_SIZE } from './visibleTabNames';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { HeaderBackButton, HeaderTitle } from '@react-navigation/elements';
 import { createNavigationContainerRef, DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usageNewVisit, usageScreenChanged, usageScreenReader, useUsageSender } from '../data/usage';
 import { startsNewVisit } from '../domain/appUsage';
@@ -229,10 +231,6 @@ function MainTabs() {
   const waiting = isBoard ? pendingFor(me, data).length : 0;
   const { unreadTotal } = useChat();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  // Each tab's label gets the tab's width less the bar's own 5pt padding each side; "Members", the
-  // widest label, is about 5 times the font size wide in the club stencil (5.2 leaves a margin).
-  const labelSize = Math.min(11.5, Math.floor(((width / (isBoard ? 7 : 6) - 10) / 5.2) * 2) / 2);
   return (
     <>
       {/* Lane E: share in */}
@@ -244,7 +242,7 @@ function MainTabs() {
         tabBar={(props) => (
           <>
             <OnAirBar />
-            <BottomTabBar {...props} />
+            <AdaptiveTabBar {...props} />
           </>
         )}
         screenOptions={({ route }) => ({
@@ -265,12 +263,10 @@ function MainTabs() {
           tabBarHideOnKeyboard: true, // otherwise Android lifts the tab bar on top of the keyboard
           tabBarActiveTintColor: colors.redText,
           tabBarInactiveTintColor: colors.boneMute,
-          // Six or seven tabs on a narrow phone can't fit "Members" at full size, so every label gets the same
-          // size worked out from the tab width (labelSize above). The stock label is used: Android's
-          // adjustsFontSizeToFit sized short labels too narrow and clipped "Chat" to "Cha". No letter
-          // spacing either (Android leaves it out of the width), and no font scaling, so the size holds.
-          tabBarLabelStyle: { fontFamily: fonts.stencil, fontSize: labelSize, lineHeight: 16 },
-          tabBarAllowFontScaling: false,
+          // Crowded and large-text layouts use the labelled Sections picker.
+          tabBarLabelPosition: 'below-icon',
+          tabBarLabelStyle: { fontFamily: fonts.stencil, fontSize: TAB_LABEL_SIZE, lineHeight: 18 },
+          tabBarAllowFontScaling: true,
           tabBarItemStyle: { paddingHorizontal: 0 },
           tabBarIcon: ({ focused, color, size }) => (
             <Ionicons name={TAB_ICONS[route.name][focused ? 0 : 1]} size={size} color={color} />
@@ -314,6 +310,7 @@ function FamilyTabs() {
     <NotificationTaps />
     <AppLinks />
     <Tabs.Navigator
+      tabBar={(props) => <AdaptiveTabBar {...props} />}
       screenOptions={({ route }) => ({
         ...headerOptions,
         tabBarAccessibilityLabel: route.name === 'Chats' ? (unreadTotal > 0 ? `Chat, ${unreadTotal} unread` : 'Chat') : route.name,
@@ -327,8 +324,9 @@ function FamilyTabs() {
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.redText,
         tabBarInactiveTintColor: colors.boneMute,
-        tabBarLabelStyle: { fontFamily: fonts.stencil, fontSize: 11.5, lineHeight: 16 },
-        tabBarAllowFontScaling: false,
+        tabBarLabelPosition: 'below-icon',
+        tabBarLabelStyle: { fontFamily: fonts.stencil, fontSize: TAB_LABEL_SIZE, lineHeight: 18 },
+        tabBarAllowFontScaling: true,
         tabBarIcon: ({ focused, color, size }) => (
           <Ionicons name={TAB_ICONS[route.name][focused ? 0 : 1]} size={size} color={color} />
         ),

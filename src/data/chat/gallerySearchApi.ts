@@ -1,3 +1,4 @@
+import { isAlbumId } from '../../domain/albumExport';
 import { cleanGallerySearch, type AlbumCursor, type AlbumSearch, type GallerySearch } from '../../domain/gallerySearch';
 import { toFeedItem, toRide, type FeedJson, type RideJson } from './liveChat';
 import type { GalleryPhotoPage, GallerySearchOptions, RideAlbumPage } from './gallerySearch';
@@ -18,6 +19,20 @@ const photoEdge = (cursor: PhotoEdge | null): PhotoCursor | null => {
   if (typeof cursor.created_at !== 'string' || typeof cursor.id !== 'string' || typeof cursor.gallery !== 'boolean') throw loadProblem();
   return { createdAt: cursor.created_at, id: cursor.id, gallery: cursor.gallery };
 };
+
+/** Refuse incomplete evidence instead of displaying previously reported messages. */
+export async function readGalleryReportedMessages(read: () => Promise<unknown>, guard: () => void): Promise<string[]> {
+  guard();
+  const rows = await read();
+  guard();
+  if (!Array.isArray(rows)) throw loadProblem();
+  const messages: string[] = [];
+  for (const row of rows) {
+    if (!row || typeof row.kind !== 'string' || !row.kind || !isAlbumId(row.target_id, 'live')) throw loadProblem();
+    if (row.kind === 'message') messages.push(row.target_id);
+  }
+  return messages;
+}
 
 /** Shared authenticated contract; identity and read permissions are always derived by the server. */
 export function createGallerySearchApi(rpc: Rpc) {

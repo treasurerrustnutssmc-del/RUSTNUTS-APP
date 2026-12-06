@@ -18,18 +18,23 @@ function evaluate(file,dependencies){
 }
 const hook=evaluate(path.join(process.cwd(),'node_modules/@react-navigation/core/src/useFocusEffect.tsx'),{'./useNavigation':{useNavigation:()=>React.useContext(Nav)}});
 const native={View:pass,KeyboardAvoidingView:pass,FlatList:props=>el(React.Fragment,null,props.ListHeaderComponent,props.data.map((item,index)=>el(React.Fragment,{key:props.keyExtractor(item)},props.renderItem({item,index}))),props.ListFooterComponent),StyleSheet:{create:x=>x},Platform:{OS:'web'},useWindowDimensions:()=>({width:390,height:844}),RefreshControl:edge('Refresh'),ActivityIndicator:()=>null,Text:()=>null,Pressable:edge('Pressable')};
+const yearCapture={serial:1,current:()=>true,session:{guard(){}},signal:new AbortController().signal};
+const yearItem=id=>({id,kind:'photo',gallery:{caption:id},authorId:'a',createdAt:'2026-12-03T00:00:00Z'});
 const source=evaluate(path.join(process.cwd(),'src/screens/photos.tsx'),{
+ '../data/galleryYears':{loadGalleryYears:async()=>new Map([['2026',[yearItem('new')]],['2019',[yearItem('old')]]])},
+ '../data/social/SocialProvider':{useSocial:()=>({history:[],historyRead:{phase:'ready'}})},
+ '../ui/useArchiveSession':{useArchiveSession:()=>({capture:yearCapture})},'../ui/GalleryResultCount':{GalleryResultCount:()=>null},
  'react-native':native,'expo-image':{},'expo-video':{},'@react-navigation/native':hook,'@react-navigation/elements':{useHeaderHeight:()=>50},
  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:0,bottom:0})},'../data/ClubStore':{useClub:()=>React.useContext(Club)},'../data/chat/ChatProvider':{useChat:()=>React.useContext(Chat)},
  '../data/galleryList':req(path.join(process.cwd(),'src/data/galleryList.ts')),'../data/galleryRefresh':req(path.join(process.cwd(),'src/data/galleryRefresh.ts')),
  '../data/chat/photoCursor':req(path.join(process.cwd(),'src/data/chat/photoCursor.ts')),'../domain/gallerySearch':req(path.join(process.cwd(),'src/domain/gallerySearch.ts')),
  '../domain/afterRide':{canOpenAfterRide:()=>false},'../domain/dates':{formatAuDate:x=>x},'../domain/gallery':{canAddToGallery:()=>false},'../domain/rideLabels':{},'../domain/profile':{displayName:x=>x.id},'../domain/rides':{melbourneDate:x=>x},
  '../theme':{colors:{},fonts:{},MAX_CONTENT_WIDTH:640,space:{lg:20,xxl:48},type:{},rideColors:{}},'../data/saveMedia':{},'../data/sitePhotos':{},'../ui/ChatBits':{MediaTile:edge('MediaTile')},'../ui/ZoomablePhoto':{},
- '../ui/GallerySearchForm':{GallerySearchForm:edge('Search')},'../ui/primitives':{Button:edge('Button'),Card:pass,Choices:edge('Choices'),Screen:pass,Small:()=>null,Notice:edge('Notice')},'./sitePhotos':{WebsitePhotosRow:()=>null},'../domain/memberBookmarks':{},'../ui/SaveItemButton':{},'../ui/useSavedContent':{},
+ '../ui/GallerySearchForm':{GallerySearchForm:edge('Search')},'../ui/primitives':{Button:edge('Button'),Card:pass,Choices:edge('Choices'),Screen:pass,Small:()=>null,Notice:edge('Notice')},'./sitePhotos':{WebsitePhotosRow:()=>null},'../domain/memberBookmarks':{mediaBookmarkRef:item=>({kind:'gallery_media',targetId:item.id})},'../ui/SaveItemButton':{},'../ui/useSavedContent':{},
  '../ui/useGalleryCurrentMedia':{},
 });
 const tick=async()=>{await new Promise(resolve=>setImmediate(resolve));flushSync(()=>{});await new Promise(resolve=>setImmediate(resolve));};
-function fixture(existingChat){
+function fixture(existingChat,year=false){
  let focused=true,opened=true;const listeners={focus:new Set(),blur:new Set()},navigations=[],calls=[];
  const navigation={isFocused:()=>focused,addListener:(event,fn)=>{listeners[event].add(fn);return()=>listeners[event].delete(fn);},navigate:(...args)=>navigations.push(args),setOptions:()=>{}};
  const photo={id:'photo-a',gallery:{caption:'a'},kind:'photo',authorId:'a',createdAt:'2026-12-03T00:00:00Z'};
@@ -37,7 +42,7 @@ function fixture(existingChat){
  let resolveRideChat,rejectRideChat;
  const chat={ready:true,blocks:[],reportedMessageIds:[],galleryRemoval:{sessionKey:0},list:[],rideWall:async()=>({ride:{id:'ride-a',title:'ride-a',startsAt:'2026-12-01T00:00:00Z'},chatId:existingChat?'existing-chat':null,media:[photo]}),rideChat:id=>{calls.push(id);return new Promise((resolve,reject)=>{resolveRideChat=resolve;rejectRideChat=reject;});}};
  const root=createRoot(container());
- const render=()=>flushSync(()=>root.render(el(Club.Provider,{value:club},el(Chat.Provider,{value:chat},el(Nav.Provider,{value:navigation},opened?el(source.RideWallScreen,{navigation,route:{params:{rideId:'ride-a'}}}):null)))));
+ const render=()=>flushSync(()=>root.render(el(Club.Provider,{value:club},el(Chat.Provider,{value:chat},el(Nav.Provider,{value:navigation},opened?el(year?source.PhotosScreen:source.RideWallScreen,{navigation,route:year?{key:'years',params:{browse:'year'}}:{params:{rideId:'ride-a'}}}):null)))));
  render();
  return {navigations,calls,get:(kind,label)=>[...rendered.values()].find(c=>c.kind===kind&&(!label||c.label===label)),
   blur:()=>{focused=false;flushSync(()=>{for(const f of [...listeners.blur])f();});},
@@ -48,6 +53,19 @@ function fixture(existingChat){
  };
 }
 (async()=>{
+ {
+  const f=fixture(true,true);
+  try{
+   await tick();
+   const pickerId=()=>[...rendered].find(([,control])=>control.kind==='Choices')[0];
+   const id=pickerId(), oldTap=f.get('MediaTile').onPress;
+   oldTap();assert.equal(f.navigations[0][1].currentMedia.targetId,'new');
+   flushSync(()=>f.get('Choices').onChange('2019'));
+   assert.equal(pickerId(),id,'changing the year must keep the focused picker mounted');
+   oldTap();assert.equal(f.navigations.length,1,'old tile cannot open after changing year');
+   f.get('MediaTile').onPress();assert.equal(f.navigations[1][1].currentMedia.targetId,'old');
+  }finally{f.end();await tick();}
+ }
  for(const existing of [false,true])for(const reset of ['blur','ownerCycle','session','approval','unmount']){
   const f=fixture(existing);
   try{

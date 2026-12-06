@@ -187,6 +187,7 @@ export interface ChatContextValue {
   reports: () => Promise<ReportView[]>;
   resolveReport: (reportId: string, remove: boolean) => Promise<void>;
   photos: (before?: PhotoBefore) => Promise<FeedItem[]>;
+  galleryReportedMessages: () => Promise<readonly string[]>;
   searchPhotos: (search: Partial<GallerySearch>, before?: PhotoCursor) => Promise<GalleryPhotoPage>;
   searchAlbums: (search: Partial<AlbumSearch>, before?: AlbumCursor) => Promise<RideAlbumPage>;
   searchOptions: () => Promise<GallerySearchOptions>;

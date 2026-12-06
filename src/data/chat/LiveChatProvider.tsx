@@ -25,7 +25,7 @@ import {
 } from './chatContext';
 import { sortSummaries, withoutBlocked } from './chatList';
 import { photoPageRequest } from './photoCursor';
-import { createGallerySearchApi } from './gallerySearchApi';
+import { createGallerySearchApi, readGalleryReportedMessages } from './gallerySearchApi';
 import {
   MESSAGE_FIELDS, POLL_FIELDS,
   goneMedia,
@@ -822,6 +822,16 @@ export function LiveChatProvider({ children }: { children: React.ReactNode }) {
       return ((await rpc<FeedJson[]>(request.name, request.args)) ?? []).map(toFeedItem);
     },
     ...createGallerySearchApi(rpc),
+    galleryReportedMessages: () => {
+      const guard = beginRemoval();
+      return readGalleryReportedMessages(async () => {
+        const client = await checkGalleryOwner(guard);
+        guard();
+        const { data, error } = await client.rpc('my_open_reports');
+        if (error) throw friendlyError(error);
+        return data;
+      }, guard);
+    },
     rideWalls: async () => {
       const walls = await rpc<{ ride: RideJson; chat_id: string | null; count: number; cover: FeedJson | null }[]>('ride_walls');
       return (walls ?? []).map((w) => ({ ride: toRide(w.ride), chatId: w.chat_id, count: w.count, cover: w.cover && toFeedItem(w.cover) }));
